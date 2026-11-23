@@ -110,6 +110,16 @@ check("boss times: an empty name and bad times are skipped", known.abilities[""]
 	and known.abilities.X and #known.abilities.X.at == 0)
 check("boss times: another difficulty is apart", CC:BossTimes(100, 15) == nil)
 
+check("timer text: a cast number splits off", select(2, CC:SplitTimerText("Soul Tide (2)")) == 2
+	and CC:SplitTimerText(" Soul Tide (2) ") == "Soul Tide" and select(2, CC:SplitTimerText("Soul Tide")) == nil)
+local list = CC:BossCastList(100, 16)
+check("cast list: in fight order with labels", #list == 3 and list[1].label == "Soul Tide (1)" and list[3].t == 270,
+	#list)
+check("row time: its own time, a cast's learned time, the first cast for a row on every cast, nil unseen",
+	CC:PlanRowTime({ at = 12 }, 100, 16) == 12 and CC:PlanRowTime({ timer = "Soul Tide (2)" }, 100, 16) == 197
+	and CC:PlanRowTime({ timer = "Soul Tide" }, 100, 16) == 122 and CC:PlanRowTime({ timer = "Hush (1)" }, 100, 16) == nil)
+check("part builders: the registry is there", type(CC.PART_BUILDERS) == "table")
+
 ---------------------------------------------------------------- the night's pulls
 local before, before100 = #db.pulls, #CC:PullsFor(100, 16)
 FireEvent("PLAYER_REGEN_DISABLED")

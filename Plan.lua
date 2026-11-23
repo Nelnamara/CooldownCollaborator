@@ -159,6 +159,38 @@ end
 -- Boss times learned from the boss-mod bars (db.bossTimes; the learning itself hooks the bars)
 -------------------------------------------------------------------------------
 
+-- "Soul Tide (2)" -> "Soul Tide", 2; "Soul Tide" -> "Soul Tide", nil (a row on every cast).
+function CC:SplitTimerText(text)
+    if type(text) ~= "string" then return nil end
+    local base, n = text:match("^%s*(.-)%s*%((%d+)%)%s*$")
+    if base and base ~= "" then return base, tonumber(n) end
+    local trimmed = text:match("^%s*(.-)%s*$")
+    return trimmed ~= "" and trimmed or nil, nil
+end
+
+-- A boss's learned casts in fight order: { { text, n, t, label = "Soul Tide (2)" }, ... }; empty when none.
+function CC:BossCastList(encounter, difficulty)
+    local out, known = {}, self:BossTimes(encounter, difficulty)
+    for text, a in pairs(known and known.abilities or {}) do
+        for i, t in ipairs(a.at or {}) do
+            out[#out + 1] = { text = text, n = i, t = t, label = string.format("%s (%d)", text, i) }
+        end
+    end
+    table.sort(out, function(x, y) if x.t ~= y.t then return x.t < y.t end return x.text < y.text end)
+    return out
+end
+
+-- When a plan row comes, in seconds from the pull: its own time, else its cast's learned time (a row on
+-- every cast: the first), else nil (no pull has shown that timer yet).
+function CC:PlanRowTime(row, encounter, difficulty)
+    if type(row) ~= "table" then return nil end
+    if row.at then return row.at end
+    local text, n = self:SplitTimerText(row.timer)
+    local known = text and self:BossTimes(encounter, difficulty)
+    local a = known and known.abilities[text]
+    return a and a.at[n or 1] or nil
+end
+
 local MAX_ABILITIES, MAX_CASTS = 40, 60
 
 -- What has been learned of a boss: { pulls, abilities = { [text] = { at = { mean seconds of cast 1, 2, ... },

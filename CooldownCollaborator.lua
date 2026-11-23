@@ -299,6 +299,11 @@ local DEFAULTS = {
 }
 CC.DEFAULTS = DEFAULTS
 
+-- The one panel's part builders (Panel.lua hosts them; Board.lua, Boss.lua and Timeline.lua add theirs):
+-- CC.PART_BUILDERS[part key] = function(parent) returning a frame with :Refresh(width) that lays itself
+-- out for that width and returns its height. A window part (CC.WINDOWS) needs none: the panel holds the window.
+CC.PART_BUILDERS = CC.PART_BUILDERS or {}
+
 -- Settings tables whose missing keys are filled one level in from the defaults (each is a set of named
 -- settings, never a list the player trims; a part folded shut is saved as false, never nil).
 CC.NESTED_DEFAULTS = { panel = true, board = true, bossPart = true }
