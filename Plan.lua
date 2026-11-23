@@ -1,9 +1,14 @@
 -- Raid plan runtime (P12, "Boss timer rows"; the editor goes in Settings later).
 -- A plan is rows of { timer = a boss-mod timer's text, or at = seconds into the
--- fight; player = Name-Realm; spellID }, kept in db.plans[name] = { rows, from, at }.
+-- fight; player = Name-Realm; spellID }, kept in db.plans[name] = { rows, from, at,
+-- boss, bossName, difficulty }. A plan with a boss (the encounter ID ENCOUNTER_START gives;
+-- difficulty nil = any) is that boss's active plan in db.activePlans[CC:PlanKey(boss, difficulty)];
+-- a plan with none is the one active plan of before (db.activePlan). CC:ActivePlanName picks
+-- the plan for the boss being fought, or about to be (CC.encounterNow, CC.nextBoss).
 -- The leader (or a raid assist) shares one with the group as the format 2 P kind
 -- (docs/MESSAGE_FORMAT_2.md); a copy keeps a plan shared by its group's leader or
--- an assist and makes it the active one (db.activePlan).
+-- an assist and makes it the active one.
+-- Also here: the boss times learned from the boss-mod bars of each pull (db.bossTimes).
 -- In a fight, when a row's timer starts (BigWigs_StartBar, DBM_TimerStart) or its
 -- time into the encounter comes near, the assigned player gets a prompt bar like
 -- the boss mod's, counting down the last db.planLead seconds; CC:PlannedSpellLate
@@ -26,8 +31,9 @@ CC.planPending = CC.planPending or {}   -- [key] = { row, due, length, label, ba
 -------------------------------------------------------------------------------
 -- The text a plan travels as: a version, then key=value pairs (";" between),
 -- with ":" ";" "," "=" "%" "|" and line breaks escaped as %XX.
---   1;k=plan;n=<name>;r=t,<timer text>,<player>,<spellID>;r=a,<seconds>,<player>,<spellID>
--- (k=plan tells it from a rotation order, which also travels as P.)
+--   1;k=plan;n=<name>;b=<encounter>;d=<difficulty>;bn=<boss name>;r=t,<timer text>,<player>,<spellID>;r=a,<seconds>,<player>,<spellID>
+-- (k=plan tells it from a rotation order, which also travels as P; b, d and bn only when the plan has
+-- them, and a copy from before them skips keys it doesn't know.)
 -------------------------------------------------------------------------------
 
 local function Esc(s)
@@ -40,6 +46,9 @@ end
 
 function CC:EncodePlan(name, plan)
     local parts = { PLAN_FORMAT, "k=plan", "n=" .. Esc(name) }
+    if tonumber(plan.boss) then parts[#parts + 1] = string.format("b=%d", plan.boss) end
+    if tonumber(plan.difficulty) then parts[#parts + 1] = string.format("d=%d", plan.difficulty) end
+    if type(plan.bossName) == "string" and plan.bossName ~= "" then parts[#parts + 1] = "bn=" .. Esc(plan.bossName) end
     for _, row in ipairs(plan.rows or {}) do
         local trigger = row.timer and ("t," .. Esc(row.timer)) or string.format("a,%d", math.floor(row.at or 0))
         parts[#parts + 1] = string.format("r=%s,%s,%d", trigger, Esc(row.player or ""), row.spellID or 0)
@@ -51,6 +60,7 @@ end
 function CC:DecodePlan(data)
     if type(data) ~= "string" then return nil end
     local version, kind, name, rows = nil, nil, nil, {}
+    local boss, difficulty, bossName
     for item in data:gmatch("[^;]+") do
         if not version then
             version = item
@@ -60,6 +70,15 @@ function CC:DecodePlan(data)
                 kind = value
             elseif key == "n" then
                 name = Unesc(value)
+            elseif key == "b" then
+                local n = tonumber(value)
+                boss = n and n >= 1 and n <= 1e7 and n == math.floor(n) and n or nil
+            elseif key == "d" then
+                local n = tonumber(value)
+                difficulty = n and n >= 0 and n <= 1000 and n == math.floor(n) and n or nil
+            elseif key == "bn" then
+                local text = Unesc(value)
+                bossName = text ~= "" and #text <= 64 and text or nil
             elseif key == "r" and #rows < MAX_ROWS then
                 local how, trigger, player, id = value:match("^([ta]),([^,]*),([^,]*),(%d+)$")
                 player, id = player and Unesc(player), tonumber(id)
@@ -76,7 +95,111 @@ function CC:DecodePlan(data)
         end
     end
     if version ~= PLAN_FORMAT or kind ~= "plan" or not name or name == "" or #name > 64 then return nil end
-    return name, { rows = rows }
+    return name, { rows = rows, boss = boss, difficulty = boss and difficulty or nil, bossName = boss and bossName or nil }
+end
+
+-------------------------------------------------------------------------------
+-- The active plan, per boss
+-------------------------------------------------------------------------------
+
+-- A plain whole number, or nil (a hidden value fails the sum inside the pcall).
+function CC:PlainID(v)
+    local ok, n = pcall(function() return v + 0 end)
+    if ok and type(n) == "number" and n == math.floor(n) and n >= 0 then return n end
+    return nil
+end
+
+-- "2902:16", "2902:any", "none:any"
+function CC:PlanKey(boss, difficulty)
+    return tostring(boss or "none") .. ":" .. tostring(difficulty or "any")
+end
+
+-- The plan whose rows prompt: the active plan of this boss (its difficulty first, then any), else the
+-- active plan with no boss. With no boss given: the boss being fought, else the one about to be pulled.
+function CC:ActivePlanName(boss, difficulty)
+    local db = self.db
+    if not (db and type(db.plans) == "table") then return nil end
+    if boss == nil then
+        local e = self.encounterNow or self.nextBoss
+        if e then boss, difficulty = e.id, e.difficulty end
+    end
+    local byBoss = type(db.activePlans) == "table" and db.activePlans or {}
+    if boss ~= nil then
+        local name = byBoss[self:PlanKey(boss, difficulty)] or byBoss[self:PlanKey(boss, nil)]
+        if name and type(db.plans[name]) == "table" then return name end
+    end
+    local name = db.activePlan
+    local plan = name and db.plans[name]
+    if type(plan) == "table" and (plan.boss == nil or boss == nil or plan.boss == boss) then return name end
+    return nil
+end
+
+-- Make a saved plan active: for its boss (and difficulty) when it has one, else as the one plan of before.
+function CC:SetActivePlan(name)
+    local plan = name and self.db.plans[name]
+    if type(plan) ~= "table" then return false end
+    if plan.boss then
+        if type(self.db.activePlans) ~= "table" then self.db.activePlans = {} end
+        self.db.activePlans[self:PlanKey(plan.boss, plan.difficulty)] = name
+    else
+        self.db.activePlan = name
+    end
+    return true
+end
+
+-- A plan being deleted or renamed stops being active anywhere.
+function CC:ClearActivePlan(name)
+    if self.db.activePlan == name then self.db.activePlan = false end
+    for k, v in pairs(type(self.db.activePlans) == "table" and self.db.activePlans or {}) do
+        if v == name then self.db.activePlans[k] = nil end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Boss times learned from the boss-mod bars (db.bossTimes; the learning itself hooks the bars)
+-------------------------------------------------------------------------------
+
+local MAX_ABILITIES, MAX_CASTS = 40, 60
+
+-- What has been learned of a boss: { pulls, abilities = { [text] = { at = { mean seconds of cast 1, 2, ... },
+-- seen = { pulls each cast was seen } } } }, or nil.
+function CC:BossTimes(encounter, difficulty)
+    local byBoss = encounter and self.db and type(self.db.bossTimes) == "table" and self.db.bossTimes[encounter]
+    return type(byBoss) == "table" and byBoss[difficulty or 0] or nil
+end
+
+-- One pull's casts, { [ability text] = { seconds of cast 1, 2, ... } } from the pull, folded into what is
+-- learned: each cast's time is the mean of the pulls it was seen on. Plain numbers only (callers read
+-- the bars in a pcall); anything else is skipped.
+function CC:LearnBossTimes(encounter, difficulty, casts)
+    if not (self.db and type(encounter) == "number" and type(casts) == "table") then return end
+    if type(self.db.bossTimes) ~= "table" then self.db.bossTimes = {} end
+    local byBoss = self.db.bossTimes[encounter]
+    if type(byBoss) ~= "table" then byBoss = {}; self.db.bossTimes[encounter] = byBoss end
+    local d = difficulty or 0
+    local known = byBoss[d]
+    if type(known) ~= "table" then known = { pulls = 0, abilities = {} }; byBoss[d] = known end
+    known.pulls = (known.pulls or 0) + 1
+    local count = 0
+    for _ in pairs(known.abilities) do count = count + 1 end
+    for text, times in pairs(casts) do
+        if type(text) == "string" and text ~= "" and #text <= 100 and type(times) == "table" then
+            local a = known.abilities[text]
+            if not a and count < MAX_ABILITIES then
+                a = { at = {}, seen = {} }
+                known.abilities[text] = a
+                count = count + 1
+            end
+            for i, sec in ipairs(a and times or {}) do
+                if i > MAX_CASTS then break end
+                if type(sec) == "number" and sec == sec and sec >= 0 and sec <= 3600 then
+                    local n = a.seen[i] or 0
+                    a.at[i] = math.floor(((a.at[i] or sec) * n + sec) / (n + 1) * 10 + 0.5) / 10
+                    a.seen[i] = n + 1
+                end
+            end
+        end
+    end
 end
 
 -- The id a plan travels under: its name's letters, digits, "_" and "-" (32 at most).
@@ -120,7 +243,7 @@ function CC:SharePlan(name, delay)
         local text = string.format("P:2:%s:%d/%d:%s", id, i, parts, data:sub((i - 1) * CHUNK + 1, i * CHUNK))
         self:QueueSend(self.PREFIX, text, { kind = "plan", delay = delay, key = id .. ":" .. i })
     end
-    self.db.activePlan = name
+    self:SetActivePlan(name)
     return true
 end
 
@@ -134,7 +257,7 @@ function CC:SendSharedOrders(delay)
             if self.rotations[spellID] then self:SendRotation(spellID, delay) end
         end
     end
-    local name = self.db.activePlan
+    local name = self:ActivePlanName()
     local plan = name and self.db.plans and self.db.plans[name]
     if type(plan) == "table" and not plan.from and self:CanSharePlan() then
         self:SharePlan(name, delay)
@@ -158,11 +281,11 @@ function CC:TakeSharedPlans()
                 if name and plan and unit and Leads(unit) and have and have.from == owner
                     and self:EncodePlan(name, have) == payload.data then
                     -- the same plan sent again (a joiner asked): nothing new to say
-                    self.db.activePlan = name
+                    self:SetActivePlan(name)
                 elseif name and plan and unit and Leads(unit) then
                     plan.from, plan.at = owner, time()
                     self.db.plans[name] = plan
-                    self.db.activePlan = name
+                    self:SetActivePlan(name)
                     print(string.format("|cFF54a3ffCDC|r " .. L["%s shared the raid plan \"%s\" (%d rows)."],
                         self:ShortName(owner), name, #plan.rows))
                 end
@@ -176,8 +299,8 @@ end
 -------------------------------------------------------------------------------
 
 local function ActiveRows()
-    local plans, active = CC.db and CC.db.plans, CC.db and CC.db.activePlan
-    local plan = plans and active and plans[active]
+    local active = CC:ActivePlanName()
+    local plan = active and CC.db.plans[active]
     return type(plan) == "table" and plan.rows or {}
 end
 
@@ -448,8 +571,13 @@ hooks:SetScript("OnEvent", function(_, event, ...)
         CC:HookBossMods()
         C_Timer.NewTicker(0.1, function() CC:RefreshView("PlanTick") end)
     elseif event == "ENCOUNTER_START" then
+        -- encounterID, encounterName, difficultyID, groupSize: the boss whose active plan prompts
+        local encounter, _, difficulty = ...
+        encounter, difficulty = CC:PlainID(encounter), CC:PlainID(difficulty)
+        CC.encounterNow = encounter and { id = encounter, difficulty = difficulty } or nil
         CC:OnPlanEncounter(true)
     elseif event == "ENCOUNTER_END" then
+        CC.encounterNow = nil
         CC:OnPlanEncounter(false)
     elseif event == "START_PLAYER_COUNTDOWN" then
         -- initiatedBy, timeRemaining, totalTime, ...

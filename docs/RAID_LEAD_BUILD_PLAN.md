@@ -6,7 +6,16 @@ The design is in `docs/RAID_LEAD_VIEW.md` (pass 5 and the planner picks). This i
 
 One schema pass first, then small lanes in parallel worktrees, then one integrator. Each lane owns its files and touches no one else's. After all lanes are in, one adversarial review, then a walk sheet for him.
 
-## 0. Schema (one lane, first; everything else builds on it)
+## 0. Schema (one lane, first; everything else builds on it) — built 23 Nov on branch `raid-lead`
+
+As built:
+- **Plans:** a plan's boss is the encounter ID from ENCOUNTER_START (lane C maps the Adventure Guide's bosses onto it).
+- **Active plan:** `CC:ActivePlanName` picks the fought boss's plan, else the plan for the boss about to be pulled (`CC.nextBoss`, which lane C sets), else the plan with no boss.
+- **The night's pulls** are saved in `db.pulls`, not kept in memory as first written here, so a /reload keeps them.
+- **Learned times:** `db.bossTimes[encounter][difficulty or 0] = { pulls, abilities = { [text] = { at, seen } } }`.
+- **Panel parts:** `CC.PANEL_PARTS` / `CC.PANEL_SETS` / `CC:PanelPartOn` are in Options.lua, beside `CC.WINDOWS`.
+- **Saved defaults:** `CC:FillDefaults` replaces the old fill, which put the default's own table into a save.
+- **Tests:** `tools/tests/schema.lua`.
 
 - **Window settings:**
   - `db.panel = { mode = "panel" | "separate", edge = "left" | "loose", width, parts = { [key] = on }, open = { [key] = folded or open }, tabs }`.

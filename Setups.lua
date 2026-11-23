@@ -750,7 +750,8 @@ end
 -- switch, and put in place at login and on a switch.
 -- Not in a profile (they are about your account or guild, or are wire and bookkeeping state): guild
 -- sharing, who setups are accepted from, "Never" marks, the undo, the profiles themselves,
--- /cdc consumable entries, the minimap button, the panel's open tab and the party and raid pull log.
+-- /cdc consumable entries, the minimap button, the panel's open tab, the party and raid pull log, the
+-- night's boss pulls (db.pulls) and the boss times learned from them (db.bossTimes).
 -------------------------------------------------------------------------------
 
 local DEFAULT_PROFILE = "Default"
@@ -767,7 +768,9 @@ CC.PROFILE_KEYS = {
     -- Bars & Lists
     "essentialsBuffCounts", "essentialsBuffAim", "essentialsDefensives", "burstSpells", "rezSkip",
     -- Plans, rotation order, teams
-    "plans", "activePlan", "planLead", "planBarX", "planBarY", "teams", "rotations",
+    "plans", "activePlan", "activePlans", "planLead", "planBarX", "planBarY", "teams", "rotations",
+    -- the one panel, the command board and the boss part (raid lead view)
+    "panel", "board", "bossPart",
     -- window places for a party and a raid, pulls and posting, key starts
     "layouts", "lastPullOffer", "postSpells", "resetOnNewRun",
 }
@@ -815,6 +818,7 @@ function CC:ApplyProfile(snap)
         if v == nil then v = defaults[k] end
         db[k] = CopyValue(v)
     end
+    self:FillDefaults(db, CC.DEFAULTS)   -- a profile saved before a newer nested setting gets its default
     self:LoadCustomSpells()
     local own = db.charPlaces and db.charPlaces[self:FullName("player")]
     self:ApplyPlaces(own or snap.places or defaults.places)
@@ -1215,6 +1219,41 @@ function CC:EndPull(boss, success)
     if not p or not p.active then return end
     p.active, p.boss, p.success, p.length = false, boss or p.boss, success, GetTime() - p.start
     self.lastPull = p
+    self:KeepPull(p)
+end
+
+-- The night's boss pulls (db.pulls, newest last), kept so a /reload in the raid loses none: a pull with an
+-- encounter goes in; pulls older than PULL_KEEP_HOURS or past the newest PULL_KEEP_MAX go out.
+CC.PULL_KEEP_HOURS = 12
+CC.PULL_KEEP_MAX   = 60
+
+function CC:KeepPull(p)
+    if not (self.db and p and p.encounter) then return end
+    if type(self.db.pulls) ~= "table" then self.db.pulls = {} end
+    local list = self.db.pulls
+    list[#list + 1] = { at = time(), encounter = p.encounter, difficulty = p.difficulty, boss = p.boss,
+        success = p.success and true or false, length = p.length, entries = p.entries }
+    self:TrimPulls()
+end
+
+function CC:TrimPulls(now)
+    if not self.db then return end
+    now = now or time()
+    local keep = {}
+    for _, q in ipairs(type(self.db.pulls) == "table" and self.db.pulls or {}) do
+        if type(q) == "table" and type(q.at) == "number" and now - q.at <= CC.PULL_KEEP_HOURS * 3600 then keep[#keep + 1] = q end
+    end
+    while #keep > CC.PULL_KEEP_MAX do table.remove(keep, 1) end
+    self.db.pulls = keep
+end
+
+-- The kept pulls of one boss (and difficulty, when given), newest last.
+function CC:PullsFor(encounter, difficulty)
+    local out = {}
+    for _, q in ipairs(self.db and self.db.pulls or {}) do
+        if q.encounter == encounter and (difficulty == nil or q.difficulty == difficulty) then out[#out + 1] = q end
+    end
+    return out
 end
 
 function CC:NotePullUse(owner, spellID)
@@ -1501,8 +1540,8 @@ ev:SetScript("OnEvent", function(_, event, ...)
         if not CC.pullLog.active then CC:BeginPull() end
     elseif event == "ENCOUNTER_START" then
         if not CC.pullLog.active then CC:BeginPull() end
-        local _, name = ...
-        CC.pullLog.boss = name
+        local encounter, name, difficulty = ...
+        CC.pullLog.boss, CC.pullLog.encounter, CC.pullLog.difficulty = name, CC:PlainID(encounter), CC:PlainID(difficulty)
     elseif event == "ENCOUNTER_END" then
         local _, name, _, _, success = ...
         CC:EndPull(name, success == 1)

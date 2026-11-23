@@ -265,8 +265,56 @@ local DEFAULTS = {
     postSpells       = {},            -- [spellID] = true: what /cdc post lists (none: rez and lust)
     resetOnNewRun    = true,          -- a key start drops players who left and asks the group for its state again (P45)
     rezSkip          = {},            -- [name] = "last" or "never": players the rez call and dead list pass over (P40)
+
+    -- raid lead view (docs/RAID_LEAD_VIEW.md, schema lane). Plans gain `boss` (the encounter ID the
+    -- game's ENCOUNTER_START gives), `bossName` and `difficulty` (a difficulty ID; nil = any). A plan
+    -- with no boss still works through activePlan above.
+    activePlans      = {},            -- [CC:PlanKey(boss, difficulty)] = plan name: the active plan for that boss
+    panel = {                         -- the one left panel (Panel.lua) or, with mode "separate", today's windows
+        mode  = "panel",              -- "panel": every part in one panel; "separate": each its own window
+        edge  = "left",               -- "left": docked on the left edge; "loose": where it was dragged (x, y)
+        x     = 0,
+        y     = 0,
+        width = "normal",             -- "narrow", "normal" or "wide"
+        tabs  = false,                -- the parts as tabs instead of folding sections
+        open  = { boss = true, check = true, timeline = true, main = true },  -- [part] = true: unfolded
+        sets  = {},                   -- ["lead" or "member"] = { [part] = true or false }; missing: CC.PANEL_SETS
+        loose = {},                   -- [part] = { x, y }: a part dragged out of the panel into its own window
+    },
+    board = {                         -- the command board on the top edge (Board.lua), leaders and assists
+        state = "docked",             -- "docked", "closed" (its edge tab only) or "loose"
+        x     = 0,
+        y     = 0,
+    },
+    bossPart = {                      -- the boss part on the board and in the panel (Boss.lua)
+        portrait     = true,
+        health       = true,
+        attempts     = true,
+        abilities    = true,
+        attemptsFrom = "dbm",         -- "dbm", "bigwigs" or "cdc" (CDC's own count of the night)
+    },
+    -- learned and logged, account-wide (not in a profile):
+    bossTimes        = {},            -- [encounter][difficulty or 0] = { pulls, abilities = { [text] = { at = { mean seconds of cast 1, 2, ... }, seen = { pulls each cast was seen } } } }
+    pulls            = {},            -- the night's pulls, newest last: { at = time(), encounter, difficulty, boss, success, length, entries }
 }
 CC.DEFAULTS = DEFAULTS
+
+-- Settings tables whose missing keys are filled one level in from the defaults (each is a set of named
+-- settings, never a list the player trims; a part folded shut is saved as false, never nil).
+CC.NESTED_DEFAULTS = { panel = true, board = true, bossPart = true }
+
+-- A saved setting that is missing gets the default, a table as a copy: a save never shares a table with
+-- DEFAULTS, so editing one can't change what a new profile starts with. The nested settings tables above
+-- also get any key they lack (a save from before a new setting).
+function CC:FillDefaults(saved, defaults, nested)
+    for k, v in pairs(defaults) do
+        if saved[k] == nil then
+            saved[k] = type(v) == "table" and CopyTable(v) or v
+        elseif (nested or CC.NESTED_DEFAULTS[k]) and type(v) == "table" and type(saved[k]) == "table" then
+            self:FillDefaults(saved[k], v, true)
+        end
+    end
+end
 
 function CC:Init()
     self:ComputeStartPlaces()   -- the dead list, externals, mana and burst windows start by this screen's size
@@ -274,9 +322,8 @@ function CC:Init()
         CooldownCollaboratorDB = CopyTable(DEFAULTS)
     end
     self.db = CooldownCollaboratorDB
-    for k, v in pairs(DEFAULTS) do
-        if self.db[k] == nil then self.db[k] = v end
-    end
+    self:FillDefaults(self.db, DEFAULTS)
+    if self.TrimPulls then self:TrimPulls() end
     self:MoveOldPlaces()
     -- a saved guildSync that isn't exactly true (a stray 0, 1 or "false") is off, as its checkbox shows it
     if self.db.guildSync ~= true then self.db.guildSync = false end

@@ -112,6 +112,14 @@ Rotation orders (P39, 19 Nov) are the first reader: `P:2:rot-<spellID>:<part>/<p
 first, into `CC.rotations[spellID] = { names }`; ours (`CC:SetRotation`, from Settings) are saved in
 `db.rotations` and go to the group while we lead it or assist.
 
+Raid plans (Plan.lua) travel as `P:2:<plan name's letters, digits, _ and ->:...` with data
+`1;k=plan;n=<name>;b=<encounter>;d=<difficulty>;bn=<boss name>;r=t,<timer text>,<player>,<spellID>;r=a,<seconds>,<player>,<spellID>`.
+`b` (the encounter ID of ENCOUNTER_START), `d` (a difficulty ID) and `bn` were added for the raid lead view
+(23 Nov) and are sent only when the plan has them; a copy from before them skips keys it doesn't know, so it
+takes the plan as one with no boss. A timer text may name one cast, `Soul Tide (2)`, which matches only that
+bar. The copy that takes a plan makes it active for its boss (`db.activePlans`) or, with no boss, as the one
+active plan (`db.activePlan`).
+
 ## The guild channel (P41, 19 Nov)
 
 Optional and off by default (`db.guildSync`; `CC:SetGuildSync(on)`). With it on, the same format 2 messages also

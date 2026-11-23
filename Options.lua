@@ -69,6 +69,59 @@ CC.WINDOWS = {
 
 -- What each window is for, one line each (Getting Started and the tour use the same line), and short
 -- notes on its parts (Getting Started). Each is written from what the window does in the code.
+-- The one panel's parts (Panel.lua), in the order it lists them: the raid lead parts, then the windows
+-- above (`window` = its CC.WINDOWS key; its label comes from there). `leader`: only for the group's
+-- leader or an assist, always on for them and never in the panel's parts list.
+CC.PANEL_PARTS = {
+    { key = "boss",       label = L["Boss"] },
+    { key = "lead",       label = L["Raid lead"],       leader = true },
+    { key = "check",      label = L["Before the pull"], leader = true },
+    { key = "timeline",   label = L["Fight timeline"] },
+    { key = "essentials", window = "essentials" },
+    { key = "main",       window = "main" },
+    { key = "lanes",      window = "lanes" },
+    { key = "dead",       window = "dead" },
+    { key = "externals",  window = "externals" },
+    { key = "mana",       window = "mana" },
+    { key = "burst",      window = "burst" },
+}
+
+-- What each role starts with (the panel's "Back to the set" puts it back). A leader gets the boss on the board.
+CC.PANEL_SETS = {
+    lead   = { boss = false, timeline = true, essentials = true, main = true, lanes = false, dead = true,
+               externals = false, mana = false, burst = false },
+    member = { boss = false, timeline = true, essentials = true, main = true, lanes = false, dead = true,
+               externals = true, mana = false, burst = false },
+}
+
+function CC:PanelPart(key)
+    for _, p in ipairs(CC.PANEL_PARTS) do
+        if p.key == key then return p end
+    end
+end
+
+function CC:PanelPartLabel(key)
+    local p = self:PanelPart(key)
+    if not p then return tostring(key) end
+    if p.label then return p.label end
+    for _, w in ipairs(CC.WINDOWS) do
+        if w.key == p.window then return w.label end
+    end
+    return tostring(key)
+end
+
+-- Is this part on in the panel for this role ("lead" or "member")? The player's own set, else the role's.
+function CC:PanelPartOn(key, role)
+    local p = self:PanelPart(key)
+    if not p then return false end
+    if p.leader then return role == "lead" end
+    local sets = self.db and self.db.panel and self.db.panel.sets
+    local own = type(sets) == "table" and type(sets[role]) == "table" and sets[role] or nil
+    if own and own[key] ~= nil then return own[key] == true end
+    local base = CC.PANEL_SETS[role] or CC.PANEL_SETS.member
+    return base[key] == true
+end
+
 CC.WINDOW_HELP = {
     main = {
         line = L["Every tracked cooldown in your group: who used what, and when it's back. Click a row to ask that player for it."],
@@ -1027,7 +1080,9 @@ function CC:SavePlan(name, inputs)
     name = Trim(name)
     if name == "" then return false end
     local rows, skipped = self:PlanRowsFromInput(inputs)
-    self.db.plans[name] = { rows = rows, at = time() }
+    local old = self.db.plans[name]
+    self.db.plans[name] = { rows = rows, at = time(), boss = old and old.boss, bossName = old and old.bossName,
+        difficulty = old and old.difficulty }
     return true, #rows, skipped
 end
 
@@ -2028,7 +2083,7 @@ function CC:OpenOptions()
         for n in pairs(CC.db.plans or {}) do names[#names + 1] = n end
         table.sort(names)
         planSaved:SetText(string.format(L["Saved: %s"], #names > 0 and table.concat(names, ", ") or L["none"])
-            .. (CC.db.activePlan and ("   " .. string.format(L["Active: %s"], tostring(CC.db.activePlan))) or ""))
+            .. (CC:ActivePlanName() and ("   " .. string.format(L["Active: %s"], tostring(CC:ActivePlanName()))) or ""))
     end
     local PLAN_ROWS = 14
     local planRows = {}
@@ -2066,8 +2121,8 @@ function CC:OpenOptions()
         SayPlans()
     end)
     NewButton(pl, 288, y + 1, 56, L["Delete"], function()
+        CC:ClearActivePlan(Trim(planName:GetText()))
         CC.db.plans[Trim(planName:GetText())] = nil
-        if CC.db.activePlan == Trim(planName:GetText()) then CC.db.activePlan = false end
         SayPlans()
     end)
     NewButton(pl, 346, y + 1, 56, L["Share"], function()
@@ -2077,7 +2132,7 @@ function CC:OpenOptions()
     end)
     NewButton(pl, 404, y + 1, 84, L["Make active"], function()
         local name = Trim(planName:GetText())
-        if CC.db.plans[name] then CC.db.activePlan = name end
+        if CC.db.plans[name] then CC:SetActivePlan(name) end
         SayPlans()
     end)
     y = y - 26
