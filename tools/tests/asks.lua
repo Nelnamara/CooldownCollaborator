@@ -17,6 +17,10 @@ OUT(string.format("[asks %s %s]", HARNESS_TOCFILE, FLAVOR))
 
 LoadTOC(HARNESS_TOCFILE)
 Login()
+-- this harness draws the Asks tab inside the main panel: folding sections, so the main panel is always drawn (tabs
+-- became the start on 24 Nov; onepanel.lua tests them)
+CC.db.panel.tabs = false
+CC:RefreshOnePanel(true)
 CC.db.tourDone = true
 check("loads: no Lua errors", #ERRORS == 0, ERRORS[1])
 

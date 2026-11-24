@@ -56,6 +56,9 @@ local function Rect(f) return STUB_RECT(f) end
 
 ---------------------------------------------------------------- the panel holds every window
 check("style: a new install starts with the one panel", db.panel.mode == "panel" and CC:OnePanelMode())
+-- walk 24 Nov: tabs are the starting style, and a save from before moves to tabs once
+check("style: a new install starts in tabs", db.panel.tabs == true and db.panel.tabsFirst == true)
+db.panel.tabs = false   -- this harness walks the folding sections first, then the tabs
 check("panel: built, hidden while solo", p ~= nil and not p:IsShown())
 local held = 0
 for _, w in ipairs(CC.WINDOWS) do
@@ -291,7 +294,19 @@ check("close: /cdc opens it again", p:IsShown() and db.panel.closed == false)
 p.away:GetScript("OnClick")(p.away)
 check("away: put away, the edge tab shows", not p:IsShown() and CC.panelEdgeTab:IsShown() and db.panel.away == true)
 CC.panelEdgeTab:GetScript("OnClick")(CC.panelEdgeTab)
-check("away: the edge tab brings it back", p:IsShown() and not CC.panelEdgeTab:IsShown() and db.panel.away == false)
+-- walk 24 Nov (pass 5): the tab stays while the panel is open, riding on its outer edge, and puts it away
+local et0 = CC.panelEdgeTab
+local function onRight()
+	local pr, tr = STUB_RECT(p), STUB_RECT(et0)
+	return pr and tr and math.abs(tr[1] - pr[3]) <= 2
+end
+check("away: the edge tab brings it back and stays, on the panel's outer edge",
+	p:IsShown() and et0:IsShown() and db.panel.away == false and onRight())
+et0:GetScript("OnClick")(et0)
+check("away: the tab again puts it away, back on the screen's edge", not p:IsShown() and et0:IsShown()
+	and db.panel.away == true and STUB_RECT(et0)[1] <= 1)
+et0:GetScript("OnClick")(et0)
+check("  and brings it back", p:IsShown() and db.panel.away == false and onRight())
 
 ---------------------------------------------------------------- when it shows
 db.showWindows = "combat"

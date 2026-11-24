@@ -643,7 +643,12 @@ local function EdgeTip()
     return CC.db.panel.edge == "loose" and L["Put back on the left edge"] or L["Take off the edge"]
 end
 
-local function TabClick() CC:PutPanelAway(false) end
+-- The edge tab stays while the panel is docked (pass 5): on the panel's outer edge while it is open, on the
+-- screen's edge while it is put away; a click puts it away or brings it back (the owner's walk, 24 Nov)
+local function TabClick() CC:PutPanelAway(not CC.db.panel.away) end
+local function TabTip()
+    return CC.db.panel.away and L["CooldownCollaborator: bring the panel back"] or L["Put the panel away"]
+end
 
 function CC:BuildOnePanel()
     if self.onePanel then return self.onePanel end
@@ -735,7 +740,7 @@ function CC:BuildOnePanel()
     tab.badge = NewBadge(tab)
     tab.badge:SetPoint("CENTER", tab, "TOPRIGHT", -2, -3)
     tab.badge:SetFrameLevel(tab:GetFrameLevel() + 3)
-    tab.tip = L["CooldownCollaborator: bring the panel back"]
+    tab.tip = TabTip
     tab:SetScript("OnClick", TabClick)
     tab:SetScript("OnEnter", ShowTip)
     tab:SetScript("OnLeave", HideTip)
@@ -761,7 +766,11 @@ function CC:PlaceOnePanel()
     local tab = self.panelEdgeTab
     tab:SetScale(s)
     tab:ClearAllPoints()
-    tab:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, -(top + 40) / s)
+    if db.away or db.edge == "loose" then
+        tab:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, -(top + 40) / s)   -- on the screen's edge
+    else
+        tab:SetPoint("TOPLEFT", p, "TOPRIGHT", -1, -40)   -- riding on the open panel's outer edge
+    end
     if Frozen(p) then
         Wait()
         return
@@ -1364,9 +1373,20 @@ function CC:RefreshOnePanel(now)
         end
     end
     local tab = self.panelEdgeTab
-    Shown(tab, (wanted and db.away) and true or false)
-    if tab:IsShown() then SetBadge(tab.badge, Count(self.deaths)) end
-    if p:IsShown() then self:LayoutOnePanel() end
+    local docked = db.edge ~= "loose"
+    Shown(tab, (wanted and docked and (db.away or p:IsShown())) and true or false)
+    if tab:IsShown() then
+        local onPanel = not db.away
+        if tab.onPanel ~= onPanel then
+            tab.onPanel = onPanel
+            self:PlaceOnePanel()   -- on the open panel's edge, or back on the screen's edge
+        end
+        SetBadge(tab.badge, Count(self.deaths))
+    end
+    if p:IsShown() then
+        self:LayoutOnePanel()
+        self:RecordPanelDiag()   -- debug
+    end
     RefreshLooseWindows(self, wanted)   -- put away, the loose parts stay where they were put
 end
 
@@ -1831,3 +1851,63 @@ end)
 hooksecurefunc(CC, "ResetWindow", function(self, w)
     if w and self:WindowHosted(w.key) then self:RefreshOnePanel(true) end
 end)
+
+-- debug begin: the walk-fix recorder (24 Nov). The one panel showed an empty box in the game but not in the stub
+-- client, so its real state goes into the saved settings (CooldownCollaboratorDB.panelDiag) at most every 2 s,
+-- and CDC's own Lua errors into panelDiag.errors; read from the SavedVariables file after a /reload. Remove once
+-- the bug is found.
+local diagAt = -100
+local function R(f)
+    if not f then return "nil" end
+    local ok, out = pcall(function()
+        local l, t, w, h = f:GetLeft(), f:GetTop(), f:GetWidth(), f:GetHeight()
+        local function n(v) return v and string.format("%.0f", v) or "-" end
+        return string.format("shown=%s vis=%s l=%s t=%s w=%s h=%s a=%.2f ea=%.2f s=%.2f es=%.2f %s/%s par=%s",
+            tostring(f:IsShown()), tostring(f:IsVisible()), n(l), n(t), n(w), n(h), f:GetAlpha() or -1,
+            f.GetEffectiveAlpha and f:GetEffectiveAlpha() or -1, f:GetScale() or -1, f:GetEffectiveScale() or -1,
+            tostring(f:GetFrameStrata()), tostring(f:GetFrameLevel()),
+            f:GetParent() == CC.onePanel.clip and "clip" or (f:GetParent() == UIParent and "UIParent" or tostring(f:GetParent())))
+    end)
+    return ok and out or ("err " .. tostring(out))
+end
+function CC:RecordPanelDiag()
+    local now = GetTime()
+    if now - diagAt < 2 or not self.db then return end
+    diagAt = now
+    local p = self.onePanel
+    local d = { at = date and date("%H:%M:%S") or now, role = self:PanelRole(), tabs = tostring(self.db.panel.tabs),
+        tab = tostring(self.db.panel.tab), panel = R(p), clip = R(p and p.clip), chain = chainN, windows = {}, heads = {},
+        errors = (type(self.db.panelDiag) == "table" and self.db.panelDiag.errors) or {} }
+    for _, w in ipairs(CC.WINDOWS) do
+        local f = self[w.frame]
+        local kids, shownKids = 0, 0
+        if f then
+            for _, k in ipairs({ f:GetChildren() }) do
+                kids = kids + 1
+                if k:IsShown() then shownKids = shownKids + 1 end
+            end
+        end
+        d.windows[w.key] = string.format("on=%s hosted=%s look=%s kids=%d/%d %s",
+            tostring(self:PanelPartOn(w.key, self:PanelRole())), tostring(self.hostedBy[w.key] ~= nil),
+            tostring(f and f.cdcLook and f.cdcLook.shown), shownKids, kids, R(f))
+    end
+    if self.emptyLabel then d.mainEmpty = R(self.emptyLabel) .. " text=" .. tostring(self.emptyLabel:GetText()) end
+    local rows = 0
+    for _, r in ipairs(self.rows or {}) do if r:IsShown() then rows = rows + 1 end end
+    d.mainRows = rows
+    for key, h in pairs(p and p.heads or {}) do d.heads[key] = R(h) end
+    self.db.panelDiag = d
+end
+if type(seterrorhandler) == "function" and type(geterrorhandler) == "function" then
+    local old = geterrorhandler()
+    seterrorhandler(function(msg, ...)
+        if type(msg) == "string" and msg:find("CooldownCollaborator", 1, true) and CC.db then
+            local d = type(CC.db.panelDiag) == "table" and CC.db.panelDiag or {}
+            d.errors = d.errors or {}
+            if #d.errors < 20 then d.errors[#d.errors + 1] = msg end
+            CC.db.panelDiag = d
+        end
+        return old(msg, ...)
+    end)
+end
+-- debug end

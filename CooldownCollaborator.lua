@@ -278,7 +278,8 @@ local DEFAULTS = {
         y     = 0,
         width = "normal",             -- "narrow", "normal" or "wide"
         scale = 1.0,                  -- the gear's Size: the panel, its loose parts and its edge tab (0.8 to 1.5)
-        tabs  = false,                -- the parts as tabs instead of folding sections
+        tabs  = true,                 -- the parts as tabs (the owner's walk, 24 Nov); false: folding sections
+        tabsFirst = false,            -- true once a save from before 24 Nov has been moved to tabs (once only)
         tab   = false,                -- with tabs: the part key of the tab shown (false: the first)
         closed = false,               -- shut with its close button: stays shut until /cdc or the minimap opens it
         away  = false,                -- put away: only its edge tab shows
@@ -333,6 +334,11 @@ function CC:Init()
     end
     self.db = CooldownCollaboratorDB
     self:FillDefaults(self.db, DEFAULTS)
+    -- tabs became the panel's starting style on 24 Nov: a save from before moves to tabs once; the gear's
+    -- Folding sections still picks folding after that
+    if type(self.db.panel) == "table" and self.db.panel.tabsFirst ~= true then
+        self.db.panel.tabs, self.db.panel.tabsFirst = true, true
+    end
     if self.TrimPulls then self:TrimPulls() end
     self:MoveOldPlaces()
     -- a saved guildSync that isn't exactly true (a stray 0, 1 or "false") is off, as its checkbox shows it
