@@ -2,8 +2,10 @@
 -- PlanSuggest.lua). Left: the instance's bosses (Boss.lua's CC:InstanceBosses when there, starting on the next
 -- one not killed; else the bosses CDC knows from saved plans, learned times and pulls, plus "No boss"), and
 -- under them that boss's plans with New plan, Make active and Share. Main: one line per boss cast in fight
--- order (time, ability with its role marks, the call or an empty slot), the calls on no cast at their own time.
--- Clicking a slot offers three suggestions, more..., and Skip; filling one moves on to the next empty one. A
+-- order (time, ability with its role marks, the call or an empty slot), then the calls on no cast by time, those
+-- whose boss timer no pull has shown under "Needs a time". + Add call puts one 30 s after the last; a picked
+-- call hangs on a typed time, a learned cast (< >) or a typed boss timer's text, and takes any spell of the
+-- group. Clicking a slot offers three suggestions, more..., and Skip; filling one moves on to the next empty one. A
 -- call that won't be back is red and the footer counts them. Top: Fill it for me (locks per line, Fill
 -- again), From your best pull, Last week's plan (fixed for tonight's raid), Take turns, Bring in a note
 -- (Angry Assignments or MRT, pasted or read from the addon), and the timeline view when that lane is there.
@@ -44,7 +46,8 @@ end
 -- The bosses and their plans (no frames)
 -------------------------------------------------------------------------------
 
--- The bosses the editor lists, and the index of the one to start on: { id, name, killed, difficulty, none }.
+-- The bosses the editor lists, the index of the one to start on, and { instanceName, difficultyName } when the
+-- instance list gives them: { id, name, killed, difficulty, none }.
 -- With Boss.lua's instance list: its bosses, starting on the first not killed ("No boss" after them only when a
 -- plan has none). Without it: the bosses of saved plans, learned times and kept pulls, and "No boss".
 function CC:PlanEditorBosses()
@@ -54,13 +57,21 @@ function CC:PlanEditorBosses()
     for _, p in pairs(type(db.plans) == "table" and db.plans or {}) do
         if type(p) == "table" and not p.boss then noBossPlan = true end
     end
+    local info = {}
     if self.InstanceBosses then
+        -- Boss.lua: { instanceName, difficultyID, difficultyName, bosses = { { encounter, journal, name, killed } } },
+        -- or a bare list of bosses
         local ok, got = pcall(self.InstanceBosses, self)
-        for _, b in ipairs(ok and type(got) == "table" and got or {}) do
-            local id = type(b) == "table" and tonumber(b.id or b.encounter or b.encounterID)
+        got = ok and type(got) == "table" and got or {}
+        local bosses = type(got.bosses) == "table" and got.bosses or got
+        info.instanceName = type(got.instanceName) == "string" and got.instanceName or nil
+        info.difficultyName = type(got.difficultyName) == "string" and got.difficultyName or nil
+        local difficulty = tonumber(got.difficultyID)
+        for _, b in ipairs(bosses) do
+            local id = type(b) == "table" and tonumber(b.encounter or b.id or b.encounterID)
             if id then
                 list[#list + 1] = { id = id, name = type(b.name) == "string" and b.name or string.format(L["Boss %d"], id),
-                    killed = (b.killed or b.defeated) and true or false, difficulty = tonumber(b.difficulty) }
+                    killed = (b.killed or b.defeated) and true or false, difficulty = tonumber(b.difficulty) or difficulty }
             end
         end
     end
@@ -99,7 +110,7 @@ function CC:PlanEditorBosses()
             if soon and b.id == soon.id then picked = i end
         end
     end
-    return list, picked or 1
+    return list, picked or 1, info
 end
 
 -- The difficulty a boss's plans are made for: the instance list's, the boss being (or about to be) pulled,
@@ -375,6 +386,24 @@ function CC:BuildPlanEditor(parent, width)
     ed.moreBtn = NewButton(ed, ed, L["more..."], "more")
     ed.skipBtn = NewButton(ed, ed, L["Skip"], "skip")
     Row(ed, mainX + mainW - ed.moreBtn:GetWidth() - ed.skipBtn:GetWidth() - 4, pickY, { ed.moreBtn, ed.skipBtn })
+    -- a picked call's hook: a time (1:30) or a boss timer's text typed, or one of the learned casts in turn
+    ed.whenBox = CreateFrame("EditBox", nil, ed, "InputBoxTemplate")
+    ed.whenBox:SetSize(64, 20)
+    ed.whenBox:SetPoint("TOPLEFT", ed, "TOPLEFT", mainX + 112, pickY)
+    ed.whenBox:SetAutoFocus(false)
+    ed.whenBox:SetMaxLetters(100)
+    ed.whenBox:SetScript("OnEscapePressed", function(widget) widget:ClearFocus() end)
+    ed.whenBox:SetScript("OnEnterPressed", function(widget) widget:ClearFocus(); ed:Do("when") end)
+    ed.prevCast = NewButton(ed, ed, "<", "cast")
+    ed.prevCast.arg = -1
+    ed.nextCast = NewButton(ed, ed, ">", "cast")
+    ed.nextCast.arg = 1
+    ed.setWhen = NewButton(ed, ed, L["Set"], "when")
+    for _, b in ipairs({ ed.prevCast, ed.nextCast }) do b:SetWidth(24) end
+    Tip(ed.prevCast, L["The boss cast before"])
+    Tip(ed.nextCast, L["The next boss cast"])
+    Tip(ed.setWhen, L["Set"], L["A time into the fight (1:30), or a boss timer's text as the boss mod shows it (Soul Tide (2))."])
+    Row(ed, mainX + 182, pickY, { ed.prevCast, ed.nextCast, ed.setWhen })
     ed.sugButtons = {}
     ed.sugY = pickY - 24
     local sw = math.floor((mainW - 8) / 3)
@@ -387,7 +416,10 @@ function CC:BuildPlanEditor(parent, width)
         ed.sugButtons[i] = b
     end
 
-    ed.footer = NewText(ed, "GameFontHighlightSmall", mainX, -EDITOR_H + 16, mainW)
+    ed.addBtn = NewButton(ed, ed, L["+ Add call"], "add")
+    Tip(ed.addBtn, L["+ Add call"], L["A call at a time of its own, after the last one; set its time or boss cast and its spell under the list."])
+    ed.addBtn:SetPoint("TOPLEFT", ed, "TOPLEFT", mainX + mainW - ed.addBtn:GetWidth(), -EDITOR_H + 22)
+    ed.footer = NewText(ed, "GameFontHighlightSmall", mainX, -EDITOR_H + 16, mainW - ed.addBtn:GetWidth() - 4)
 
     ed.items = {}
     for k, fn in pairs(Editor) do ed[k] = fn end
@@ -413,8 +445,8 @@ function Editor:Say(text) self.said = text end
 -- The bosses again (and the group's cooldowns). The boss and the plan being made stay while the boss is still
 -- listed, unless `nextBoss` asks for the next boss.
 function Editor:Reload(nextBoss)
-    local list, picked = CC:PlanEditorBosses()
-    self.bosses, self.nextIndex = list, picked
+    local list, picked, info = CC:PlanEditorBosses()
+    self.bosses, self.nextIndex, self.instanceInfo = list, picked, info or {}
     self.fromInstance = CC.InstanceBosses ~= nil and list[1] ~= nil and not list[1].none
     self.pool = CC:RaidCooldownPool()
     local at
@@ -506,6 +538,94 @@ function Editor:RemoveRow(i)
     elseif self.curRow and self.curRow > i then
         self.curRow = self.curRow - 1
     end
+end
+
+-- The picked call's slot again after its hook changed: a learned cast's, or its own.
+function Editor:Rehang()
+    local row = self.curRow and self.plan.rows[self.curRow]
+    if not row then return end
+    local s, si = CC:SlotForRow(row, self.slots, self.plan.boss, self.plan.difficulty)
+    self.cur, self.curSlot = si, s
+end
+
+-- The picked call's hook from the box: "1:30" or "90" a time, anything else a boss timer's text.
+function Editor:SetWhen()
+    local row = self.curRow and self.plan.rows[self.curRow]
+    if not row then return end
+    local timer, at = CC:ParseTrigger(self.whenBox:GetText() or "")
+    if not (timer or at) then
+        self:Say(RED .. L["Type a time (1:30) or a boss timer's text."] .. "|r")
+        return
+    end
+    row.timer, row.at = timer, at
+    self:Rehang()
+end
+
+-- The learned cast before or after the picked call's own (step -1 or 1).
+function Editor:StepCast(step)
+    local row = self.curRow and self.plan.rows[self.curRow]
+    if not row then return end
+    local casts = {}
+    for _, s in ipairs(self.slots) do
+        if s.timer and s.t and not s.waits then casts[#casts + 1] = s end
+    end
+    if #casts == 0 then
+        self:Say(L["No boss casts are learned yet: type a time or a boss timer's text."])
+        return
+    end
+    local target
+    for i, s in ipairs(casts) do
+        if CC:PlanRowOnSlot(row, s) then target = casts[((i - 1 + step) % #casts) + 1] end
+    end
+    if not target then
+        -- not on a cast yet: the first cast after its time (or the last before it)
+        local t = CC:PlanRowTime(row, self.plan.boss, self.plan.difficulty) or 0
+        if step > 0 then
+            for _, s in ipairs(casts) do
+                if not target and s.t > t then target = s end
+            end
+            target = target or casts[1]
+        else
+            for i = #casts, 1, -1 do
+                if not target and casts[i].t < t then target = casts[i] end
+            end
+            target = target or casts[#casts]
+        end
+    end
+    row.timer, row.at = target.timer, nil
+    self:Rehang()
+end
+
+-- + Add call: a new call at the end, picked so it can be set.
+function Editor:AddCall()
+    local row = CC:NewPlanCall(self.plan, self.slots, self.pool)
+    if not row then
+        self:Say(L["Nobody in the group has a cooldown CDC can plan."])
+        return
+    end
+    self.plan.rows[#self.plan.rows + 1] = row
+    self.mode, self.curRow = "rows", #self.plan.rows
+    self:Rehang()
+    self.offset = 100000   -- Refresh brings it down to the list's end
+    self:Say(L["Call added: set its time or boss cast, and its spell, under the list."])
+end
+
+-- Everything for the picked call: what fits its slot, and for a call on no boss cast every other spell too.
+function Editor:AllCandidates()
+    local out = {}
+    for _, c in ipairs(self.cands or {}) do out[#out + 1] = c end
+    if self.curSlot and not self.cur then
+        for _, kind in ipairs({ "raid", "external", "lust" }) do
+            if kind ~= self.curSlot.kind then
+                local other = { key = self.curSlot.key, label = self.curSlot.label, timer = self.curSlot.timer,
+                    at = self.curSlot.at, t = self.curSlot.t, tags = {}, kind = kind }
+                for _, c in ipairs(CC:SuggestFor(self.plan, other, { pool = self.pool, slots = self.slots, skipRow = self.curRow })) do
+                    out[#out + 1] = c
+                end
+            end
+        end
+    end
+    return out
 end
 
 -- Save under the name in the box; returns the name, or nil (no name).
@@ -655,12 +775,19 @@ function Editor:Items()
     elseif self.mode == "turns" then
         for _, e in ipairs(self:TurnPool()) do out[#out + 1] = { pool = e } end
     elseif self.mode == "more" then
-        for _, c in ipairs(self.cands or {}) do out[#out + 1] = { cand = c } end
+        for _, c in ipairs(self.moreCands or self.cands or {}) do out[#out + 1] = { cand = c } end
     elseif self.mode == "note" then
         for i in ipairs(self.noteRows or {}) do out[#out + 1] = { noteRow = i } end
         for i in ipairs(self.noteNotes or {}) do out[#out + 1] = { noteNote = i } end
     else
-        out = CC:PlanLines(self.plan, self.slots)
+        local headed = false
+        for _, it in ipairs(CC:PlanLines(self.plan, self.slots)) do
+            if it.free and it.t == nil and not headed then
+                out[#out + 1] = { header = true }
+                headed = true
+            end
+            out[#out + 1] = it
+        end
     end
     return out
 end
@@ -668,6 +795,7 @@ end
 -- A click on a line (or its lock or clear) in the current view.
 function Editor:LineAction(action, it)
     local mode = self.mode
+    if it.header then return end
     if mode == "rows" and action == "line" then
         if it.slot and self.cur == it.slot and self.curRow == it.row then
             self:Pick(nil)
@@ -765,7 +893,14 @@ function Editor:Do(action, arg)
     elseif action == "suggest" then
         self:BottomAction(arg)
     elseif action == "more" then
+        self.moreCands = self:AllCandidates()
         self.mode, self.offset = "more", 0
+    elseif action == "add" then
+        self:AddCall()
+    elseif action == "when" then
+        self:SetWhen()
+    elseif action == "cast" then
+        self:StepCast(arg or 1)
     elseif action == "skip" then
         if self.curSlot and self.cur then
             self.skip[self.curSlot.key] = true
@@ -803,6 +938,9 @@ end
 
 function Editor:DrawLeft()
     local b = self:Boss()
+    local info = self.instanceInfo or {}
+    self.bossHead:SetText(info.instanceName and (info.instanceName .. (info.difficultyName and (", " .. info.difficultyName) or ""))
+        or L["Bosses"])
     for i, btn in ipairs(self.bossButtons) do
         local boss = self.bosses[i]
         btn:SetShown(boss ~= nil)
@@ -856,6 +994,16 @@ end
 
 -- One line of the list in the plan view.
 function Editor:DrawRowLine(line, it, late)
+    if it.header then
+        line.time:SetText("")
+        line.ability:SetText(GOLD .. L["Needs a time"] .. "|r")
+        line.call:SetText(DIM .. L["on a boss timer no pull has shown yet"] .. "|r")
+        line.band:Hide()
+        line.lock:Hide()
+        line.clear:Hide()
+        line.tip = nil
+        return
+    end
     local slot = it.slot and self.slots[it.slot]
     local row = it.row and self.plan.rows[it.row]
     line.time:SetText(it.t and CC:LookClock(it.t) or (DIM .. "-|r"))
@@ -990,13 +1138,26 @@ function Editor:DrawPicker()
             b.why:SetText(c.why or "")
         end
     end
-    self.moreBtn:SetShown(cands ~= nil and #cands > 0)
-    self.skipBtn:SetShown(self.cur ~= nil)
+    self.moreBtn:SetShown(cands ~= nil and (#cands > 0 or self.curRow ~= nil))
+    self.skipBtn:SetShown(self.cur ~= nil and self.curRow == nil)
+    local row = self.curRow and self.plan.rows[self.curRow]
+    self:ShowWhen(row)
+    if row then self.pickLabel:SetText(L["Hang it on:"]) end
+end
+
+-- The hook controls for a picked call (nil: hidden).
+function Editor:ShowWhen(row)
+    local on = row ~= nil
+    for _, w in ipairs({ self.whenBox, self.prevCast, self.nextCast, self.setWhen }) do w:SetShown(on) end
+    if on and not self.whenBox:HasFocus() then
+        self.whenBox:SetText(row.timer or (row.at and CC:LookClock(row.at)) or "")
+    end
 end
 
 -- The other views' buttons in the suggestions' row: { { text, enabled } }.
 function Editor:DrawBottom(buttons)
     self.pickLabel:SetText(self.hint or "")
+    self:ShowWhen(nil)
     self.moreBtn:Hide()
     self.skipBtn:Hide()
     for i, b in ipairs(self.sugButtons) do
@@ -1057,6 +1218,7 @@ function Editor:Refresh()
     self.lastBtn:SetEnabled(b.id ~= nil)
     self.turnsBtn:SetEnabled(b.id ~= nil)
     self.againBtn:SetEnabled(#self.plan.rows > 0)
+    self.addBtn:SetShown(self.mode == "rows")
     Row(self, LEFT_W + GAP, -25, self.toolRow1)
     Row(self, LEFT_W + GAP, -49, self.toolRow2)
     self:DrawModeBar()

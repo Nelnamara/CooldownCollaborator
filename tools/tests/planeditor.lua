@@ -75,11 +75,24 @@ check("bosses: the instance's, starting on the next one not killed; no No boss w
 db.plans.Loose = { rows = { { at = 30, player = full("Brakka"), spellID = RALLY } }, at = 50 }
 list = CC:PlanEditorBosses()
 check("bosses: No boss after them when a plan has none", #list == 4 and list[4].none)
+-- Boss.lua's own shape: the instance, its difficulty and its bosses by encounter
+CC.InstanceBosses = function()
+	return { instanceName = "Hollow Spire", difficultyID = HC, difficultyName = "Heroic", bosses = {
+		{ encounter = 3001, journal = 11, name = "Garrosk", killed = true }, { encounter = BOSS, journal = 12, name = "Vexmora" },
+		{ encounter = 3003, journal = 13, name = "The Choir" }, { journal = 14, name = "No encounter yet" } } }
+end
+local info
+list, picked, info = CC:PlanEditorBosses()
+check("bosses: the instance list with its bosses by encounter, its difficulty for each, and its name",
+	#list == 4 and picked == 2 and list[2].id == BOSS and list[2].difficulty == HC and list[1].killed
+	and list[4].none and info.instanceName == "Hollow Spire" and info.difficultyName == "Heroic", #list)
 
 ---------------------------------------------------------------- opening it
 CC:OpenOptions()
 local ed = CC.planEditor
 check("the editor is on the Plans tab", ed ~= nil and #ERRORS == 0, ERRORS[1])
+check("the boss list is headed with the instance and difficulty", ed.bossHead:GetText() == "Hollow Spire, Heroic",
+	ed.bossHead:GetText())
 CC.optionsFrame:Hide()
 FireEvent("PLAYER_REGEN_DISABLED")
 local before = #PRINTS
@@ -252,6 +265,72 @@ ed:Do("notelive")
 ed:Do("suggest", 2)
 check("  Add to the plan", #ed.plan.rows == 3 and ed.plan.rows[3].at == 105)
 VMRT = nil
+
+---------------------------------------------------------------- + Add call
+local lastT = 0
+for _, t in pairs(CC:PlanRowTimes(ed.plan, ed.slots)) do if t > lastT then lastT = t end end
+local nRows = #ed.plan.rows
+ed:Do("add")
+local added = ed.plan.rows[nRows + 1]
+check("+ Add call: a new call 30 s after the last, a raid cooldown, picked", added and added.at == math.floor(lastT + 30)
+	and CC.SpellData[added.spellID].kind == "raid" and ed.curRow == nRows + 1 and ed.whenBox:IsShown()
+	and ed.whenBox:GetText() == CC:LookClock(added.at), added and added.at)
+check("  it is listed (the list scrolled to it) and highlighted", (function()
+	for i = 1, #ed.lines do
+		local it = ed.items[ed.offset + i]
+		if it and it.row == nRows + 1 then return ed.lines[i]:IsShown() and ed.lines[i].band:IsShown() end
+	end
+end)())
+check("  three suggestions for it and more...", ed.sugButtons[1]:IsShown() and ed.moreBtn:IsShown() and not ed.skipBtn:IsShown())
+ed.whenBox:SetText("1:30")
+ed:Do("when")
+check("a typed time hangs it there", added.at == 90 and added.timer == nil)
+ed:Do("cast", 1)
+check("the next boss cast after its time", added.timer == "Hollow Wail (2)" and added.at == nil
+	and ed.curSlot and ed.curSlot.label == "Hollow Wail (2)" and ed.cur ~= nil)
+ed:Do("cast", 1)
+check("  and the one after", added.timer == "Soul Tide (1)" and ed.whenBox:GetText() == "Soul Tide (1)")
+ed:Do("cast", -1)
+check("  and back", added.timer == "Hollow Wail (2)")
+ed.whenBox:SetText("Big Wave (2)")
+ed:Do("when")
+local header
+for i, it in ipairs(ed.items) do if it.header then header = i end end
+check("a typed boss timer no pull has shown: under Needs a time, after the casts", added.timer == "Big Wave (2)" and header
+	and ed.items[header + 1].row == nRows + 1 and (function()
+		local seenFree = false
+		for i = 1, header - 1 do
+			local it = ed.items[i]
+			if it.free then seenFree = true; if it.t == nil then return false end
+			elseif seenFree then return false end
+		end
+		return true
+	end)(), header)
+ed.offset = header - 1
+ed:Refresh()
+check("  the group's line says so", ed.lines[header - ed.offset].ability:GetText():find("Needs a time", 1, true))
+ed:Do("more")
+local kinds = {}
+for _, it in ipairs(ed.items) do kinds[CC.SpellData[it.cand.spellID].kind] = true end
+check("more... for a call on no cast: every spell of the group", ed.mode == "more" and kinds.raid and kinds.external and kinds.lust)
+local extAt
+for i, it in ipairs(ed.items) do if it.cand.spellID == SAC then extAt = i end end
+ed.offset = extAt - 1
+ed:Refresh()
+ed:Do("line", extAt - ed.offset)
+check("  picking one changes the spell and keeps its hook", ed.mode == "rows" and ed.plan.rows[nRows + 1].spellID == SAC
+	and ed.plan.rows[nRows + 1].timer == "Big Wave (2)")
+ed.curRow = nRows + 1
+ed:Rehang()
+ed:Refresh()
+ed.whenBox:SetText("   ")
+ed:Do("when")
+check("an empty hook says what to type, and the call keeps its own", ed.status:GetText():find("Type a time", 1, true)
+	and ed.plan.rows[nRows + 1].timer == "Big Wave (2)")
+for i, it in ipairs(ed.items) do
+	if it.row == nRows + 1 then ed.offset = i - 1; ed:Refresh(); ed:Do("clear", i - ed.offset); break end
+end
+check("its x removes it", #ed.plan.rows == nRows)
 
 ---------------------------------------------------------------- the timeline hook, other bosses, keeping work
 check("no timeline button without the timeline view", not ed.timelineBtn:IsShown())

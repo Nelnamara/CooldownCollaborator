@@ -94,13 +94,13 @@ check("slots: without the Adventure Guide every cast takes a raid cooldown", slo
 CC.BossAbilities = function(_, boss)
 	if boss == BOSS or boss == 3000 then
 		return { { name = "Hollow Wail", tags = { "Healer" } }, { name = "Shattering Grasp", roles = { tank = true } },
-			{ name = "Soul Tide", healer = true, deadly = true } }
+			{ name = "Soul Tide", spellID = 1, flags = { healer = true, deadly = true, magic = true } } }
 	end
 end
 slots = CC:PlanSlots(BOSS, HC)
 check("slots: with the Adventure Guide, a Tank cast takes an external", find(slots, "Shattering Grasp (2)").kind == "external"
 	and find(slots, "Hollow Wail (2)").kind == "raid")
-check("slots: role marks read from a list, a set or the row", find(slots, "Soul Tide (2)").tags.deadly and find(slots, "Soul Tide (2)").tags.healer
+check("slots: role marks read from a list or a set (tags, roles, flags)", find(slots, "Soul Tide (2)").tags.deadly and find(slots, "Soul Tide (2)").tags.healer
 	and find(slots, "Hollow Wail (1)").tags.healer and find(slots, "Shattering Grasp (1)").tags.tank)
 local fresh = CC:PlanSlots(3000, HC)
 check("slots: nothing learned yet: the abilities, each on its first cast, waiting for a pull",
@@ -250,8 +250,15 @@ local lateRows, n = CC:PlanLateRows(twice, slots)
 check("late: the later of two uses within the cooldown won't be back", lateRows[1] and not lateRows[2] and n == 1)
 local lines = CC:PlanLines(twice, slots)
 check("lines: every slot (empty or not) and the calls on no slot", #lines == #slots + 2, #lines)
-check("lines: in fight order, a time of its own in its place, no time last", lines[1].slot == 1 and lines[2].row == 3
-	and lines[3].slot == 2 and lines[3].row == 2 and lines[#lines].row == 4 and lines[#lines].slot == nil)
+check("lines: the casts in fight order, then the calls on no cast by time, no time last", lines[1].slot == 1
+	and lines[2].slot == 2 and lines[2].row == 2 and lines[#slots + 1].row == 3 and lines[#slots + 1].free
+	and lines[#lines].row == 4 and lines[#lines].slot == nil and lines[#lines].t == nil)
+local added = CC:NewPlanCall(twice, slots, POOL)
+check("a new call: 30 s after the last timed call, the first raid cooldown not used yet", added and added.at == 135
+	and added.spellID == SLT and added.player == full("Kaelra"), added and (added.at .. " " .. added.spellID))
+local first = CC:NewPlanCall({ rows = {} }, {}, POOL)
+check("a new call with none: 0:10", first and first.at == 10 and first.spellID == SLT)
+check("a new call with nobody to make it: none", CC:NewPlanCall({ rows = {} }, {}, {}) == nil)
 check("next empty: after a slot, skipping the skipped", CC:NextEmptySlot(twice, slots, 2, { ["Shattering Grasp (1)"] = true }) == 5)
 check("next empty: from the top when none is after", CC:NextEmptySlot(twice, slots, 10) == 1)
 check("save: under a name, with the boss", CC:SaveEditorPlan("  Vex HC ", filled) and db.plans["Vex HC"]

@@ -557,8 +557,9 @@ function CC:PlanLateRows(plan, slots)
     return late, n
 end
 
--- The editor's lines in fight order: each slot with the calls hung on it (a line each, or one empty line), and
--- the calls on no slot at their own time (no time last): { slot = index or nil, row = index or nil, t }.
+-- The editor's lines: each slot in fight order with the calls hung on it (a line each, or one empty line), then
+-- the calls on no slot (free: at a time of their own, or on a boss timer's text) by time, those with no time
+-- yet last: { slot = index or nil, row = index or nil, t, free }.
 function CC:PlanLines(plan, slots)
     local rows = plan and plan.rows or {}
     local onSlot, used = {}, {}
@@ -578,16 +579,37 @@ function CC:PlanLines(plan, slots)
             items[#items + 1] = { slot = si, t = s.t }
         end
     end
+    local free = {}
     for i, r in ipairs(rows) do
-        if not used[i] then items[#items + 1] = { row = i, t = self:PlanRowTime(r, plan.boss, plan.difficulty) } end
+        if not used[i] then free[#free + 1] = { row = i, t = self:PlanRowTime(r, plan.boss, plan.difficulty), free = true } end
     end
-    for i, it in ipairs(items) do it.seq = i end
-    table.sort(items, function(a, b)
+    table.sort(free, function(a, b)
         if (a.t == nil) ~= (b.t == nil) then return a.t ~= nil end
         if a.t and a.t ~= b.t then return a.t < b.t end
-        return a.seq < b.seq
+        return a.row < b.row
     end)
+    for _, it in ipairs(free) do items[#items + 1] = it end
     return items
+end
+
+-- A new call for "+ Add call": the first raid cooldown in the pool the plan doesn't use yet (else the first raid
+-- cooldown, else the first spell), at the last timed call + 30 s (0:10 with none). Nil with an empty pool.
+function CC:NewPlanCall(plan, slots, pool)
+    local rows = plan and plan.rows or {}
+    local last
+    for _, t in pairs(self:PlanRowTimes(plan or { rows = rows }, slots)) do
+        if not last or t > last then last = t end
+    end
+    local pick, firstRaid
+    for _, e in ipairs(pool or {}) do
+        if e.kind == "raid" then
+            firstRaid = firstRaid or e
+            if not pick and Uses(rows, e.spellID, e.player) == 0 then pick = e end
+        end
+    end
+    pick = pick or firstRaid or (pool and pool[1])
+    if not pick then return nil end
+    return { at = last and math.floor(last + 30) or 10, player = pick.player, spellID = pick.spellID }
 end
 
 -- The next slot with no call and not skipped, after slot index `after` (then from the top), or nil.
