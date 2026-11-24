@@ -792,7 +792,7 @@ function CC:BuildEssentialsBar()
     f:SetScript("OnMouseUp", function() CC:StopWindowDrag("essentials") end)
 
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    title:SetPoint("TOP", f, "TOP", 0, -3)
+    title:SetPoint("TOP", f, "TOP", 0, -5)
     title:SetText("|cFFFFD100" .. L["Essentials"] .. "|r")
     f.ccChrome = { title }   -- hidden while the one panel holds the bar (Panel.lua)
     f.ccChromeH = TITLE_HEIGHT

@@ -58,7 +58,7 @@ end
 
 function CC:AddLookTitle(f, text)
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    title:SetPoint("TOP", f, "TOP", 0, -4)
+    title:SetPoint("TOP", f, "TOP", 0, -5)
     title:SetText(text)
     return title
 end
@@ -66,7 +66,7 @@ end
 function CC:AddLookClose(f, onClick)
     local b = CreateFrame("Button", nil, f)
     b:SetSize(13, 13)
-    b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -4, -4)
+    b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -6)
     local bg = b:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(1, 1, 1, 0.07)

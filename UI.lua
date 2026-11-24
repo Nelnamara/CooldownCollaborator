@@ -761,18 +761,9 @@ function CC:BuildUI()
     frame:SetPoint("CENTER", UIParent, "CENTER", db.x or 0, db.y or 200)
     frame:SetScale(db.scale or 1.0)
     frame:SetAlpha(db.alpha or 0.9)
-    frame:SetFrameStrata("MEDIUM")
-    frame:SetMovable(true)
-    frame:EnableMouse(true)
-    frame:SetClampedToScreen(true)
-    frame:SetBackdrop({
-        bgFile   = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 32, edgeSize = 12,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    frame:SetBackdropColor(0.05, 0.05, 0.08, 0.88)
-    frame:SetBackdropBorderColor(0.35, 0.35, 0.55, 0.85)
+    -- the panel look the other windows share (Essentials.lua): strata, drag, clamp, the rounded backdrop
+    -- (ElvUI's flat one when ElvUI is loaded)
+    self:StylePanelFrame(frame, 0.35, 0.35, 0.55)
 
     -- dragged as one of the joined windows (Setups.lua): the block's top one moves the block
     frame:RegisterForDrag("LeftButton")
@@ -801,7 +792,7 @@ function CC:BuildUI()
     -- Post (P38): what is ready for the spells picked in Settings, to the group's chat
     local post = CreateFrame("Button", nil, frame)
     post:SetSize(13, 13)
-    post:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -21, -4)
+    post:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -22, -6)
     local postBg = post:CreateTexture(nil, "BACKGROUND")
     postBg:SetAllPoints()
     postBg:SetColorTexture(1, 1, 1, 0.07)
@@ -823,7 +814,7 @@ function CC:BuildUI()
     local close = CreateFrame("Button", nil, frame)
     frame.closeBtn = close
     close:SetSize(13, 13)
-    close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -5, -4)
+    close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -6)
     local closeBg = close:CreateTexture(nil, "BACKGROUND")
     closeBg:SetAllPoints()
     closeBg:SetColorTexture(1, 1, 1, 0.07)
