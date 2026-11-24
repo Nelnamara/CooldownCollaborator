@@ -92,15 +92,22 @@ local SATED_DEBUFFS = {
 }
 local LUST_LENGTH, SATED_LENGTH = 40, 600
 
--- The panel look. CDC's own is a rounded tooltip-style edge (edge 16, insets 4: the mockup's
--- curved windows); with ElvUI loaded the windows take ElvUI's default look instead: flat, a
--- 1 px black edge, ElvUI's backdrop colour and font, square corners.
-local ROUND_BACKDROP = {
-    bgFile   = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    tile = true, tileSize = 32, edgeSize = 16,
-    insets = { left = 4, right = 4, top = 4, bottom = 4 },
-}
+-- The panel look. CDC's own is the pass 5 mockup's window: 12 unit rounded corners, a 1 unit edge in the
+-- window's colour, an inset dark line and a faint white sheen over the top 42 units. It is drawn with the
+-- textures in Media (tools/make-round-tga.py): the fill and the edge are each nine pieces of a disc cut with
+-- SetTexCoord (corners its quarters, sides and middle a strip through its centre), tinted separately, so no
+-- square fill corner shows past the curve. The frame keeps the backdrop calls every file makes:
+-- SetBackdropColor / SetBackdropBorderColor tint the pieces, GetBackdrop / SetBackdrop(nil) / SetBackdrop(the
+-- one GetBackdrop gave) hide and show them (Panel.lua holds a window that way). With ElvUI loaded the windows
+-- take ElvUI's default look instead: flat, a 1 px black edge, ElvUI's backdrop colour and font, square corners.
+local MEDIA = "Interface\\AddOns\\CooldownCollaborator\\Media\\"
+CC.MEDIA = MEDIA
+local ROUND_R = 12            -- the corner, in the frame's own units
+local SHEEN_H = 42
+local SHEEN_A = 0.05
+local ROUND_LOOK = { cdcRound = true, radius = ROUND_R }   -- what GetBackdrop answers while the look shows
+CC.ROUND_LOOK = ROUND_LOOK
+CC.ROUND_RADIUS = ROUND_R
 local FLAT_BACKDROP = {
     bgFile   = "Interface\\Buttons\\WHITE8X8",
     edgeFile = "Interface\\Buttons\\WHITE8X8",
@@ -180,8 +187,154 @@ local function SkinFonts(frame, path, depth)
     end)
 end
 
--- Shared by the Essentials bar and the Lane view: strata, dragging, clamping and the
--- dark backdrop; only the border colour differs. With ElvUI loaded: ElvUI's look.
+-------------------------------------------------------------------------------
+-- The rounded look: nine pieces per layer
+-------------------------------------------------------------------------------
+
+-- each piece's row and column: 1 the top (left) corner band, 2 the stretch, 3 the bottom (right) band
+local PIECES = { TL = { 1, 1 }, T = { 1, 2 }, TR = { 1, 3 }, L = { 2, 1 }, C = { 2, 2 }, R = { 2, 3 },
+    BL = { 3, 1 }, B = { 3, 2 }, BR = { 3, 3 } }
+-- where a piece's sides sit: { point on the frame, offset sign } per band, read as a [band][side] table
+local H_SIDE = { { { "LEFT", 0 }, { "LEFT", 1 } }, { { "LEFT", 1 }, { "RIGHT", -1 } }, { { "RIGHT", -1 }, { "RIGHT", 0 } } }
+local V_SIDE = { { { "TOP", 0 }, { "TOP", -1 } }, { { "TOP", -1 }, { "BOTTOM", 1 } }, { { "BOTTOM", 1 }, { "BOTTOM", 0 } } }
+
+-- Nine textures of one disc texture (size texels square) on frame f's layer.
+local function NewSlices(f, layer, sub, file, size)
+    local set = { mid0 = (size / 2 - 1) / size, mid1 = (size / 2 + 1) / size }
+    set.pieces = {}
+    for key in pairs(PIECES) do
+        local t = f:CreateTexture(nil, layer, nil, sub)
+        t:SetTexture(file)
+        set.pieces[key] = t
+    end
+    return set
+end
+
+-- Put the nine pieces round f with corner r; flush "left" or "top" squares that side (no curve there).
+local function PlaceSlices(set, f, r, flush)
+    local crop = { { 0, 0.5 }, { set.mid0, set.mid1 }, { 0.5, 1 } }
+    for key, t in pairs(set.pieces) do
+        local row, col = PIECES[key][1], PIECES[key][2]
+        local h1, h2 = H_SIDE[col][1], H_SIDE[col][2]
+        local v1, v2 = V_SIDE[row][1], V_SIDE[row][2]
+        t:ClearAllPoints()
+        t:SetPoint("TOPLEFT", f, v1[1] .. h1[1], h1[2] * r, v1[2] * r)
+        t:SetPoint("BOTTOMRIGHT", f, v2[1] .. h2[1], h2[2] * r, v2[2] * r)
+        -- a flush side's corners and edge take the stretch's crop: straight, and no edge on that side
+        local cx = (flush == "left" and col == 1) and 2 or col
+        local cy = (flush == "top" and row == 1) and 2 or row
+        t:SetTexCoord(crop[cx][1], crop[cx][2], crop[cy][1], crop[cy][2])
+    end
+end
+
+local function TintSlices(set, r, g, b, a)
+    for _, t in pairs(set.pieces) do t:SetVertexColor(r, g, b, a or 1) end
+end
+
+local function ShowSlices(set, on)
+    for _, t in pairs(set.pieces) do t:SetShown(on) end
+end
+
+-- The corner a frame of this size can take (half its smaller side at most; 0 x 0 frames are still being built).
+local function FitRadius(f, r)
+    local w, h = f:GetWidth() or 0, f:GetHeight() or 0
+    if w <= 0 or h <= 0 then return r end
+    return math.max(2, math.min(r, math.floor(math.min(w, h) / 2)))
+end
+
+-- The window's pieces, placed for its size now; the sheen only on a frame tall enough to be a window.
+local function LayoutLook(f)
+    local look = f.cdcLook
+    local r = FitRadius(f, ROUND_R)
+    look.r = r
+    PlaceSlices(look.fill, f, r, look.flush)
+    PlaceSlices(look.edge, f, r, look.flush)
+    local h = f:GetHeight() or 0
+    local sheenOn = look.shown and (h <= 0 or h >= 36)
+    local sh = math.min(SHEEN_H, h > 0 and h or SHEEN_H)
+    local y1 = sh / SHEEN_H * 112 / 128
+    local cap, mid = { 0, 1 }, { 31 / 32, 1 }
+    local left = (look.flush == "left" or look.flush == "top") and mid or cap
+    local right = look.flush == "top" and { 1, 31 / 32 } or { 1, 0 }
+    local s = look.sheen
+    s.l:ClearAllPoints()
+    s.l:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    s.l:SetPoint("BOTTOMRIGHT", f, "TOPLEFT", r, -sh)
+    s.l:SetTexCoord(left[1], left[2], 0, y1)
+    s.m:ClearAllPoints()
+    s.m:SetPoint("TOPLEFT", f, "TOPLEFT", r, 0)
+    s.m:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -r, -sh)
+    s.m:SetTexCoord(mid[1], mid[2], 0, y1)
+    s.r:ClearAllPoints()
+    s.r:SetPoint("TOPLEFT", f, "TOPRIGHT", -r, 0)
+    s.r:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", 0, -sh)
+    s.r:SetTexCoord(right[1], right[2], 0, y1)
+    for _, t in pairs(s) do t:SetShown(sheenOn) end
+end
+
+local function LookResized(f)
+    if f.cdcLook then LayoutLook(f) end
+end
+
+-- The backdrop calls, answered by the pieces (installed on the styled frame itself).
+local LOOK_METHODS = {
+    SetBackdrop = function(f, b)
+        local look = f.cdcLook
+        local on = type(b) == "table" and b.cdcRound == true
+        look.shown = on
+        ShowSlices(look.fill, on)
+        ShowSlices(look.edge, on)
+        LayoutLook(f)
+        if b ~= nil and not on and look.base.SetBackdrop then look.base.SetBackdrop(f, b) end
+    end,
+    GetBackdrop = function(f)
+        local look = f.cdcLook
+        if look.shown then return ROUND_LOOK end
+        return look.base.GetBackdrop and look.base.GetBackdrop(f) or nil
+    end,
+    SetBackdropColor = function(f, r, g, b, a)
+        local look = f.cdcLook
+        look.bg = { r, g, b, a or 1 }
+        TintSlices(look.fill, r, g, b, a)
+    end,
+    GetBackdropColor = function(f)
+        local c = f.cdcLook.bg
+        return c[1], c[2], c[3], c[4]
+    end,
+    SetBackdropBorderColor = function(f, r, g, b, a)
+        local look = f.cdcLook
+        look.border = { r, g, b, a or 1 }
+        TintSlices(look.edge, r, g, b, a)
+    end,
+    GetBackdropBorderColor = function(f)
+        local c = f.cdcLook.border
+        return c[1], c[2], c[3], c[4]
+    end,
+}
+
+local function InstallLook(f)
+    if f.cdcLook then return end
+    local look = { base = {}, bg = { 0, 0, 0, 0 }, border = { 0, 0, 0, 0 }, shown = false }
+    look.fill = NewSlices(f, "BACKGROUND", -8, MEDIA .. "round-fill", 64)
+    look.edge = NewSlices(f, "BORDER", -8, MEDIA .. "round-edge", 64)
+    look.sheen = {}
+    for _, k in ipairs({ "l", "m", "r" }) do
+        local t = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+        t:SetTexture(MEDIA .. "round-sheen")
+        t:SetVertexColor(1, 1, 1, SHEEN_A)
+        look.sheen[k] = t
+    end
+    f.cdcLook = look
+    for name, fn in pairs(LOOK_METHODS) do
+        look.base[name] = f[name]
+        f[name] = fn
+    end
+    f:HookScript("OnSizeChanged", LookResized)
+end
+
+-- Shared by every window (the Essentials bar, the Lane view, the main panel, the one panel, the board ...):
+-- strata, dragging, clamping and the dark rounded look; only the edge colour differs. With ElvUI loaded:
+-- ElvUI's look.
 function CC:StylePanelFrame(f, borderR, borderG, borderB)
     f:SetFrameStrata("MEDIUM")
     f:SetMovable(true)
@@ -199,9 +352,64 @@ function CC:StylePanelFrame(f, borderR, borderG, borderB)
         end
         return
     end
-    f:SetBackdrop(ROUND_BACKDROP)
-    f:SetBackdropColor(0.05, 0.05, 0.08, 0.9)
-    f:SetBackdropBorderColor(borderR, borderG, borderB, 0.85)
+    InstallLook(f)
+    f:SetBackdrop(ROUND_LOOK)
+    f:SetBackdropColor(0.05, 0.05, 0.08, 0.94)
+    f:SetBackdropBorderColor(borderR, borderG, borderB, 0.75)
+end
+
+-- A styled window sitting against a screen edge loses its curve and its edge on that side ("left": the
+-- docked panel and its tab; "top": the docked board and its tab; nil: rounded all round). ElvUI's look is
+-- square already.
+function CC:SetPanelFrameFlush(f, side)
+    local look = f and f.cdcLook
+    if not look then return end
+    side = (side == "left" or side == "top") and side or nil
+    if look.flush == side then return end
+    look.flush = side
+    LayoutLook(f)
+end
+
+local BLUE = { 0.33, 0.64, 1 }
+
+-- A title button's look (the mockup's .tb): 18 x 18, a faint fill, the window's blue edge on a 6 unit
+-- rounded corner, lit blue under the mouse. With ElvUI: square and flat.
+function CC:StyleTitleButton(b, size)
+    size = size or 18
+    b:SetSize(size, size)
+    if b.cdcButtonLook then return end
+    b.cdcButtonLook = true
+    if self:AddOnIsLoaded("ElvUI") then
+        local bg = b:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(1, 1, 1, 0.07)
+        local hi = b:CreateTexture(nil, "HIGHLIGHT")
+        hi:SetAllPoints()
+        hi:SetColorTexture(BLUE[1], BLUE[2], BLUE[3], 0.22)
+        return
+    end
+    local fill = NewSlices(b, "BACKGROUND", -8, MEDIA .. "round-disc", 32)
+    PlaceSlices(fill, b, 6)
+    TintSlices(fill, 1, 1, 1, 0.05)
+    local edge = NewSlices(b, "BORDER", -8, MEDIA .. "round-ring", 32)
+    PlaceSlices(edge, b, 6)
+    TintSlices(edge, BLUE[1], BLUE[2], BLUE[3], 0.5)
+    local hover = NewSlices(b, "HIGHLIGHT", -8, MEDIA .. "round-disc", 32)
+    PlaceSlices(hover, b, 6)
+    TintSlices(hover, BLUE[1], BLUE[2], BLUE[3], 0.22)
+end
+
+-- A rounded blue light under the mouse (a header's grip): radius r units. With ElvUI: square.
+function CC:AddRoundHighlight(b, r, alpha)
+    if self:AddOnIsLoaded("ElvUI") then
+        local hi = b:CreateTexture(nil, "HIGHLIGHT")
+        hi:SetAllPoints()
+        hi:SetColorTexture(BLUE[1], BLUE[2], BLUE[3], alpha or 0.14)
+        return
+    end
+    local hover = NewSlices(b, "HIGHLIGHT", -8, MEDIA .. "round-disc", 32)
+    PlaceSlices(hover, b, r or 5)
+    TintSlices(hover, BLUE[1], BLUE[2], BLUE[3], alpha or 0.14)
 end
 
 -------------------------------------------------------------------------------

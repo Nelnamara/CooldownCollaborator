@@ -277,6 +277,7 @@ local DEFAULTS = {
         x     = 0,
         y     = 0,
         width = "normal",             -- "narrow", "normal" or "wide"
+        scale = 1.0,                  -- the gear's Size: the panel, its loose parts and its edge tab (0.8 to 1.5)
         tabs  = false,                -- the parts as tabs instead of folding sections
         tab   = false,                -- with tabs: the part key of the tab shown (false: the first)
         closed = false,               -- shut with its close button: stays shut until /cdc or the minimap opens it
