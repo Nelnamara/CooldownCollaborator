@@ -34,6 +34,7 @@ Roster.lua
 Essentials.lua
 Lanes.lua
 DeadList.lua
+Board.lua
 Strips.lua
 Burst.lua
 Plan.lua
