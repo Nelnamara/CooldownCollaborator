@@ -42,6 +42,7 @@ Burst.lua
 Timeline.lua
 Plan.lua
 Consumables.lua
+Boss.lua
 Minimap.lua
 Options.lua
 PlanSuggest.lua
