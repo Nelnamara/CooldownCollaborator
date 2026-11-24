@@ -1438,6 +1438,17 @@ do
 	db.laneEnabled = false
 end
 
+-- Settings > Display > Layout: reads the mode (and a fight's queued one) whenever the window is shown
+do
+	local e0 = #ERRORS
+	CC:OpenOptions(); CC:OpenOptions()
+	CC.optionsFrame:Show()
+	CC:SetPanelMode("panel"); CC.optionsFrame.RefreshAll()
+	CC:SetPanelMode("separate"); CC.optionsFrame.RefreshAll()
+	check("Settings shows and refreshes with the layout choice in both modes, no Lua error",
+		#ERRORS == e0 and not CC:OnePanelMode(), ERRORS[e0 + 1])
+end
+
 check("no Lua errors", #ERRORS == 0, ERRORS[1])
 OUT(string.format("RESULT settings %s %s: checks %d, fails %d, lua errors %d",
 	HARNESS_TOCFILE, FLAVOR, checks, fails, #ERRORS))
