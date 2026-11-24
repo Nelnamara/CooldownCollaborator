@@ -357,6 +357,22 @@ ed.nameBox:SetText("Vex HC")
 ed:Do("delete")
 check("Delete: gone, and no longer active", db.plans["Vex HC"] == nil and db.activePlans[CC:PlanKey(BOSS, HC)] == nil)
 
+---------------------------------------------------------------- a fresh dungeon on a client with no journal
+-- Boss.lua's built-in list (Forever's Ragefire Chasm): bosses by encounter, no abilities, nothing learned
+CC.InstanceBosses = function()
+	return { instanceName = "Ragefire Chasm", difficultyID = 1, difficultyName = "Normal", fromList = true, bosses = {
+		{ encounter = 2732, name = "Oggleflint" }, { encounter = 2733, name = "Taragaman the Hungerer" } } }
+end
+CC.nextBoss = { id = 2732, difficulty = 1, name = "Oggleflint" }
+CC.planEditor:Reload(true)
+check("no journal, nothing learned: the boss's plan opens", ed:Boss().id == 2732 and ed.plan.boss == 2732
+	and ed.nameBox:GetText() == "Oggleflint" and #ERRORS == 0, ed.nameBox:GetText())
+check("  with a line saying times come from a pull with DBM or BigWigs",
+	(ed.info:GetText() or ""):find("Times come from a pull with DBM or BigWigs", 1, true) ~= nil, ed.info:GetText())
+local callsBefore = #ed.plan.rows
+ed:Do("add")
+check("  and calls can still go on it, by time", #ed.plan.rows == callsBefore + 1 and #ERRORS == 0, #ed.plan.rows)
+
 CC.InstanceBosses, CC.BossAbilities, CC.nextBoss = nil, nil, nil
 check("no Lua errors", #ERRORS == 0, ERRORS[1])
 OUT(string.format("RESULT planeditor %s %s: checks %d, fails %d, lua errors %d", HARNESS_TOCFILE, FLAVOR, checks, fails, #ERRORS))

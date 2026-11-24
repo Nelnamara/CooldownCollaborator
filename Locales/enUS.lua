@@ -346,6 +346,7 @@ L["not pulled"] = true
 L["every boss defeated"] = true
 L["no bosses known here yet"] = true
 L["not in an instance"] = true
+L["Abilities show after a pull with DBM or BigWigs"] = true
 
 -- Minimap.lua
 L["Left-click: Toggle panel"] = true
@@ -685,7 +686,7 @@ L["Plans with no boss: calls at a time into the fight or on a boss timer's text.
 L["%s: %d casts from %d pull."] = true
 L["%s: %d casts from %d pulls."] = true
 L["%s: abilities from the Adventure Guide. No pulls yet, so no times: CDC notes the boss mod's bars on your first pull."] = true
-L["%s: no casts known yet. CDC notes the boss mod's bars on your first pull."] = true
+L["%s: no casts known yet. Times come from a pull with DBM or BigWigs."] = true
 L["Needs a time"] = true
 L["on a boss timer no pull has shown yet"] = true
 L["waits for a pull"] = true
