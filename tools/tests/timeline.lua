@@ -27,6 +27,9 @@ for id, d in pairs(CC.SpellData) do
 	SPELLINFO[id] = { d.name, d.icon }
 	for _, r in ipairs(d.ranks or {}) do SPELLINFO[r] = { d.name, d.icon } end
 end
+-- Boss.lua owns CC.nextBoss and works it out again from the instance at every encounter end; the stub client is in
+-- no instance, so this harness keeps the next boss it sets by hand (boss.lua tests the real one)
+CC.UpdateNextBoss = function(self) return self.nextBoss end
 Login()
 CC.db.tourDone = true
 local db = CC.db
