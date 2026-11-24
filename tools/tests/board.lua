@@ -172,7 +172,7 @@ SlashCmdList["COOLDOWNCOLLABORATOR"]("unlock")
 
 ---------------------------------------------------------------- the boss part
 check("no boss part registered: its space is left out", f.boss == nil and not f.bossLine:IsShown()
-	and select(5, f.heads[1]:GetPoint(1)) == -22, select(5, f.heads[1]:GetPoint(1)))
+	and select(5, f.heads[1]:GetPoint(1)) == -28, select(5, f.heads[1]:GetPoint(1)))
 local bossWidth
 CC.PART_BUILDERS.boss = function(parent)
 	local p = CreateFrame("Frame", nil, parent)
@@ -181,7 +181,7 @@ CC.PART_BUILDERS.boss = function(parent)
 end
 Tick()
 check("the boss part: on the board, at the board's width, above the columns", f.boss and f.boss:IsShown()
-	and f.boss:GetParent() == f and bossWidth == 700 - 16 and select(5, f.heads[1]:GetPoint(1)) == -(22 + 50 + 9),
+	and f.boss:GetParent() == f and bossWidth == 700 - 16 and select(5, f.heads[1]:GetPoint(1)) == -(28 + 50 + 9),
 	tostring(bossWidth))
 
 ---------------------------------------------------------------- columns
@@ -472,6 +472,40 @@ STUB_IN_RAID = false
 FireEvent("GROUP_ROSTER_UPDATE")
 Tick()
 check("leaving the group: board and tab go", not f:IsShown() and not tab:IsShown())
+
+---------------------------------------------------------------- solo: you are your own leader (walk 24 Nov)
+check("solo: the board is allowed", CC:BoardAllowed() == true)
+check("solo: it waits to be opened", not f:IsShown() and not tab:IsShown())
+mm.__scripts.OnClick(mm, "RightButton")
+check("solo: the minimap's right-click opens it", f:IsShown() and not CC.optionsFrame:IsShown())
+local soloOK = true
+for i, col in ipairs(f.cols) do
+	local l = Lines(col)
+	if i ~= 3 and l[1] ~= "No group yet." then soloOK = false end
+end
+check("solo: rez and lust, raid cooldowns and the dead say no group yet", soloOK, table.concat(Lines(f.cols[1]), " | "))
+check("solo: the plan column as it is", Has(Lines(f.cols[3]), "Edit plan") ~= nil, table.concat(Lines(f.cols[3]), " | "))
+Click(f.gear)
+check("solo: the gear works", CC.boardPop:IsShown())
+Click(f.gear)
+Click(f.close)
+check("solo: x puts it away to its tab", not f:IsShown() and tab:IsShown())
+Click(tab)
+check("solo: the tab brings it back", f:IsShown())
+local leadPart = CC.PART_BUILDERS.lead(UIParent)
+leadPart:Refresh(230)
+check("solo: the lead part says no group yet", Lines(leadPart.col)[1] == "No group yet.", Lines(leadPart.col)[1])
+Group(3)
+STUB_IS_LEADER = false
+GROUP[1].leader = true
+Tick()
+check("a party member who doesn't lead: no board", CC:BoardAllowed() == false and not f:IsShown() and not tab:IsShown())
+check("  and the panel's role is member", CC:PanelRole() == "member")
+GROUP = {}
+STUB_IS_LEADER = true
+FireEvent("GROUP_ROSTER_UPDATE")
+Tick()
+check("solo again: the role is lead, the board waits to be opened", CC:PanelRole() == "lead" and not f:IsShown())
 
 check("no Lua errors", #ERRORS == 0, ERRORS[1])
 OUT(string.format("RESULT board %s %s: checks %d, fails %d, lua errors %d", HARNESS_TOCFILE, FLAVOR, checks, fails, #ERRORS))

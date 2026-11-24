@@ -18,8 +18,8 @@ local L = CC.L
 
 local WIDTHS = { narrow = 280, normal = 320, wide = 384 }   -- inside widths: the mockup's 262 / 300 / 360 on the main panel's 320
 local PAD = 5
-local TITLE_H = 20
-local HEAD_H = 18
+local TITLE_H = 26                               -- the mockup's title row: 18 unit buttons, 4 above and below
+local HEAD_H = 20
 local GROUP_H = 14
 local TAB_H = 17
 local GAP = 2
@@ -27,7 +27,7 @@ local NOTE_H = 18
 local SNAP = 16                                  -- a loose part dropped this close to the panel goes back
 local DOCK_TOP = 0.3                             -- a docked panel's top, as a share of the screen's height
 local DOCK_ROOM = 0.62                           -- the most of the screen's height a docked panel takes
-local LOOSE_TITLE = 18
+local LOOSE_TITLE = 26
 local LOOSE_W = { boss = 320, timeline = 320, lead = 277, check = 267 }   -- the mockup's loose widths, scaled the same
 local LOOSE_DEFAULT_W = 256
 local WHEEL_STEP = 40
@@ -35,9 +35,11 @@ local POP_W = 404
 local EDGE = { 0.33, 0.64, 1 }                   -- the mockup's window edge
 local GOLD = { 1, 0.82, 0 }
 local DIM = { 0.55, 0.6, 0.68 }
-local ARROW = "Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Up"
-local GRIP = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up"
-local GEAR = "Interface\\Icons\\INV_Misc_Gear_01"
+local ARROW = CC.MEDIA .. "fold"                 -- the fold triangle (tools/make-round-tga.py)
+local GRIP = CC.MEDIA .. "grip"                  -- the mockup's ⇱ handle
+local GEAR = CC.MEDIA .. "gear"
+local GRIP_C = { 0.44, 0.49, 0.59 }              -- the mockup's grip colour (#6f7d96)
+local SCALE_MIN, SCALE_MAX, SCALE_STEP = 0.8, 1.5, 0.05   -- the gear's Size: db.panel.scale
 local TAG = "|cFF54a3ffCDC|r "
 local SCALE_KEYS = { main = "scale", essentials = "essentialsScale", lanes = "laneScale" }
 
@@ -68,8 +70,9 @@ function CC:WindowHosted(key)
     return self.hostedBy[key] ~= nil
 end
 
+-- Not in a group you are your own leader: the leader set shows, so it can be seen and set up solo.
 function CC:PanelRole()
-    if not IsInGroup() then return "member" end
+    if not IsInGroup() then return "lead" end
     if UnitIsGroupLeader("player") then return "lead" end
     if IsInRaid() and UnitIsGroupAssistant("player") then return "lead" end
     return "member"
@@ -405,17 +408,15 @@ local function ShowTip(widget)
     GameTooltip:Show()
 end
 
+-- The mockup's title button (.tb): 18 x 18, the blue edge, 6 unit corners, lit under the mouse.
 local function TitleButton(parent, text, tip, onClick)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(14, 14)
-    local bg = b:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(1, 1, 1, 0.07)
+    CC:StyleTitleButton(b, 18)
     if text then
-        local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         fs:SetPoint("CENTER", b, "CENTER", 0, 1)
         fs:SetText(text)
-        fs:SetTextColor(0.75, 0.75, 0.75)
+        fs:SetTextColor(0.91, 0.91, 0.91)
         b.text = fs
     end
     b.tip = tip
@@ -447,13 +448,35 @@ local function SetBadge(b, n)
     end
 end
 
--- The fold arrow: the down arrow, or turned to point right (folded).
+-- The fold triangle: pointing down, or turned to point right (folded).
 local function SetArrow(t, open)
     if open then
-        t:SetTexCoord(0.2, 0.2, 0.2, 0.8, 0.8, 0.2, 0.8, 0.8)
+        t:SetTexCoord(0, 0, 0, 1, 1, 0, 1, 1)
     else
-        t:SetTexCoord(0.8, 0.2, 0.2, 0.2, 0.8, 0.8, 0.2, 0.8)
+        t:SetTexCoord(1, 0, 0, 0, 1, 1, 0, 1)
     end
+end
+
+-- The settings gear: its own button, the gear drawn large, gold under the mouse (Board.lua uses it too).
+local function GearEnter(b)
+    b.icon:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+    ShowTip(b)
+end
+local function GearLeave(b)
+    b.icon:SetVertexColor(0.88, 0.88, 0.9)
+    HideTip()
+end
+
+function CC:NewGearButton(parent, tip, onClick)
+    local b = TitleButton(parent, nil, tip, onClick)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(14, 14)
+    b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
+    b.icon:SetTexture(GEAR)
+    b.icon:SetVertexColor(0.88, 0.88, 0.9)
+    b:SetScript("OnEnter", GearEnter)
+    b:SetScript("OnLeave", GearLeave)
+    return b
 end
 
 local function GripDown(g) g.dragged = false end
@@ -468,22 +491,35 @@ local function GripClick(g)
     if not g.dragged and g.key then CC:PullPanelPart(g.key, false) end
 end
 
+local function GripEnter(g)
+    g.icon:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+    ShowTip(g)
+end
+local function GripLeave(g)
+    g.icon:SetVertexColor(GRIP_C[1], GRIP_C[2], GRIP_C[3])
+    HideTip()
+end
+
+-- The mockup's grip: a 16 wide ⇱ handle at a header's right end, gold with a blue light under the mouse.
 local function NewGrip(parent, key)
     local g = CreateFrame("Button", nil, parent)
     g.key = key
-    g:SetSize(14, 14)
-    local t = g:CreateTexture(nil, "ARTWORK")
-    t:SetAllPoints()
-    t:SetTexture(GRIP)
-    t:SetVertexColor(0.65, 0.7, 0.8)
+    g:SetSize(16, 16)
+    g:SetFrameLevel(parent:GetFrameLevel() + 2)
+    CC:AddRoundHighlight(g, 5, 0.14)
+    g.icon = g:CreateTexture(nil, "ARTWORK")
+    g.icon:SetSize(12, 12)
+    g.icon:SetPoint("CENTER", g, "CENTER", 0, 0)
+    g.icon:SetTexture(GRIP)
+    g.icon:SetVertexColor(GRIP_C[1], GRIP_C[2], GRIP_C[3])
     g.tip = L["Drag out to make it its own window. Click: out beside the panel."]
     g:RegisterForDrag("LeftButton")
     g:SetScript("OnMouseDown", GripDown)
     g:SetScript("OnDragStart", GripDragStart)
     g:SetScript("OnDragStop", GripDragStop)
     g:SetScript("OnClick", GripClick)
-    g:SetScript("OnEnter", ShowTip)
-    g:SetScript("OnLeave", HideTip)
+    g:SetScript("OnEnter", GripEnter)
+    g:SetScript("OnLeave", GripLeave)
     return g
 end
 
@@ -494,7 +530,7 @@ local function NewHead(key)
     local h = CreateFrame("Button", nil, clip)
     h.key = key
     h:SetHeight(HEAD_H)
-    h:SetFrameLevel(clip:GetFrameLevel() + 10)
+    h:SetFrameLevel(clip:GetFrameLevel() + 30)   -- over the held windows and their own children
     local line = h:CreateTexture(nil, "BORDER")
     line:SetHeight(1)
     line:SetPoint("TOPLEFT", h, "TOPLEFT", 0, 0)
@@ -504,17 +540,18 @@ local function NewHead(key)
     hi:SetAllPoints()
     hi:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.08)
     h.arrow = h:CreateTexture(nil, "ARTWORK")
-    h.arrow:SetSize(12, 12)
-    h.arrow:SetPoint("LEFT", h, "LEFT", 1, 0)
+    h.arrow:SetSize(9, 9)
+    h.arrow:SetPoint("LEFT", h, "LEFT", 4, 0)
     h.arrow:SetTexture(ARROW)
-    h.title = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    h.title:SetPoint("LEFT", h.arrow, "RIGHT", 3, 0)
+    h.arrow:SetVertexColor(DIM[1], DIM[2], DIM[3])
+    h.title = h:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    h.title:SetPoint("LEFT", h.arrow, "RIGHT", 5, 0)
     h.badge = NewBadge(h)
     h.badge:SetPoint("LEFT", h.title, "RIGHT", 4, 0)
     h.grip = NewGrip(h, key)
-    h.grip:SetPoint("RIGHT", h, "RIGHT", -1, 0)
+    h.grip:SetPoint("RIGHT", h, "RIGHT", -2, 0)
     h.sum = h:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    h.sum:SetPoint("RIGHT", h.grip, "LEFT", -4, 0)
+    h.sum:SetPoint("RIGHT", h.grip, "LEFT", -6, 0)
     h.sum:SetJustifyH("RIGHT")
     h.sum:SetWordWrap(false)
     h:SetScript("OnClick", HeadClick)
@@ -621,28 +658,24 @@ function CC:BuildOnePanel()
     p:Hide()
     self.onePanel = p
 
-    p.title = p:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    p.title:SetPoint("TOPLEFT", p, "TOPLEFT", 8, -5)
+    p.title = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    p.title:SetPoint("TOPLEFT", p, "TOPLEFT", 10, -8)
     p.title:SetText(L["Collaborator"])
     p.runs = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     p.runs:SetPoint("LEFT", p.title, "RIGHT", 6, 0)
     p.runs:SetTextColor(DIM[1], DIM[2], DIM[3])
 
+    -- », -, × on the right; the gear on its own left of them, a gap between
     p.close = TitleButton(p, "\195\151", L["Close (it stays shut until /cdc or the minimap button opens it)"],
         function() CC:CloseOnePanel() end)
-    p.close:SetPoint("TOPRIGHT", p, "TOPRIGHT", -5, -3)
+    p.close:SetPoint("TOPRIGHT", p, "TOPRIGHT", -6, -4)
     p.away = TitleButton(p, "-", L["Put away (the CDC tab on the left edge brings it back)"],
         function() CC:PutPanelAway(true) end)
-    p.away:SetPoint("RIGHT", p.close, "LEFT", -3, 0)
+    p.away:SetPoint("RIGHT", p.close, "LEFT", -4, 0)
     p.edge = TitleButton(p, "\194\187", EdgeTip, EdgeClick)
-    p.edge:SetPoint("RIGHT", p.away, "LEFT", -3, 0)
-    p.gear = TitleButton(p, nil, GearTip, GearClick)
-    p.gear:SetPoint("RIGHT", p.edge, "LEFT", -3, 0)
-    local gear = p.gear:CreateTexture(nil, "ARTWORK")
-    gear:SetPoint("TOPLEFT", p.gear, "TOPLEFT", 1, -1)
-    gear:SetPoint("BOTTOMRIGHT", p.gear, "BOTTOMRIGHT", -1, 1)
-    gear:SetTexture(GEAR)
-    gear:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    p.edge:SetPoint("RIGHT", p.away, "LEFT", -4, 0)
+    p.gear = self:NewGearButton(p, GearTip, GearClick)
+    p.gear:SetPoint("RIGHT", p.edge, "LEFT", -12, 0)
 
     local clip = CreateFrame("Frame", nil, p)
     clip:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -TITLE_H)
@@ -682,16 +715,26 @@ function CC:BuildOnePanel()
     glow:Hide()
     p.glow = glow
 
-    -- the edge tab: shows while the panel is put away, and brings it back
+    -- the edge tab: shows while the panel is put away, and brings it back ("CDC" down it, in gold)
     local tab = CreateFrame("Button", nil, UIParent, CC.BackdropTemplate)
-    tab:SetSize(18, 64)
+    tab:SetSize(24, 80)
     self:StylePanelFrame(tab, EDGE[1], EDGE[2], EDGE[3])
-    local icon = tab:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(14, 14)
-    icon:SetPoint("CENTER", tab, "CENTER", 0, 0)
-    icon:SetTexture("Interface\\AddOns\\CooldownCollaborator\\Media\\icon.tga")
+    self:SetPanelFrameFlush(tab, "left")
+    tab.letters = {}
+    for i, ch in ipairs({ "C", "D", "C" }) do
+        local fs = tab:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        fs:SetPoint("CENTER", tab, "CENTER", -1, (2 - i) * 14)
+        fs:SetText(ch)   -- the addon's short name, the same in every language
+        fs:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+        tab.letters[i] = fs
+    end
+    local lit = tab:CreateTexture(nil, "HIGHLIGHT")
+    lit:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, -3)
+    lit:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -3, 3)
+    lit:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.12)
     tab.badge = NewBadge(tab)
-    tab.badge:SetPoint("CENTER", tab, "TOPRIGHT", -1, -2)
+    tab.badge:SetPoint("CENTER", tab, "TOPRIGHT", -2, -3)
+    tab.badge:SetFrameLevel(tab:GetFrameLevel() + 3)
     tab.tip = L["CooldownCollaborator: bring the panel back"]
     tab:SetScript("OnClick", TabClick)
     tab:SetScript("OnEnter", ShowTip)
@@ -702,23 +745,36 @@ function CC:BuildOnePanel()
     return p
 end
 
+-- The gear's Size (db.panel.scale, 0.8 to 1.5): the panel, its loose parts and its edge tab.
+function CC:PanelScale()
+    local v = tonumber(self.db and self.db.panel and self.db.panel.scale) or 1
+    return math.max(SCALE_MIN, math.min(SCALE_MAX, v))
+end
+
+-- Places are kept in UIParent's units; a frame's own offsets are in its own scale.
 function CC:PlaceOnePanel()
     local p = self.onePanel
     if not p then return end
     local db = self.db.panel
+    local s = self:PanelScale()
     local top = math.floor(UIParent:GetHeight() * DOCK_TOP)
-    self.panelEdgeTab:ClearAllPoints()
-    self.panelEdgeTab:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, -(top + 40))
+    local tab = self.panelEdgeTab
+    tab:SetScale(s)
+    tab:ClearAllPoints()
+    tab:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, -(top + 40) / s)
     if Frozen(p) then
         Wait()
         return
     end
+    if math.abs(p:GetScale() - s) > 0.001 then p:SetScale(s) end
     p:ClearAllPoints()
     if db.edge == "loose" then
-        p:SetPoint("TOPLEFT", UIParent, "TOPLEFT", tonumber(db.x) or 40, tonumber(db.y) or -top)
+        p:SetPoint("TOPLEFT", UIParent, "TOPLEFT", (tonumber(db.x) or 40) / s, (tonumber(db.y) or -top) / s)
     else
-        p:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, -top)
+        p:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, -top / s)
     end
+    -- docked, its left side is the screen's edge: square there, as the mockup's docked window
+    self:SetPanelFrameFlush(p, db.edge ~= "loose" and "left" or nil)
     p:SetClampedToScreen(true)
     local mark = db.edge == "loose" and "\194\171" or "\194\187"   -- back on the edge, or off it
     p.edge.text:SetText(mark)
@@ -854,7 +910,7 @@ local function LayoutStrip(self, p, list, inner, frozen)
         end
     end
     local x, row = 0, 0
-    local gripRoom = 18
+    local gripRoom = 22
     for _, part in ipairs(list) do
         local t = Tab(p, part.key)
         t.text:SetText(self:PanelPartLabel(part.key))
@@ -884,7 +940,7 @@ local function LayoutStrip(self, p, list, inner, frozen)
     end
     p.stripGrip.key = cur
     p.stripGrip:ClearAllPoints()
-    p.stripGrip:SetPoint("BOTTOMRIGHT", p.strip, "BOTTOMRIGHT", -1, 2)
+    p.stripGrip:SetPoint("BOTTOMRIGHT", p.strip, "BOTTOMRIGHT", -2, 2)
     Shown(p.stripGrip, cur ~= nil)
     local h = (row + 1) * TAB_H + 3
     p.strip:SetSize(inner, h)
@@ -945,7 +1001,7 @@ function CC:LayoutOnePanel()
     -- how tall: the contents, up to the room the screen gives (in combat, the height it had at the pull)
     local total = 0
     for i = 1, chainN do total = total + chain[i].h + (i > 1 and GAP or 0) end
-    local uh = UIParent:GetHeight()
+    local uh = UIParent:GetHeight() / self:PanelScale()   -- the screen's height in the panel's own units
     local room = math.floor((db.edge == "loose" and uh * 0.9 or uh * DOCK_ROOM) - TITLE_H - PAD)
     local bodyH = math.max(NOTE_H, math.min(total, room))
     if self.panelHeld then bodyH = math.max(NOTE_H, self.panelHeld - TITLE_H - PAD) end
@@ -1037,17 +1093,18 @@ local function LooseWindow(key)
     lw:RegisterForDrag("LeftButton")
     lw:SetScript("OnDragStart", LooseDragStart)
     lw:SetScript("OnDragStop", LooseDragStop)
-    lw.title = lw:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    lw.title:SetPoint("TOPLEFT", lw, "TOPLEFT", 8, -4)
+    lw.title = lw:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    lw.title:SetPoint("TOPLEFT", lw, "TOPLEFT", 10, -8)
     lw.badge = NewBadge(lw)
     lw.badge:SetPoint("LEFT", lw.title, "RIGHT", 4, 0)
     lw.back = TitleButton(lw, nil, L["Put back in the panel"], BackClick)
     lw.back.key = key
-    lw.back:SetPoint("TOPRIGHT", lw, "TOPRIGHT", -4, -3)
+    lw.back:SetPoint("TOPRIGHT", lw, "TOPRIGHT", -6, -4)
     local arrow = lw.back:CreateTexture(nil, "ARTWORK")
-    arrow:SetAllPoints()
+    arrow:SetSize(9, 9)
+    arrow:SetPoint("CENTER", lw.back, "CENTER", 0, 0)
     arrow:SetTexture(ARROW)
-    arrow:SetTexCoord(0.2, 0.8, 0.2, 0.8)
+    arrow:SetVertexColor(0.91, 0.91, 0.91)
     lw.body = CreateFrame("Frame", nil, lw)
     lw.body:SetPoint("TOPLEFT", lw, "TOPLEFT", PAD, -LOOSE_TITLE)
     lw.body:SetPoint("BOTTOMRIGHT", lw, "BOTTOMRIGHT", -PAD, PAD)
@@ -1059,8 +1116,10 @@ end
 local function PlaceLoose(lw, pos)
     if Frozen(lw) then return end
     lw.stackedAt = nil
+    local s = CC:PanelScale()
+    if math.abs(lw:GetScale() - s) > 0.001 then lw:SetScale(s) end
     lw:ClearAllPoints()
-    lw:SetPoint("TOPLEFT", UIParent, "TOPLEFT", tonumber(pos and pos[1]) or 360, tonumber(pos and pos[2]) or -200)
+    lw:SetPoint("TOPLEFT", UIParent, "TOPLEFT", (tonumber(pos and pos[1]) or 360) / s, (tonumber(pos and pos[2]) or -200) / s)
     lw:SetClampedToScreen(true)
 end
 
@@ -1232,15 +1291,15 @@ local function RefreshApartWindows(self)
                 Shown(lw, true)
                 self:LayoutLoosePart(key)
                 if not self.db.panel.loose[key] and not lw.dragging and not Frozen(lw) then
-                    local h = lw:GetHeight()
+                    local h = lw:GetHeight() * lw:GetScale()
                     if y ~= top and y - h < -uh then x, y, colW = x + colW + APART_GAP, top, 0 end
-                    local at = x .. ":" .. y
+                    local at = x .. ":" .. y .. ":" .. self:PanelScale()
                     if lw.stackedAt ~= at then
                         PlaceLoose(lw, { x, y })
                         lw.stackedAt = at
                     end
                     y = y - h - APART_GAP
-                    colW = math.max(colW, lw:GetWidth())
+                    colW = math.max(colW, lw:GetWidth() * lw:GetScale())
                 end
             elseif not Frozen(lw) then
                 lw:Hide()
@@ -1397,6 +1456,24 @@ function CC:SetPanelTabs(on)
     self:RefreshOnePanel(true)
 end
 
+-- The gear's Size: saved (per profile, with the other panel settings), then the panel, its loose parts and
+-- its edge tab take it. The main panel held in combat waits for the fight's end, as the gear does.
+function CC:SetPanelScale(v)
+    v = tonumber(v) or 1
+    v = math.floor(v / SCALE_STEP + 0.5) * SCALE_STEP
+    self.db.panel.scale = math.max(SCALE_MIN, math.min(SCALE_MAX, v))
+    local p = self.onePanel
+    if p and Frozen(p) then
+        Wait()
+        return
+    end
+    self:PlaceOnePanel()
+    for key, lw in pairs(self.looseWindows) do
+        if self.db.panel.loose[key] then PlaceLoose(lw, self.db.panel.loose[key]) else lw.stackedAt = nil end
+    end
+    self:RefreshOnePanel(true)
+end
+
 -- On or off in this role's set (db.panel.sets[role]); Back to the set clears the role's own set.
 function CC:SetPanelPartOn(key, on)
     local role = self:PanelRole()
@@ -1462,6 +1539,11 @@ local function SourceClick(b)
     CC:RefreshPanelSettings()
 end
 local function JoinClick() CC:PutAllPartsBack() end
+local function ScaleText(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end
+local function ScaleChanged(sl, v)
+    sl.value:SetText(ScaleText(v))
+    if not sl.filling then CC:SetPanelScale(v) end
+end
 
 local function Dim(s, text, x, y)
     local fs = s:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -1541,6 +1623,22 @@ function CC:BuildPanelSettings()
         end
         ry = ry - 24
     end
+    -- Size: the panel, its loose parts and its edge tab (db.panel.scale)
+    Dim(s, L["Size"], rx, ry)
+    local sl = CreateFrame("Slider", nil, s, "OptionsSliderTemplate")
+    sl:SetSize(150, 16)
+    sl:SetPoint("TOPLEFT", s, "TOPLEFT", rx, ry - 15)
+    sl:SetMinMaxValues(SCALE_MIN, SCALE_MAX)
+    sl:SetValueStep(SCALE_STEP)
+    if sl.SetObeyStepOnDrag then sl:SetObeyStepOnDrag(true) end
+    if sl.Text then sl.Text:SetText("") end
+    if sl.Low then sl.Low:SetText(ScaleText(SCALE_MIN)) end
+    if sl.High then sl.High:SetText(ScaleText(SCALE_MAX)) end
+    sl.value = s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    sl.value:SetPoint("LEFT", sl, "RIGHT", 6, 0)
+    sl:SetScript("OnValueChanged", ScaleChanged)
+    s.scale = sl
+    ry = ry - 42
     s.join = SmallButton(s, "", 188, rx, ry - 2, JoinClick)
     s.joinHint = s:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     s.joinHint:SetPoint("TOPLEFT", s, "TOPLEFT", rx, ry - 2)
@@ -1602,8 +1700,16 @@ function CC:RefreshPanelSettings()
         cb.label:SetText(text)
     end
     local lead = role == "lead"
-    s.hint:SetText(lead and L["Raid lead and Before the pull always show for leaders and assists."]
-        or L["The fight timeline shows the leader's plan against the raid's cooldowns."])
+    if lead and not IsInGroup() then
+        s.hint:SetText(L["Solo, you are your own leader: this is the leader set."])
+    else
+        s.hint:SetText(lead and L["Raid lead and Before the pull always show for leaders and assists."]
+            or L["The fight timeline shows the leader's plan against the raid's cooldowns."])
+    end
+    s.scale.filling = true
+    s.scale:SetValue(self:PanelScale())
+    s.scale.value:SetText(ScaleText(self:PanelScale()))
+    s.scale.filling = false
     s.reset:SetText(lead and L["Back to the leader set"] or L["Back to the raid member set"])
     for _, b in ipairs(s.segs) do
         local cur

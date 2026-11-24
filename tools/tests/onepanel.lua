@@ -64,7 +64,8 @@ end
 check("panel: holds all seven windows", held == #CC.WINDOWS, held)
 check("panel: a held window's title bar and close button are hidden", not CC.titleText:IsShown()
 	and not CC.frame.closeBtn:IsShown() and not CC.deadFrame.closeButton:IsShown())
-check("panel: a held window's backdrop is off", CC.frame.__backdrop == nil and CC.essentialsFrame.__backdrop == nil)
+check("panel: a held window's backdrop is off", CC.frame:GetBackdrop() == nil and CC.essentialsFrame:GetBackdrop() == nil
+	and not CC.frame.cdcLook.fill.pieces.TL:IsShown() and not CC.frame.cdcLook.edge.pieces.C:IsShown())
 check("panel: a held window doesn't drag", (function()
 	local before = CC.frame.__anchors and CC.frame.__anchors[1]
 	CC:StartWindowDrag("main")
@@ -105,7 +106,7 @@ RunTimers()
 check("fold: Essentials unfolds and hangs under its header", db.panel.open.essentials == true and CC.essentialsFrame:IsShown()
 	and CC.essentialsFrame.__anchors[1][2] == heads.essentials and heads.essentials.sum:GetText() == "")
 check("fold: the header under it hangs from Essentials' frame", heads.main.__anchors[1][2] == CC.essentialsFrame)
-check("fold: the panel is as tall as its contents", math.abs(p:GetHeight() - (20 + math.min(CC.panelContentH, math.floor(SCREEN_H * 0.62) - 25) + 5)) < 1.5,
+check("fold: the panel is as tall as its contents", math.abs(p:GetHeight() - (26 + math.min(CC.panelContentH, math.floor(SCREEN_H * 0.62) - 31) + 5)) < 1.5,
 	string.format("%.1f for %.1f", p:GetHeight(), CC.panelContentH))
 
 ---------------------------------------------------------------- the dead list
@@ -256,7 +257,8 @@ check("separate: /cdc separate switches", db.panel.mode == "separate" and not p:
 check("separate: every window is its own again", CC.frame:GetParent() == UIParent and CC.deadFrame:GetParent() == UIParent
 	and next(CC.hostedBy) == nil)
 check("separate: title bars, close buttons and backdrops are back", CC.titleText:IsShown() and CC.frame.closeBtn:IsShown()
-	and CC.deadFrame.closeButton:IsShown() and CC.frame.__backdrop ~= nil and CC.essentialsFrame.__backdrop ~= nil)
+	and CC.deadFrame.closeButton:IsShown() and CC.frame:GetBackdrop() == CC.ROUND_LOOK and CC.essentialsFrame:GetBackdrop() == CC.ROUND_LOOK
+	and CC.frame.cdcLook.fill.pieces.TL:IsShown() and CC.frame.cdcLook.edge.pieces.BR:IsShown())
 check("separate: the joined block is where it was", db.blockX == blockX and CC.essentialsFrame.__anchors[1][2] == UIParent
 	and CC.frame.__anchors[1][2] == CC.essentialsFrame, CC.frame.__anchors[1] and tostring(CC.frame.__anchors[1][2]))
 check("separate: the main panel shows in the group as today", CC.frame:IsShown() and CC.essentialsFrame:IsShown())
@@ -307,6 +309,14 @@ RunTimers()
 check("shows: solo, hidden", not p:IsShown())
 CC:TogglePanel()
 check("shows: solo, /cdc opens it", p:IsShown())
+-- walk 24 Nov: solo you are your own leader, so the leader parts can be seen and set up
+check("solo: the role is lead, the leader parts show", CC:PanelRole() == "lead" and heads.lead:IsShown()
+	and heads.check:IsShown() and p.groups.lead:IsShown())
+CC:TogglePanelSettings()
+check("solo: the gear offers the leader set and says why", CC.panelSettings:IsShown()
+	and CC.panelSettings.reset:GetText() == "Back to the leader set"
+	and CC.panelSettings.hint:GetText():find("your own leader", 1, true) ~= nil, CC.panelSettings.hint:GetText())
+CC.panelSettings:Hide()
 Group(5)
 
 ---------------------------------------------------------------- combat
@@ -406,6 +416,64 @@ CC:RefreshPanelSettings()
 check("settings: Put them all back counts the loose", s.join:IsShown() and s.join:GetText() == "Put them all back (1 loose)")
 s.join:GetScript("OnClick")(s.join)
 check("settings: and puts them back", next(CC.looseWindows) == nil)
+
+---------------------------------------------------------------- the pass 5 look (walk 24 Nov)
+Layout()
+check("look: title buttons 18 x 18", p.close:GetWidth() == 18 and p.away:GetHeight() == 18 and p.edge:GetWidth() == 18
+	and p.gear:GetWidth() == 18)
+local gr, er = Rect(p.gear), Rect(p.edge)
+check("look: the gear is its own button, set apart left of the others", gr and er and er[1] - gr[3] >= 8
+	and p.gear.icon:GetTexture() == CC.MEDIA .. "gear", gr and er and (er[1] - gr[3]))
+local gripsOK, nOpen, nShut = true, 0, 0
+for key, h in pairs(heads) do
+	if h:IsShown() then
+		if not (h.grip:IsShown() and h.grip:GetWidth() == 16 and h.grip.icon:GetTexture() == CC.MEDIA .. "grip") then gripsOK = false end
+		if db.panel.open[key] then nOpen = nOpen + 1 else nShut = nShut + 1 end
+	end
+end
+check("look: every header has its 16 wide grip, open or folded", gripsOK and nOpen > 0 and nShut > 0,
+	string.format("%d open, %d folded", nOpen, nShut))
+check("look: a grip lights gold under the mouse", (function()
+	local g = heads.dead.grip
+	g:GetScript("OnEnter")(g)
+	local on = g.icon.__vertex[1] == 1
+	g:GetScript("OnLeave")(g)
+	return on and g.icon.__vertex[1] < 0.5
+end)())
+check("look: headers 20 tall", heads.dead:GetHeight() == 20)
+check("look: docked on the left edge: square on that side", p.cdcLook.flush == "left")
+CC:SetPanelEdge("loose")
+check("look: loose: rounded all round", p.cdcLook.flush == nil)
+CC:SetPanelEdge("left")
+local et = CC.panelEdgeTab
+check("look: the edge tab 24 x 80, CDC down it, square on the screen's side", et:GetWidth() == 24 and et:GetHeight() == 80
+	and et.letters[1]:GetText() == "C" and et.letters[2]:GetText() == "D" and et.letters[3]:GetText() == "C"
+	and et.cdcLook.flush == "left")
+
+---------------------------------------------------------------- the gear's Size
+CC:TogglePanelSettings()
+check("size: the slider shows 100%", s.scale and s.scale:GetValue() == 1 and s.scale.value:GetText() == "100%")
+s.scale:GetScript("OnValueChanged")(s.scale, 1.25)
+r = Rect(p)
+check("size: saved and the panel takes it", db.panel.scale == 1.25 and p:GetScale() == 1.25 and et:GetScale() == 1.25)
+check("size: still docked on the left edge, 30% down", r and math.abs(r[1]) < 0.5
+	and math.abs((SCREEN_H - r[4]) - math.floor(SCREEN_H * 0.3)) < 1.5, r and string.format("%.1f,%.1f", r[1], SCREEN_H - r[4]))
+check("size: its height still fits the room", r[4] - r[2] <= SCREEN_H * 0.62 + 1, r[4] - r[2])
+CC:PullPanelPart("burst", false)
+lw = CC.looseWindows.burst
+pr, lr = Rect(p), Rect(lw)
+check("size: a part pulled out takes it, beside the panel", lw:GetScale() == 1.25 and lr[1] >= pr[3] and lr[1] - pr[3] < 20,
+	string.format("%.1f vs %.1f", lr[1], pr[3]))
+s.scale:GetScript("OnValueChanged")(s.scale, 0.8)
+lr = Rect(lw)
+check("size: smaller, the loose part keeps its place", lw:GetScale() == 0.8
+	and math.abs(lr[1] - db.panel.loose.burst[1]) < 0.5, string.format("%.1f vs %s", lr[1], tostring(db.panel.loose.burst[1])))
+CC:SetPanelScale(3)
+check("size: kept within 80% to 150%", db.panel.scale == 1.5)
+CC:SetPanelScale(1)
+CC:PutAllPartsBack()
+s:Hide()
+check("size: back to 100%", p:GetScale() == 1 and et:GetScale() == 1)
 
 ---------------------------------------------------------------- profiles carry the style
 CC:ApplyProfile({ panel = { mode = "separate" } })

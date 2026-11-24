@@ -1,5 +1,6 @@
 -- The command board (raid lead view, pass 5: docs/RAID_LEAD_VIEW.md, the "Raid lead" window of the
--- mockup in tools/look-boards/leader-proto-5). Only for the group's leader or a raid assist, in a group.
+-- mockup in tools/look-boards/leader-proto-5). For the group's leader or a raid assist; not in a group you
+-- are your own leader, and the board shows once /cdc lead or the minimap opens it (empty states say so).
 -- It sits docked at the top centre of the screen (db.board.state "docked"), pulled off and loose
 -- ("loose", at db.board.x / y; dropped near the top edge it docks again), or put away ("closed"),
 -- leaving its edge tab: "Raid lead", the next plan call in a fight, a red badge with the dead count.
@@ -17,7 +18,7 @@ local L = CC.L
 
 local BOARD_W   = 700
 local PAD       = 8
-local TITLE_H   = 20
+local TITLE_H   = 26      -- the mockup's title row: 18 unit buttons
 local HEAD_H    = 15
 local ROW_H     = 16
 local SUB_H     = 14
@@ -46,7 +47,6 @@ local MARKS = {
     bad  = "Interface\\RaidFrame\\ReadyCheck-NotReady",
     wait = "Interface\\RaidFrame\\ReadyCheck-Waiting",
 }
-local GEAR_ICON = "Interface\\Icons\\INV_Misc_Gear_01"
 local BADGE_TEX = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 
 CC.PART_BUILDERS = CC.PART_BUILDERS or {}
@@ -67,15 +67,21 @@ local function Ago(secs) return CC:LookClock(secs or 0) end
 -- Who may see it, and the fight
 -------------------------------------------------------------------------------
 
--- In a group, as its leader or (in a raid) an assist.
+-- In a group, as its leader or (in a raid) an assist; not in a group, you are your own leader.
 local function Leads()
     local ok, yes = pcall(function()
-        return IsInGroup() and (UnitIsGroupLeader("player") or (IsInRaid() and UnitIsGroupAssistant("player"))) or false
+        if not IsInGroup() then return true end
+        return (UnitIsGroupLeader("player") or (IsInRaid() and UnitIsGroupAssistant("player"))) or false
     end)
     return ok and yes and true or false
 end
 
 function CC:BoardAllowed() return Leads() end
+
+-- Solo, the group's columns have nobody to show (a sample, Tour.lua, has its made-up group).
+local function NoGroup()
+    return not IsInGroup() and not CC.sampling
+end
 
 -- A string we may read and keep, or nil (a hidden one fails the join inside the pcall).
 local function PlainText(v)
@@ -555,6 +561,10 @@ end
 
 -- The Battle Rez line with its charges and who can rez, and the lust line.
 local function FillRezLust(col)
+    if NoGroup() then
+        Line(col, L["No group yet."], C.dim)
+        return
+    end
     local rez = CC:BoardRez()
     local row = NextRow(col)
     SetIcon(row, RezIcon())
@@ -597,6 +607,10 @@ end
 
 -- The raid cooldowns (kind "raid"): owner, spell, time left or ready; a click asks the owner.
 local function FillRaidCooldowns(col)
+    if NoGroup() then
+        Line(col, L["No group yet."], C.dim)
+        return
+    end
     local list = CC:CountedDefensives({ raid = true })
     if #list == 0 then
         Line(col, L["None in the group."], C.dim)
@@ -669,6 +683,10 @@ end
 
 -- The dead, the leader's order, a Call each; under the first, who would answer.
 local function FillDead(col, list)
+    if NoGroup() then
+        Line(col, L["No group yet."], C.dim)
+        return
+    end
     if #list == 0 then
         Line(col, L["Nobody."], C.dim)
         return
@@ -892,13 +910,11 @@ end
 
 local function HideTip() GameTooltip:Hide() end
 
+-- The mockup's title button (.tb, Essentials.lua's look): 18 x 18, the blue edge, lit under the mouse.
 local function TitleButton(f, x, tip, onClick)
     local b = CreateFrame("Button", nil, f)
-    b:SetSize(14, 14)
+    CC:StyleTitleButton(b, 18)
     b:SetPoint("TOPRIGHT", f, "TOPRIGHT", x, -4)
-    local bg = b:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(1, 1, 1, 0.07)
     b.tip = tip
     b:SetScript("OnEnter", ShowButtonTip)
     b:SetScript("OnLeave", HideTip)
@@ -1094,12 +1110,13 @@ end
 
 local function BuildTab()
     local t = CreateFrame("Button", nil, UIParent, CC.BackdropTemplate)
-    t:SetHeight(18)
+    t:SetHeight(20)
     CC:StylePanelFrame(t, 0.33, 0.64, 1)
+    CC:SetPanelFrameFlush(t, "top")   -- it hangs from the top edge, or from the docked board
     t:SetMovable(false)
     t:SetFrameStrata("MEDIUM")
     t.label = t:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    t.label:SetPoint("LEFT", t, "LEFT", 10, 0)
+    t.label:SetPoint("LEFT", t, "LEFT", 12, 0)
     t.label:SetText(L["Raid lead"])
     t.label:SetTextColor(C.head[1], C.head[2], C.head[3])
     t.nx = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1130,46 +1147,43 @@ function CC:BuildBoard()
     -- the title bar takes the drag
     local bar = CreateFrame("Frame", nil, f)
     bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-    bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -62, 0)
+    bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -82, 0)
     bar:SetHeight(TITLE_H)
     bar:EnableMouse(true)
     bar:RegisterForDrag("LeftButton")
     bar:SetScript("OnDragStart", StartDrag)
     bar:SetScript("OnDragStop", StopDrag)
     f.bar = bar
-    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    f.title:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 2, -5)
+    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.title:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 2, -8)
     f.title:SetText("|cFF54a3ff" .. L["Raid lead"] .. "|r")
     f.sub = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f.sub:SetPoint("LEFT", f.title, "RIGHT", 8, 0)
     f.sub:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
 
-    -- ×, ⧉ (off the edge / back on it), ⚙
-    f.close = TitleButton(f, -4, L["Put away"], function() CC:SetBoardState("closed") end)
-    local x = f.close:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    -- ×, ⧉ (off the edge / back on it); the gear on its own left of them, a gap between (Panel.lua's)
+    f.close = TitleButton(f, -6, L["Put away"], function() CC:SetBoardState("closed") end)
+    local x = f.close:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     x:SetPoint("CENTER", f.close, "CENTER", 0, 1)
     x:SetText("\195\151")
-    f.dock = TitleButton(f, -21, L["Take off the edge"], function()
+    x:SetTextColor(0.91, 0.91, 0.91)
+    f.dock = TitleButton(f, -28, L["Take off the edge"], function()
         CC:SetBoardState(CC.db.board.state == "loose" and "docked" or "loose")
     end)
-    local o1, i1 = Square(f.dock, 2, 5, 7, 0)
-    local o2, i2 = Square(f.dock, 5, 2, 7, 2)
+    local o1, i1 = Square(f.dock, 4, 7, 7, 0)
+    local o2, i2 = Square(f.dock, 7, 4, 7, 2)
     f.dock.off = { o1, i1, o2, i2 }
     local line = f.dock:CreateTexture(nil, "ARTWORK")
     line:SetSize(10, 2)
-    line:SetPoint("TOP", f.dock, "TOP", 0, -2)
+    line:SetPoint("TOP", f.dock, "TOP", 0, -4)
     line:SetColorTexture(0.8, 0.8, 0.8, 1)
     local block = f.dock:CreateTexture(nil, "ARTWORK")
     block:SetSize(6, 6)
-    block:SetPoint("TOP", f.dock, "TOP", 0, -6)
+    block:SetPoint("TOP", f.dock, "TOP", 0, -8)
     block:SetColorTexture(0.8, 0.8, 0.8, 1)
     f.dock.on = { line, block }
-    f.gear = TitleButton(f, -38, L["What the board shows"], function() CC:ToggleBoardPop() end)
-    local gear = f.gear:CreateTexture(nil, "ARTWORK")
-    gear:SetPoint("TOPLEFT", f.gear, "TOPLEFT", 1, -1)
-    gear:SetPoint("BOTTOMRIGHT", f.gear, "BOTTOMRIGHT", -1, 1)
-    gear:SetTexture(GEAR_ICON)
-    gear:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    f.gear = CC:NewGearButton(f, L["What the board shows"], function() CC:ToggleBoardPop() end)
+    f.gear:SetPoint("TOPRIGHT", f, "TOPRIGHT", -60, -4)
 
     local inner = BOARD_W - 2 * PAD
     local sum = 0
@@ -1305,10 +1319,18 @@ local function LayoutTab(t, f, dead, state)
     t:Show()
 end
 
+local lastGrouped
 function CC:RefreshBoard()
     local b = self.db and self.db.board
     if type(b) ~= "table" then return end
-    local allowed = Leads()
+    -- solo it shows only once opened (/cdc lead, the minimap), or for the tour's board step; a group change
+    -- forgets that
+    local grouped = IsInGroup() and true or false
+    if grouped ~= lastGrouped then
+        lastGrouped = grouped
+        self.boardSolo = nil
+    end
+    local allowed = Leads() and (grouped or self.boardSolo or self.tourBoard)
     if not allowed then
         if self.boardFrame then
             self.boardFrame:Hide()
@@ -1325,6 +1347,7 @@ function CC:RefreshBoard()
         f:Hide()
     else
         if not f.dragging then Place(f) end
+        self:SetPanelFrameFlush(f, state == "docked" and "top" or nil)
         f:Show()
         LayoutBoard(f, dead)
     end
@@ -1335,11 +1358,15 @@ function CC:RefreshBoard()
     end
 end
 
--- /cdc lead and the minimap's right-click: open the board (leaders and assists only).
+-- /cdc lead and the minimap's right-click: open the board (leaders and assists; anyone not in a group).
 function CC:OpenBoard()
     if not Leads() then
         print("|cFF54a3ffCDC|r " .. L["The raid lead board is for the group's leader and assists."])
         return false
+    end
+    if not IsInGroup() then
+        lastGrouped = false
+        self.boardSolo = true
     end
     if self.db.board.state == "closed" then self.db.board.state = "docked" end
     self:RefreshBoard()

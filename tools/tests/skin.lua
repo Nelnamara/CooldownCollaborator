@@ -12,7 +12,7 @@ OUT(string.format("[skin %s %s]", HARNESS_TOCFILE, FLAVOR))
 LoadTOC(HARNESS_TOCFILE)
 Login()
 
--- a frame that records what StylePanelFrame does to it
+-- a frame that records what StylePanelFrame does to it (the ElvUI look: a real backdrop)
 local function Fake()
 	local f = { calls = {}, scripts = {} }
 	function f:SetFrameStrata(s) self.strata = s end
@@ -32,22 +32,84 @@ local function Loaded(map)
 	_G.C_AddOns = { IsAddOnLoaded = function(n) return map[n] end }
 end
 
----------------------------------------------------------------- the rounded look (ElvUI absent)
+---------------------------------------------------------------- the rounded look (ElvUI absent): the pass 5 window
 Loaded({})
 _G.ElvUI = nil
-local f = Fake()
+local MEDIA = "Interface\\AddOns\\CooldownCollaborator\\Media\\"
+local f = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+f:SetSize(300, 200)
+f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 100, -100)
 CC:StylePanelFrame(f, 0.6, 0.5, 0.1)
-local b = f.backdrop
-check("round: shared behaviour kept", f.strata == "MEDIUM" and f.movable and f.mouse and f.clamped)
-check("round: rounded tooltip edge", b and b.edgeFile == "Interface\\Tooltips\\UI-Tooltip-Border", b and b.edgeFile)
-check("round: edge 16, insets 4", b and b.edgeSize == 16 and b.insets.left == 4 and b.insets.right == 4
-	and b.insets.top == 4 and b.insets.bottom == 4)
-check("round: dark tiled fill", b and b.tile == true and b.tileSize == 32 and b.bgFile == "Interface\\DialogFrame\\UI-DialogBox-Background-Dark")
-check("round: the window's own colours", f.bg and Close(f.bg[1], 0.05) and Close(f.bg[4], 0.9)
-	and f.border and Close(f.border[1], 0.6) and Close(f.border[2], 0.5) and Close(f.border[3], 0.1) and Close(f.border[4], 0.85))
-check("round: no skin font hook", next(f.scripts) == nil)
--- the insets are at least the edge's quarter so the fill meets the rounded corner
-check("round: inset covers the edge's corner", b.insets.left * 4 >= b.edgeSize)
+local look = f.cdcLook
+check("round: strata, drag, clamp", f.__movable and f.__clamped)
+check("round: the look is on, the game's backdrop is not used", look ~= nil and f:GetBackdrop() == CC.ROUND_LOOK and f.__backdrop == nil)
+local function count(set) local n = 0 for _ in pairs(set.pieces) do n = n + 1 end return n end
+check("round: nine fill pieces and nine edge pieces", count(look.fill) == 9 and count(look.edge) == 9)
+check("round: the fill and edge are the rounded textures", look.fill.pieces.TL:GetTexture() == MEDIA .. "round-fill"
+	and look.edge.pieces.BR:GetTexture() == MEDIA .. "round-edge", look.fill.pieces.TL:GetTexture())
+local function rect(t) return STUB_RECT(t) end
+local fr, tl, br, c = rect(f), rect(look.fill.pieces.TL), rect(look.edge.pieces.BR), rect(look.fill.pieces.C)
+check("round: 12 unit corners in the frame's corners", math.abs(tl[1] - fr[1]) < 0.01 and math.abs(tl[4] - fr[4]) < 0.01
+	and math.abs(tl[3] - tl[1] - 12) < 0.01 and math.abs(tl[4] - tl[2] - 12) < 0.01
+	and math.abs(br[3] - fr[3]) < 0.01 and math.abs(br[2] - fr[2]) < 0.01)
+check("round: the middle fills between them", math.abs(c[1] - fr[1] - 12) < 0.01 and math.abs(fr[3] - c[3] - 12) < 0.01
+	and math.abs(fr[4] - c[4] - 12) < 0.01 and math.abs(c[2] - fr[2] - 12) < 0.01)
+-- no piece overlaps another (the fill is see-through: an overlap would show darker)
+local overlap = false
+local list = {}
+for _, t in pairs(look.fill.pieces) do list[#list + 1] = rect(t) end
+for i = 1, #list do
+	for j = i + 1, #list do
+		local a, b = list[i], list[j]
+		if a[1] < b[3] - 0.01 and b[1] < a[3] - 0.01 and a[2] < b[4] - 0.01 and b[2] < a[4] - 0.01 then overlap = true end
+	end
+end
+check("round: the fill's pieces don't overlap", not overlap)
+local fc, ec = look.fill.pieces.TR.__vertex, look.edge.pieces.L.__vertex
+check("round: the fill dark, the edge the window's colour", fc and Close(fc[1], 0.05) and Close(fc[4], 0.94)
+	and ec and Close(ec[1], 0.6) and Close(ec[2], 0.5) and Close(ec[3], 0.1) and Close(ec[4], 0.75))
+local r1, g1, b1, a1 = f:GetBackdropColor()
+local r2, g2, b2, a2 = f:GetBackdropBorderColor()
+check("round: the backdrop colour calls read back", Close(r1, 0.05) and Close(a1, 0.94) and Close(r2, 0.6) and Close(a2, 0.75))
+f:SetBackdropBorderColor(1, 0, 0, 1)
+check("round: a later border colour tints the edge (a flash, a highlight)", Close(look.edge.pieces.T.__vertex[1], 1)
+	and Close(look.edge.pieces.T.__vertex[2], 0) and Close(look.fill.pieces.T.__vertex[1], 0.05))
+f:SetBackdropColor(0.2, 0.2, 0.2, 0.5)
+check("round: a later fill colour tints the fill only", Close(look.fill.pieces.C.__vertex[1], 0.2) and Close(look.edge.pieces.C.__vertex[1], 1))
+check("round: the sheen over the top 42 units", look.sheen.m:IsShown() and math.abs(rect(look.sheen.m)[4] - rect(look.sheen.m)[2] - 42) < 0.01
+	and look.sheen.m:GetTexture() == MEDIA .. "round-sheen")
+check("round: no skin font hook", f.cdcSkinFonts == nil)
+-- held (Panel.lua): GetBackdrop, SetBackdrop(nil), then back
+local saved = f:GetBackdrop()
+f:SetBackdrop(nil)
+check("round: SetBackdrop(nil) hides every piece", f:GetBackdrop() == nil and not look.fill.pieces.C:IsShown()
+	and not look.edge.pieces.TL:IsShown() and not look.sheen.l:IsShown())
+f:SetBackdrop(saved)
+check("round: the saved look puts them back", f:GetBackdrop() == CC.ROUND_LOOK and look.fill.pieces.C:IsShown()
+	and look.edge.pieces.TL:IsShown() and look.sheen.l:IsShown())
+-- a small frame (a tab) takes a smaller corner and no sheen
+local t = CreateFrame("Button", nil, UIParent, "BackdropTemplate")
+t:SetSize(80, 20)
+t:SetPoint("TOP", UIParent, "TOP", 0, 0)
+CC:StylePanelFrame(t, 0.33, 0.64, 1)
+local tc = rect(t.cdcLook.fill.pieces.BL)
+check("round: a 20 unit tall tab: 10 unit corners, no sheen", math.abs(tc[4] - tc[2] - 10) < 0.01 and not t.cdcLook.sheen.m:IsShown())
+-- flush against a screen edge: square on that side, no edge there
+CC:SetPanelFrameFlush(f, "left")
+local coords = {}
+function look.fill.pieces.TL:SetTexCoord(...) coords.tl = { ... } end
+function look.edge.pieces.L:SetTexCoord(...) coords.l = { ... } end
+function look.fill.pieces.TR:SetTexCoord(...) coords.tr = { ... } end
+CC:SetPanelFrameFlush(f, nil)
+CC:SetPanelFrameFlush(f, "left")
+check("flush left: the left corners take the straight top strip, the left edge the clear middle",
+	coords.tl and coords.tl[1] > 0.4 and coords.tl[2] < 0.6 and coords.tl[3] == 0
+	and coords.l and coords.l[1] > 0.4 and coords.l[3] > 0.4 and coords.tr and coords.tr[1] == 0.5,
+	coords.tl and table.concat(coords.tl, ","))
+-- the title buttons and the grips
+local b = CreateFrame("Button", nil, UIParent)
+CC:StyleTitleButton(b, 18)
+check("button: 18 x 18", b:GetWidth() == 18 and b:GetHeight() == 18 and b.cdcButtonLook == true)
 
 ---------------------------------------------------------------- the loaded check
 Loaded({ ElvUI = true })
