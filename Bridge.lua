@@ -40,6 +40,7 @@ function CC:BridgeRegister()
     if ok then
         self.bridgeRegistered = true
         self:BridgeResync()
+        self:BridgeCheckMarks()
         if self.RefreshBridgeOption then self:RefreshBridgeOption() end
     end
 end
@@ -131,4 +132,63 @@ function CC:SetShowOnCDTL3(on)
     else
         self:BridgeClear()
     end
+    self:BridgeCheckMarks()
 end
+
+-------------------------------------------------------------------------------
+-- Fight marks: the active plan's calls and the boss's learned casts, as marks on CDTL3's Fight Timeline
+-- (CDTL3:SetFightMarks(source, marks), marks = { { at = seconds from the pull, icon, label, kind } }).
+-------------------------------------------------------------------------------
+
+local MARKS_SOURCE = "cdc"
+local BOSS_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
+local marksKey   -- what CDTL3 holds from us now (the marks as text), nil when nothing
+
+-- The marks for the active plan and its boss: kind "plan" for each plan row with a known time, kind "boss"
+-- for each learned cast of the boss. Empty with no plan and no boss.
+function CC:BuildFightMarks()
+    local marks = {}
+    local _, plan, boss, difficulty = self:FightPlan()
+    for _, row in ipairs(plan and plan.rows or {}) do
+        local data = row.spellID and CC.SpellData[self:BaseSpellID(row.spellID)]
+        local at = data and self:PlanRowTime(row, boss, difficulty)
+        if at then
+            local who = type(row.player) == "string" and row.player ~= "" and row.player or nil
+            marks[#marks + 1] = { at = at, icon = data.icon, kind = "plan",
+                label = who and (data.name .. " · " .. who) or data.name }
+        end
+    end
+    if not boss then
+        local e = self.encounterNow or self.nextBoss
+        if e then boss, difficulty = e.id, e.difficulty end
+    end
+    for _, c in ipairs(boss and self:BossCastList(boss, difficulty) or {}) do
+        marks[#marks + 1] = { at = c.t, icon = BOSS_ICON, label = c.label, kind = "boss" }
+    end
+    return marks
+end
+
+-- Send CDTL3 the marks when they differ from what it holds; clear them when there is nothing (or the feed
+-- is off). Every call is guarded and in a pcall. Checked every second and on an encounter start or end.
+function CC:BridgeCheckMarks()
+    local api = Api()
+    local has = api and type(api.SetFightMarks) == "function"
+    local want = has and self.db and self.db.showOnCDTL3
+    local marks = want and self:BuildFightMarks() or {}
+    local key
+    if #marks > 0 then
+        local parts = {}
+        for i, m in ipairs(marks) do parts[i] = m.kind .. "|" .. m.at .. "|" .. tostring(m.icon) .. "|" .. m.label end
+        key = table.concat(parts, "\n")
+    end
+    if key == marksKey then return end
+    if not api then marksKey = nil; return end
+    if key then
+        if pcall(api.SetFightMarks, api, MARKS_SOURCE, marks) then marksKey = key end
+    else
+        if type(api.ClearFightMarks) == "function" then pcall(api.ClearFightMarks, api, MARKS_SOURCE) end
+        marksKey = nil
+    end
+end
+
+C_Timer.NewTicker(1, function() CC:RefreshView("BridgeCheckMarks") end)

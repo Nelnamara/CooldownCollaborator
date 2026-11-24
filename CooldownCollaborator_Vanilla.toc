@@ -36,6 +36,7 @@ Lanes.lua
 DeadList.lua
 Strips.lua
 Burst.lua
+Timeline.lua
 Plan.lua
 Consumables.lua
 Minimap.lua
