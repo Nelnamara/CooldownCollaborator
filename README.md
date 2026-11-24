@@ -92,6 +92,10 @@ CooldownCollaborator works together with the addon **CooldownTimeline3** (CDTL3)
 - **`/cdc roster`** — Print the current roster capability scan
 - **`/cdc rez`** — Call a Battle Rez on your current (dead) target. With nobody targeted it calls the top of the dead list. The party leader, a raid leader or assist, or anyone in a 5-man
 - **`/cdc lastpull`** — Print the last pull's log
+- **`/cdc bosstimes`** — List the casts CDC has learned for the boss, from the boss mod's bars on earlier pulls
+- **`/cdc lead`** — Open the raid lead board (the group's leader and assists)
+- **`/cdc panel`** / **`/cdc separate`** — Every window in one panel on the left, or each window on its own as before
+- **`/cdc join`** — Put the parts you pulled out of the panel back in
 - **`/cdc post`** — Post who is ready to raid chat
 - **`/cdc report`** — Open a box with what to paste into a new issue on GitHub
 - **`/cdc tour`** — Take the tour again: one step for each window that is on, with Lock in place at the end (it also runs by itself the first time you are in a group)
@@ -125,6 +129,19 @@ Every rank of a spell counts on Classic Era, TBC Anniversary and WoW: Forever. E
 ---
 
 ## Changelog
+
+### Unreleased
+<!-- For the release notes (not shown): the roster swap's notice (message kind A) goes only to copies on the
+     sender's version or newer. Once this release has its number, gate it on "this release or newer" instead. -->
+- One panel: every window now sits in one panel on the left edge of the screen, each part folding open or shut (or as tabs), in a narrow, normal or wide width, docked or loose. Drag a part out by its grip to make it its own window and drop it back near the panel; the panel's gear picks what shows for a raid member and for a leader. `/cdc separate` (or the gear's Style) brings back today's separate windows, and `/cdc panel` puts them in one panel again. Upgrading players start in the one panel too
+- The raid lead board, for the group's leader and assists: a board on the top edge with the boss, Battle Rez and Bloodlust, the raid cooldowns (click one to ask), the plan's next calls with Post plan and Edit plan, and the dead with a Call button each. Pull it off the edge or put it away to its tab; `/cdc lead` or a right-click on the minimap button opens it. In the panel, leaders also get Raid lead and Before the pull (flask, food, rez, lust, the ready check, the plan, and plan calls that have nobody)
+- The boss part: the boss you are on or pull next, its picture, health, tonight's attempts (from DBM, BigWigs or CDC's own count) and its abilities from the Adventure Guide, counting down to their next cast
+- CDC learns each boss's casts from your boss mod's bars, pull after pull, and keeps the night's pulls through a /reload. `/cdc bosstimes` lists what it learned
+- The fight timeline: the raid's cooldowns over the next three minutes, with a mark where the plan calls each one, red when it won't be back. With a CooldownTimeline3 that has fight marks (its next release), the plan's calls and the boss's casts also show on its Fight Timeline
+- A new plan editor on the Plans tab: pick the boss, then fill a call for each of its casts from three suggestions, or let Fill it for me do it, take turns, start from your best pull or last week's plan, or bring in an Angry Assignments or MRT note. Calls that won't be back in time show in red
+- When the roster changes, the board says which plan calls have nobody and Fix swaps them; an auto swap can do it by itself (off by default). Whoever is swapped in is told, by CDC where they run it, by whisper where they don't
+- Rounder window corners, and ElvUI's flat look when ElvUI is loaded
+- The tour and Getting Started know the panel: the tour walks its parts and the board
 
 ### v2.0.0
 - New main panel, dead list, externals strip, mana strip, burst line, Essentials Bar and Lane View looks (see Features)
