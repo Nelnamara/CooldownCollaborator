@@ -334,11 +334,6 @@ function CC:Init()
     end
     self.db = CooldownCollaboratorDB
     self:FillDefaults(self.db, DEFAULTS)
-    -- tabs became the panel's starting style on 24 Nov: a save from before moves to tabs once; the gear's
-    -- Folding sections still picks folding after that
-    if type(self.db.panel) == "table" and self.db.panel.tabsFirst ~= true then
-        self.db.panel.tabs, self.db.panel.tabsFirst = true, true
-    end
     if self.TrimPulls then self:TrimPulls() end
     self:MoveOldPlaces()
     -- a saved guildSync that isn't exactly true (a stray 0, 1 or "false") is off, as its checkbox shows it

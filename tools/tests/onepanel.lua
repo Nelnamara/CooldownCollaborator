@@ -90,9 +90,14 @@ check("fold: leader by default (the stub leads): Leader and Everyone labels", p.
 check("fold: the leader's parts are listed", heads.lead and heads.lead:IsShown() and heads.check and heads.check:IsShown())
 check("fold: a part with no builder says it isn't built yet", CC.panelNotes.check and CC.panelNotes.check:IsShown()
 	and CC.panelNotes.check.text:GetText() == "Not built yet.")
-check("fold: the main panel is open, under its header", CC.frame:IsShown() and CC.frame:GetParent() == clip
-	and CC.frame.__anchors[1][2] == heads.main, CC.frame.__anchors[1] and tostring(CC.frame.__anchors[1][2]))
-check("fold: its title band is under the header", CC.frame.__anchors[1][5] == CC.frame.ccChromeH - 2, CC.frame.__anchors[1][5])
+-- walk 24 Nov: every part sits straight on the panel's inside (no part hangs from another), placed under the one above
+local function Under(f, above, chromeH)
+	local fr, ar = STUB_RECT(f), STUB_RECT(above)
+	return fr and ar and math.abs((fr[4] - (chromeH or 0) * f:GetScale()) - (ar[2] - 2)) <= 1, fr and ar and (fr[4] - ar[2])
+end
+check("fold: the main panel is open, on the panel's inside", CC.frame:IsShown() and CC.frame:GetParent() == clip
+	and CC.frame.__anchors[1][2] == clip, CC.frame.__anchors[1] and tostring(CC.frame.__anchors[1][2]))
+check("fold: its title band is hidden just under the header", Under(CC.frame, heads.main, CC.frame.ccChromeH))
 check("fold: Essentials starts folded, with its line", not CC.essentialsFrame:IsShown() and heads.essentials:IsShown()
 	and heads.essentials.sum:GetText() ~= "", heads.essentials.sum:GetText())
 check("fold: the dead list is in the set, folded, saying nobody", heads.dead:IsShown() and heads.dead.sum:GetText() == "nobody"
@@ -106,9 +111,13 @@ check("fold: a click folds it, saved as false", db.panel.open.main == false and 
 heads.main:GetScript("OnClick")(heads.main)
 heads.essentials:GetScript("OnClick")(heads.essentials)
 RunTimers()
-check("fold: Essentials unfolds and hangs under its header", db.panel.open.essentials == true and CC.essentialsFrame:IsShown()
-	and CC.essentialsFrame.__anchors[1][2] == heads.essentials and heads.essentials.sum:GetText() == "")
-check("fold: the header under it hangs from Essentials' frame", heads.main.__anchors[1][2] == CC.essentialsFrame)
+check("fold: Essentials unfolds, placed under its header", db.panel.open.essentials == true and CC.essentialsFrame:IsShown()
+	and CC.essentialsFrame.__anchors[1][2] == clip and Under(CC.essentialsFrame, heads.essentials, CC.essentialsFrame.ccChromeH)
+	and heads.essentials.sum:GetText() == "")
+local ef = CC.essentialsFrame
+local er = STUB_RECT(ef)
+check("fold: the header under it sits under Essentials' frame", heads.main.__anchors[1][2] == clip
+	and math.abs(STUB_RECT(heads.main)[4] - (er[2] - 2)) <= 1, STUB_RECT(heads.main)[4] - er[2])
 check("fold: the panel is as tall as its contents", math.abs(p:GetHeight() - (26 + math.min(CC.panelContentH, math.floor(SCREEN_H * 0.62) - 31) + 5)) < 1.5,
 	string.format("%.1f for %.1f", p:GetHeight(), CC.panelContentH))
 

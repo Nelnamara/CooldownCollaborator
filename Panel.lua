@@ -1024,20 +1024,19 @@ function CC:LayoutOnePanel()
     self.panelScroll = scroll
     self.panelContentH = total
 
-    -- one chain, each part hanging from the one above: a part that grows in combat moves the ones under it
-    local prev
+    -- every part straight on the panel's inside, at its place down the column. (They used to hang one from the
+    -- next; in the game a part WoW couldn't place then left every part under it unplaced too, an empty box, the
+    -- owner's walk 24 Nov.) A part that grows lays the panel out again (HeldSizeChanged, part.onResize).
+    local y = 0
     for i = 1, chainN do
         local e = chain[i]
+        if i > 1 then y = y + GAP end
         if not e.fixed then
             e.f:ClearAllPoints()
-            if prev then
-                e.f:SetPoint("TOPLEFT", prev.f, "BOTTOMLEFT", (e.x - prev.x) / e.s, -GAP / e.s + e.top)
-            else
-                e.f:SetPoint("TOPLEFT", p.clip, "TOPLEFT", e.x / e.s, scroll / e.s + e.top)
-            end
+            e.f:SetPoint("TOPLEFT", p.clip, "TOPLEFT", e.x / e.s, (scroll - y) / e.s + e.top)
             Shown(e.f, true)
         end
-        prev = e
+        y = y + e.h
     end
 
     -- what this layout didn't place goes (the main panel only out of combat)
@@ -1399,6 +1398,9 @@ function CC:ApplyPanelMode()
     end
     local db = self.db.panel
     db.loose = type(db.loose) == "table" and db.loose or {}
+    -- tabs became the panel's starting style on 24 Nov: a save from before moves to tabs once (here, after a
+    -- profile has landed, so the profile's copy can't put folding back); the gear's Folding sections still picks it
+    if db.tabsFirst ~= true then db.tabs, db.tabsFirst = true, true end
     if self:OnePanelMode() then
         local p = self:BuildOnePanel()
         for key in pairs(self.looseWindows) do
@@ -1897,6 +1899,27 @@ function CC:RecordPanelDiag()
     d.mainRows = rows
     for key, h in pairs(p and p.heads or {}) do d.heads[key] = R(h) end
     self.db.panelDiag = d
+    -- the chain, half a second later (a rect WoW hasn't worked out in the same frame reads as nil)
+    C_Timer.After(0.5, function()
+        local list = {}
+        for i = 1, chainN do
+            local e = chain[i]
+            local f = e.f
+            local ok, out = pcall(function()
+                local _, rel, _, ox, oy = f:GetPoint(1)
+                local name = rel == p.clip and "clip" or tostring(rel)
+                for k, h in pairs(p.heads) do if h == f then name = name .. " head " .. k end end
+                return string.format("%d h=%.0f fixed=%s valid=%s restricted=%s secret=%s pts=%d rel=%s ox=%s oy=%s | %s", i, e.h,
+                    tostring(e.fixed), tostring(f.IsRectValid and f:IsRectValid()),
+                    tostring(f.IsAnchoringRestricted and f:IsAnchoringRestricted()),
+                    tostring(f.IsAnchoringSecret and f:IsAnchoringSecret()), f:GetNumPoints() or -1, name,
+                    tostring(ox), tostring(oy), R(f))
+            end)
+            list[i] = ok and out or ("err " .. tostring(out))
+        end
+        d.chainLater = list
+        d.clipLater = R(p.clip)
+    end)
 end
 if type(seterrorhandler) == "function" and type(geterrorhandler) == "function" then
     local old = geterrorhandler()
