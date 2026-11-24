@@ -172,13 +172,8 @@ local function PlaceRow(f, icons, entries, y, own)
     end
 end
 
-function CC:RefreshBurstLine()
-    local f = self.burstFrame
-    if not f then return end
-    if not self.sampling and (not self.db.burstEnabled or not IsInGroup()) then
-        f:Hide()
-        return
-    end
+-- Our own counted spells with their time left, soonest back first (the one panel's folded line reads it too).
+function CC:BurstOwn()
     local me = self:FullName("player")
     local _, class = UnitClass("player")
     local own = {}
@@ -195,6 +190,18 @@ function CC:RefreshBurstLine()
         if a.remaining ~= b.remaining then return a.remaining < b.remaining end
         return a.spellID < b.spellID
     end)
+    return own
+end
+
+function CC:RefreshBurstLine()
+    local f = self.burstFrame
+    if not f then return end
+    local hosted = self:WindowHosted("burst")   -- held by the one panel (Panel.lua): it shows or hides it
+    if not self.sampling and not hosted and (not self.db.burstEnabled or not IsInGroup()) then
+        f:Hide()
+        return
+    end
+    local own = self:BurstOwn()
     local group = self:BurstGroup()
     table.sort(group, function(a, b) return a.remaining < b.remaining end)
 
@@ -215,5 +222,5 @@ function CC:RefreshBurstLine()
         f.bandTime:Hide()
     end
     f.meet = meet
-    f:SetShown(#own > 0 or #group > 0)
+    if not hosted then f:SetShown(#own > 0 or #group > 0) end
 end

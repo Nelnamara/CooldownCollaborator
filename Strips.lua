@@ -176,7 +176,8 @@ end
 function CC:RefreshExternalsStrip()
     local f = self.externalsFrame
     if not f then return end
-    if not self.sampling and (not self.db.externalsEnabled or not IsInGroup()) then
+    local hosted = self:WindowHosted("externals")   -- held by the one panel (Panel.lua): it shows or hides it
+    if not self.sampling and not hosted and (not self.db.externalsEnabled or not IsInGroup()) then
         f:Hide()
         return
     end
@@ -198,7 +199,7 @@ function CC:RefreshExternalsStrip()
         f.more:Hide()
     end
     f:SetSize(width, height)
-    f:SetShown(count > 0)
+    if not hosted then f:SetShown(count > 0) end
 end
 
 -------------------------------------------------------------------------------
@@ -290,7 +291,8 @@ end
 function CC:RefreshManaStrip()
     local f = self.manaFrame
     if not f then return end
-    if not self.sampling and (not self.db.manaEnabled or not IsInGroup()) then
+    local hosted = self:WindowHosted("mana")   -- held by the one panel (Panel.lua): it shows or hides it
+    if not self.sampling and not hosted and (not self.db.manaEnabled or not IsInGroup()) then
         f:Hide()
         return
     end
@@ -311,5 +313,5 @@ function CC:RefreshManaStrip()
     local width, height = LayoutTiles(f, f.tiles, count, #f.tiles, MANA_TILE, MANA_TILE_H, MANA_GAP)
     f.ask:SetEnabled(anyAsk)
     f:SetSize(width, height + ASK_H)
-    f:SetShown(count > 0)
+    if not hosted then f:SetShown(count > 0) end
 end

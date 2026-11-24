@@ -514,6 +514,8 @@ function CC:OpenPanel()
 end
 
 function CC:TogglePanel()
+    -- the one panel (Panel.lua) is "the panel" while every window lives in it
+    if self:OnePanelMode() then return self:ToggleOnePanel() end
     if self.frame and self.frame:IsShown() then
         self:ClosePanel()
     else
@@ -847,6 +849,9 @@ function CC:BuildUI()
     divider:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -(TITLE_HEIGHT - 2))
     divider:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -(TITLE_HEIGHT - 2))
     divider:SetColorTexture(0.3, 0.3, 0.5, 0.6)
+    -- what the one panel (Panel.lua) hides while it holds this window: the title bar and its buttons
+    frame.ccChrome = { title, runs, lust, post, close, divider }
+    frame.ccChromeH = TITLE_HEIGHT
 
     -- Empty state: says why (P13)
     local emptyLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -1558,8 +1563,10 @@ end
 
 function CC:RefreshRows()
     if not self.frame then return end
-    -- a window that is hidden and stays hidden isn't rebuilt (a sample, Tour.lua, shows it whatever the group)
-    if IsInGroup() or self.sampling then
+    -- a window that is hidden and stays hidden isn't rebuilt (a sample, Tour.lua, shows it whatever the group);
+    -- one the one panel holds (Panel.lua) is drawn, and the panel shows or hides it
+    local hosted = self:WindowHosted("main")
+    if (IsInGroup() or self.sampling) and not hosted then
         if not (self:WindowsWanted() or self.panelForced) then
             self.frame:Hide()
             return
@@ -1605,7 +1612,7 @@ function CC:RefreshRows()
 
     -- In a group it opens by itself, unless the player closed it (R19); with "only in combat" or
     -- "only on boss fights" it shows and hides with them (P30)
-    if IsInGroup() or self.sampling then
+    if (IsInGroup() or self.sampling) and not hosted then
         if not (self:WindowsWanted() or self.panelForced) then
             self.frame:Hide()
         elseif self.sampling or not self.db.panelClosed then

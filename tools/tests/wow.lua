@@ -406,6 +406,8 @@ Methods.SetBackdrop = function(s, b)
 	if not s.__backdrop_ok then error("SetBackdrop on a frame without BackdropTemplate") end
 	s.__backdrop = b
 end
+-- BackdropTemplateMixin:GetBackdrop (SharedXML Backdrop.lua, every client): the backdrop set, or nil
+Methods.GetBackdrop = function(s) return s.__backdrop end
 
 BACKDROP_FRAMES = 0
 function CreateFrame(otype, name, parent, template)

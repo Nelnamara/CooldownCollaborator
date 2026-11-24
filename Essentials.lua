@@ -794,6 +794,8 @@ function CC:BuildEssentialsBar()
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     title:SetPoint("TOP", f, "TOP", 0, -3)
     title:SetText("|cFFFFD100" .. L["Essentials"] .. "|r")
+    f.ccChrome = { title }   -- hidden while the one panel holds the bar (Panel.lua)
+    f.ccChromeH = TITLE_HEIGHT
 
     self.essentialsFrame = f
     self.essentialsPools = {}
@@ -1390,13 +1392,15 @@ end
 
 function CC:RefreshEssentials()
     if not self.essentialsFrame then return end
-    if not (self.db.essentialsEnabled or self.sampling) then
+    -- held by the one panel (Panel.lua): drawn, and the panel shows or hides it
+    local hosted = self:WindowHosted("essentials")
+    if not (self.db.essentialsEnabled or self.sampling or hosted) then
         self.essentialsFrame:Hide()
         return
     end
 
     -- hidden and staying hidden (a group, windows not wanted now): no rebuild
-    if IsInGroup() and not self:WindowsWanted() then
+    if IsInGroup() and not hosted and not self:WindowsWanted() then
         self.essentialsFrame:Hide()
         return
     end
@@ -1425,7 +1429,7 @@ function CC:RefreshEssentials()
     if self.essentialsFlash then self:StepEssentialsFlash() end
     if self.buffMissingFrame and self.buffMissingFrame:IsShown() then self:FillBuffMissing() end
 
-    if (IsInGroup() and self.db.essentialsEnabled) or self.sampling then
+    if ((IsInGroup() and self.db.essentialsEnabled) or self.sampling) and not hosted then
         self.essentialsFrame:SetShown(self:WindowsWanted())
     end
 end

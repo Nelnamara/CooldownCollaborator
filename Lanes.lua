@@ -94,11 +94,13 @@ function CC:NewLookWindow(opts)
     local edge = opts.edge or { 0.35, 0.35, 0.55 }
     self:StylePanelFrame(f, edge[1], edge[2], edge[3])
     f:SetScript("OnMouseDown", function(widget, btn)
+        if widget.ccHosted then return end   -- held by the one panel (Panel.lua): it doesn't drag
         -- each window has its own lock: laneLocked, deadListLocked, externalsLocked ...
         local lockKey = (opts.xKey:gsub("X$", "Locked"))
         if btn == "LeftButton" and not CC.db[lockKey] then widget:StartMoving() end
     end)
     f:SetScript("OnMouseUp", function(widget)
+        if widget.ccHosted then return end
         widget:StopMovingOrSizing()
         local x, y = widget:GetCenter()
         local ux, uy = UIParent:GetCenter()
@@ -109,6 +111,9 @@ function CC:NewLookWindow(opts)
     end)
     if opts.title then f.title = self:AddLookTitle(f, opts.title) end
     self:AddLookClose(f, opts.onClose or function() f:Hide() end)
+    -- what the one panel (Panel.lua) hides while it holds this window, and how much of its top that is
+    f.ccChrome = { f.closeButton, f.title }
+    f.ccChromeH = opts.chromeH or (opts.title and 20 or 0)
     f:Hide()
     return f
 end
@@ -329,7 +334,7 @@ function CC:BuildLaneView()
     -- One lane per capability this client has (Era and Forever: Battle Rez only)
     local f = self:NewLookWindow({
         name = "CCLaneFrame", width = LANE_WIDTH + 16, height = 0, xKey = "laneX", yKey = "laneY",
-        edge = { 0.3, 0.5, 0.7 },
+        edge = { 0.3, 0.5, 0.7 }, chromeH = 4,   -- the first lane's name sits in the title's band
         title = "|cFF54a3ff" .. L["Lanes"] .. "|r",
         onClose = function()
             CC.db.laneEnabled = false
@@ -475,12 +480,14 @@ end
 
 function CC:RefreshLanes()
     if not self.laneFrame then return end
-    if not (self.db.laneEnabled or self.sampling) then
+    -- held by the one panel (Panel.lua): drawn, and the panel shows or hides it
+    local hosted = self:WindowHosted("lanes")
+    if not (self.db.laneEnabled or self.sampling or hosted) then
         self.laneFrame:Hide()
         return
     end
 
-    if IsInGroup() and not self:WindowsWanted() then
+    if IsInGroup() and not hosted and not self:WindowsWanted() then
         self.laneFrame:Hide()
         return
     end
@@ -499,7 +506,7 @@ function CC:RefreshLanes()
     end
     self:LayoutLanes(heights)
 
-    if (IsInGroup() and self.db.laneEnabled) or self.sampling then
+    if ((IsInGroup() and self.db.laneEnabled) or self.sampling) and not hosted then
         self.laneFrame:SetShown(self:WindowsWanted())
     end
 end

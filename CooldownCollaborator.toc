@@ -48,3 +48,4 @@ PlanSuggest.lua
 PlanEditor.lua
 Tour.lua
 Setups.lua
+Panel.lua

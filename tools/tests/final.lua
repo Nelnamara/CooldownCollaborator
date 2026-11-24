@@ -22,6 +22,7 @@ local function Fresh(prep, db)
 	env.CooldownCollaboratorDB = db
 	if prep then prep(env) end
 	env.LoadTOC(HARNESS_TOCFILE)
+	env.CC.DEFAULTS.panel.mode = "separate"   -- these checks are of today's separate windows; the one panel has its own harness (onepanel.lua)
 	for id, d in pairs(env.CC.SpellData) do
 		env.SPELLINFO[id] = { d.name, d.icon }
 		for _, r in ipairs(d.ranks or {}) do env.SPELLINFO[r] = { d.name, d.icon } end
