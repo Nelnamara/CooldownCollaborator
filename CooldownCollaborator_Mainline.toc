@@ -44,5 +44,7 @@ Plan.lua
 Consumables.lua
 Minimap.lua
 Options.lua
+PlanSuggest.lua
+PlanEditor.lua
 Tour.lua
 Setups.lua
