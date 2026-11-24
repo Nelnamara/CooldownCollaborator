@@ -92,19 +92,114 @@ local SATED_DEBUFFS = {
 }
 local LUST_LENGTH, SATED_LENGTH = 40, 600
 
+-- The panel look. CDC's own is a rounded tooltip-style edge (edge 16, insets 4: the mockup's
+-- curved windows); with ElvUI loaded the windows take ElvUI's default look instead: flat, a
+-- 1 px black edge, ElvUI's backdrop colour and font, square corners.
+local ROUND_BACKDROP = {
+    bgFile   = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = true, tileSize = 32, edgeSize = 16,
+    insets = { left = 4, right = 4, top = 4, bottom = 4 },
+}
+local FLAT_BACKDROP = {
+    bgFile   = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Buttons\\WHITE8X8",
+    tile = false, edgeSize = 1,
+    insets = { left = 1, right = 1, top = 1, bottom = 1 },
+}
+local ELVUI_FALLBACK_BG = { 0.08, 0.08, 0.08, 0.92 }
+
+-- Is an addon loaded: C_AddOns where the client has it, else the old global (read with rawget
+-- so a client without it is no error). Always in a pcall; anything but true is "no".
+function CC:AddOnIsLoaded(name)
+    local api = rawget(_G, "C_AddOns")
+    local fn = type(api) == "table" and api.IsAddOnLoaded or rawget(_G, "IsAddOnLoaded")
+    if type(fn) ~= "function" then return false end
+    local ok, loaded = pcall(fn, name)
+    return ok and (loaded == true or loaded == 1)
+end
+
+local function IsColor(c)
+    if type(c) ~= "table" then return false end
+    for i = 1, 3 do
+        if type(c[i]) ~= "number" or c[i] < 0 or c[i] > 1 then return false end
+    end
+    return true
+end
+
+-- ElvUI's media table (ElvUI's global is { Engine, ... }; the Engine's .media holds colours and
+-- fonts), or nil if it isn't loaded or any step is missing. Never an error.
+local function ElvUIMedia()
+    if not CC:AddOnIsLoaded("ElvUI") then return nil end
+    local ok, media = pcall(function()
+        local E = rawget(_G, "ElvUI")
+        E = type(E) == "table" and E[1] or nil
+        return type(E) == "table" and E.media or nil
+    end)
+    return ok and type(media) == "table" and media or nil
+end
+
+-- r, g, b, a for the flat look's background, read from ElvUI's media table (the transparent
+-- backdrop first, then the plain one), else 0.08 / 0.08 / 0.08 / 0.92.
+function CC:SkinBackdropColor()
+    local media = ElvUIMedia()
+    if media then
+        local ok, r, g, b, a = pcall(function()
+            local c = media.backdropfadecolor
+            if IsColor(c) then return c[1], c[2], c[3], type(c[4]) == "number" and c[4] or 0.92 end
+            c = media.backdropcolor
+            if IsColor(c) then return c[1], c[2], c[3], 0.92 end
+        end)
+        if ok and r then return r, g, b, a end
+    end
+    return ELVUI_FALLBACK_BG[1], ELVUI_FALLBACK_BG[2], ELVUI_FALLBACK_BG[3], ELVUI_FALLBACK_BG[4]
+end
+
+-- ElvUI's font file, or nil (CDC's own font stays).
+function CC:SkinFontPath()
+    local media = ElvUIMedia()
+    if not media then return nil end
+    local ok, path = pcall(function() return media.normFont end)
+    if ok and type(path) == "string" and path ~= "" then return path end
+    return nil
+end
+
+-- Put the skin's font on a window's font strings, keeping each one's size and flags. Walks the
+-- window's regions and children (a few levels); run when the window is shown, not per refresh.
+local function SkinFonts(frame, path, depth)
+    pcall(function()
+        for _, region in ipairs({ frame:GetRegions() }) do
+            if region.IsObjectType and region:IsObjectType("FontString") then
+                local _, size, flags = region:GetFont()
+                if type(size) == "number" and size > 0 then region:SetFont(path, size, flags) end
+            end
+        end
+        if depth > 1 then
+            for _, kid in ipairs({ frame:GetChildren() }) do SkinFonts(kid, path, depth - 1) end
+        end
+    end)
+end
+
 -- Shared by the Essentials bar and the Lane view: strata, dragging, clamping and the
--- dark backdrop; only the border colour differs.
+-- dark backdrop; only the border colour differs. With ElvUI loaded: ElvUI's look.
 function CC:StylePanelFrame(f, borderR, borderG, borderB)
     f:SetFrameStrata("MEDIUM")
     f:SetMovable(true)
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
-    f:SetBackdrop({
-        bgFile   = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 32, edgeSize = 12,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
+    if self:AddOnIsLoaded("ElvUI") then
+        f:SetBackdrop(FLAT_BACKDROP)
+        local r, g, b, a = self:SkinBackdropColor()
+        f:SetBackdropColor(r, g, b, a)
+        f:SetBackdropBorderColor(0, 0, 0, 1)
+        local path = self:SkinFontPath()
+        if path and not f.cdcSkinFonts then
+            f.cdcSkinFonts = true
+            f:HookScript("OnShow", function(frame) SkinFonts(frame, path, 4) end)
+        end
+        return
+    end
+    f:SetBackdrop(ROUND_BACKDROP)
     f:SetBackdropColor(0.05, 0.05, 0.08, 0.9)
     f:SetBackdropBorderColor(borderR, borderG, borderB, 0.85)
 end
