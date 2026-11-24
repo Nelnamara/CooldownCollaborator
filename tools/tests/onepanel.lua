@@ -20,6 +20,8 @@ OUT(string.format("[onepanel %s %s]", HARNESS_TOCFILE, FLAVOR))
 
 LoadTOC(HARNESS_TOCFILE)
 for id, d in pairs(CC.SpellData) do SPELLINFO[id] = { d.name, d.icon } end
+-- the host on its own: the other lanes' parts (board.lua, timeline.lua, boss.lua test those) are left out
+for _, k in ipairs({ "boss", "lead", "check", "timeline" }) do CC.PART_BUILDERS[k] = nil end
 Login()
 CC.db.tourDone = true
 check("loads: no Lua errors", #ERRORS == 0, ERRORS[1])
