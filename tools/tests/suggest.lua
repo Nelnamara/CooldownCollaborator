@@ -211,9 +211,12 @@ db.pulls = {}
 CC:KeepPull(pull)
 local newer = { encounter = BOSS, difficulty = HC, boss = "Vexmora", length = 100, entries = {} }
 CC:KeepPull(newer)
+local realBest = CC.BestPull
+CC.BestPull = nil   -- the fallback, as on a copy without lane D's BestPull
 check("the pull to start from: the newest kept one", CC:PlanPull(BOSS, HC) and CC:PlanPull(BOSS, HC).length == 100)
 CC.BestPull = function(_, boss) if boss == BOSS then return pull end end
 check("the pull to start from: the best pull, when there is a pick", CC:PlanPull(BOSS, HC) == pull)
+CC.BestPull = realBest
 CC.BestPull = nil
 
 ---------------------------------------------------------------- last week's plan, fixed for tonight
