@@ -87,6 +87,7 @@ local globalsBefore = {}
 for k in pairs(_G) do globalsBefore[k] = true end
 
 local files = LoadTOC(HARNESS_TOCFILE)
+CC.DEFAULTS.panel.mode = "separate"   -- these checks are of today's separate windows; the one panel has its own harness (onepanel.lua)
 local dataFiles = {}
 for _, f in ipairs(files) do if f:match("^Data_") then dataFiles[#dataFiles + 1] = f end end
 check("TOC lists only this client's spell data file", #dataFiles == 1 and dataFiles[1] == E.data, table.concat(dataFiles, ","))

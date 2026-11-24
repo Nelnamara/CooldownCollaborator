@@ -97,6 +97,12 @@ local function SideBySide(a, b)
     return a[1] < b[3] and b[1] < a[3]
 end
 
+-- The one panel (Panel.lua) holds the windows in its own frame while its style is "One panel": a window it
+-- holds is left out of the block, the column and the places below (they keep their saved places for
+-- Separate). It finds a window's entry and a frame's rect with these two.
+function CC:WindowEntry(key) return WindowByKey(key) end
+function CC:WindowRect(f) return RectOf(f) end
+
 -- a saved x / y still at the window's start place (never moved by the player; GetCenter rounding allowed)
 function CC:AtStartPlace(w, x, y)
     local dx, dy = CC.DEFAULTS[w.xKey], CC.DEFAULTS[w.yKey]
@@ -170,7 +176,7 @@ function CC:LayoutColumn()
         local w = WindowByKey(key)
         local f = w and self[w.frame]
         local sp = CC.START_PLACES[key]
-        if f and sp and uw and uh and uw > 0 and uh > 0 then
+        if f and sp and uw and uh and uw > 0 and uh > 0 and not self:WindowHosted(key) then
             WatchColumn(f)
             local k = 1 / UIScaleOf(f)
             if self:AtStartPlace(w, db[w.xKey], db[w.yKey]) then
@@ -265,7 +271,7 @@ local function BlockFrames(self)
     for _, key in ipairs(self:BlockOrder()) do
         local w = WindowByKey(key)
         local f = w and self[w.frame]
-        if f and f:IsShown() then list[#list + 1] = { key = key, w = w, f = f } end
+        if f and f:IsShown() and not self:WindowHosted(key) then list[#list + 1] = { key = key, w = w, f = f } end
     end
     return list
 end
@@ -309,7 +315,7 @@ function CC:LayoutBlock()
     for _, key in ipairs(self:BlockOrder()) do
         local w = WindowByKey(key)
         local f = w and self[w.frame]
-        if f then
+        if f and not self:WindowHosted(key) then
             joined[key] = true
             Watch(f)
             f:ClearAllPoints()
@@ -327,7 +333,7 @@ function CC:LayoutBlock()
     for _, key in ipairs(CC.BLOCK_KEYS) do
         local w = WindowByKey(key)
         local f = w and self[w.frame]
-        if f and not joined[key] then
+        if f and not joined[key] and not self:WindowHosted(key) then
             Watch(f)
             f:ClearAllPoints()
             f:SetPoint("CENTER", UIParent, "CENTER", db[w.xKey] or 0, db[w.yKey] or 0)
@@ -341,7 +347,7 @@ end
 function CC:SaveWindowPlace(key)
     local w = WindowByKey(key)
     local f = w and self[w.frame]
-    if not f or (HomeSlot(key) and self:IsJoined(key)) then return end
+    if not f or (HomeSlot(key) and self:IsJoined(key)) or self:WindowHosted(key) then return end
     local x, y = f:GetCenter()
     local ux, uy = UIParent:GetCenter()
     if x and y and ux and uy then
@@ -383,7 +389,7 @@ function CC:SettleWindows(dropped)
         for _, key in ipairs(CC.BLOCK_KEYS) do
             local w = WindowByKey(key)
             local f = w and self[w.frame]
-            local r = f and f:IsShown() and not self:IsJoined(key) and RectOf(f)
+            local r = f and f:IsShown() and not self:IsJoined(key) and not self:WindowHosted(key) and RectOf(f)
             if r and firstR and lastR then
                 local edge
                 for _, item in ipairs(list) do
@@ -413,7 +419,7 @@ function CC:SettleWindows(dropped)
             local r = f and RectOf(f)
             for _, key in ipairs(CC.BLOCK_KEYS) do
                 local ow = WindowByKey(key)
-                local o = key ~= dropped and ow and self[ow.frame]
+                local o = key ~= dropped and ow and not self:WindowHosted(key) and self[ow.frame]
                 local orr = o and o:IsShown() and RectOf(o)
                 if r and orr and Overlap(r, orr) then
                     -- under it, or over it when there is no room under
@@ -439,7 +445,7 @@ end
 function CC:StartWindowDrag(key)
     local w = WindowByKey(key)
     local f = w and self[w.frame]
-    if not f or self.db[w.lockKey] then return end
+    if not f or self.db[w.lockKey] or self:WindowHosted(key) then return end
     -- a drag that never heard its end (its window hidden mid-drag) ends here
     if self.windowDrag then self:StopWindowDrag(self.windowDrag) end
     if self:IsJoined(key) and self:BlockTop() ~= key then
@@ -529,7 +535,7 @@ function CC:ApplyPlaces(places)
                 rank[w.key] = slot > 0 and slot or nil
             else
                 local f = self[w.frame]
-                if f then
+                if f and not self:WindowHosted(w.key) then
                     f:ClearAllPoints()
                     f:SetPoint("CENTER", UIParent, "CENTER", x, y)
                 end
@@ -551,6 +557,8 @@ function CC:ApplyPlaces(places)
     end
     self:LayoutBlock()
     self:LayoutColumn()
+    -- a profile or setup may bring the other style, or other panel places (Panel.lua)
+    if self.ApplyPanelMode then self:ApplyPanelMode() end
 end
 
 function CC:SnapshotSetup(skipPlaces)

@@ -225,7 +225,9 @@ end
 function CC:RefreshDeadList()
     local f = self.deadFrame
     if not f then return end
-    if not self.sampling and (not self.db.deadListEnabled or not IsInGroup()) then
+    -- held by the one panel (Panel.lua): drawn whenever someone is dead, and the panel shows or hides it
+    local hosted = self:WindowHosted("dead")
+    if not self.sampling and not hosted and (not self.db.deadListEnabled or not IsInGroup()) then
         self.deadOpen, self.deathInCombat = false, nil
         f:Hide()
         return
@@ -233,14 +235,15 @@ function CC:RefreshDeadList()
     local list = self:DeadList()
     if #list == 0 then
         self.deadOpen, self.deathInCombat = false, nil
-        f:Hide()
+        if not hosted then f:Hide() end
         return
     end
     if self.deathInCombat then
         self.deathInCombat = nil
         self.deadOpen = true
+        if hosted and self.OpenPanelPart then self:OpenPanelPart("dead") end   -- the panel unfolds it
     end
-    if not (self.deadOpen or self.sampling) then
+    if not (self.deadOpen or self.sampling or hosted) then
         f:Hide()
         return
     end
@@ -282,5 +285,5 @@ function CC:RefreshDeadList()
     f.foot:SetPoint("TOPLEFT", f, "TOPLEFT", 9, -(y + 8))
     f.foot:SetText(self:DeadListFoot(list[1]))
     f:SetHeight(y + FOOT_H + 6)
-    f:Show()
+    if not hosted then f:Show() end
 end

@@ -44,3 +44,4 @@ Minimap.lua
 Options.lua
 Tour.lua
 Setups.lua
+Panel.lua

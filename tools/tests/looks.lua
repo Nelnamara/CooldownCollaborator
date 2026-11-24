@@ -43,6 +43,7 @@ local function DBMFire(event, ...) if DBMH[event] then DBMH[event](event, ...) e
 
 ---------------------------------------------------------------- load, kinds fixture
 LoadTOC(HARNESS_TOCFILE)
+CC.DEFAULTS.panel.mode = "separate"   -- these checks are of today's separate windows; the one panel has its own harness (onepanel.lua)
 for id, d in pairs(CC.SpellData) do
 	SPELLINFO[id] = { d.name, d.icon }
 	for _, r in ipairs(d.ranks or {}) do SPELLINFO[r] = { d.name, d.icon } end
