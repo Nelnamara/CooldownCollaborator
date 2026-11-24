@@ -1299,6 +1299,8 @@ SlashCmdList["COOLDOWNCOLLABORATOR"] = function(msg)
         CC:RequestRez()
     elseif cmd == "lastpull" then
         CC:PrintLastPull()
+    elseif cmd == "bosstimes" then
+        CC:PrintBossTimes()
     elseif cmd == "post" then
         CC:PostReady()
     elseif cmd == "report" then

@@ -234,6 +234,21 @@ function CC:LearnBossTimes(encounter, difficulty, casts)
     end
 end
 
+-- /cdc bosstimes: the learned casts of the boss about to be pulled, else the last one fought.
+function CC:PrintBossTimes()
+    local tag = "|cFF54a3ffCDC|r "
+    local e = self.nextBoss
+    if not e and self.lastPull and self.lastPull.encounter then
+        e = { id = self.lastPull.encounter, difficulty = self.lastPull.difficulty }
+    end
+    if not (e and e.id) then print(tag .. L["No boss yet: pull one first."]); return end
+    local known = self:BossTimes(e.id, e.difficulty)
+    local list = self:BossCastList(e.id, e.difficulty)
+    if not known or #list == 0 then print(tag .. L["No casts learned for that boss yet."]); return end
+    print(tag .. string.format(L["Learned casts, from %d pulls:"], known.pulls or 0))
+    for _, c in ipairs(list) do print(string.format("  %s  %s", self:LookClock(c.t), c.label)) end
+end
+
 -- The id a plan travels under: its name's letters, digits, "_" and "-" (32 at most).
 local function PlanID(name)
     local id = tostring(name):gsub("[^%w_%-]", ""):sub(1, 32)
@@ -352,22 +367,34 @@ local function SamePlayer(planned, name)
     return not planned:find("-", 1, true) and CC:ShortName(name) == planned
 end
 
+CC.bossBars = CC.bossBars or {}         -- [bar text] = { due = GetTime() when it ends, bar = its id }
+CC.castsThisPull = CC.castsThisPull or {} -- [ability] = { seconds from the pull, ... }
+CC.hiddenBars = CC.hiddenBars or 0       -- bars skipped for a hidden text or time, counted from login
+
 -- A boss-mod bar started: a pull timer sets the next hit; a row hung on this
 -- timer is coming up. Every read of the bar is in the pcall (it can be hidden).
 function CC:OnBossBar(source, key, text, duration, barType)
-    local ok, isPull, length, matched, bar = pcall(function()
+    local ok, isPull, length, matched, bar, ability, plainText = pcall(function()
         if not (duration > 0) then return nil end
         local pull = (key == "pull") or (barType == "pull") or (type(text) == "string" and Norm(text):match("^pull") ~= nil)
         pull = pull and true or false
-        local rows = {}
-        if not pull and type(text) == "string" then
+        local rows, base, plain = {}, nil, nil
+        if not pull and type(text) ~= "string" then error("bar text unreadable") end
+        if not pull then
             for i, row in ipairs(ActiveRows()) do
                 if row.timer and TimerMatches(row.timer, text) then rows[#rows + 1] = i end
             end
+            base = self:SplitTimerText(text)
+            plain = text .. ""
         end
-        return pull, duration + 0, rows, source .. "\t" .. tostring(key)
+        return pull, duration + 0, rows, source .. "\t" .. tostring(key), base, plain
     end)
-    if not ok or isPull == nil then return end
+    if not ok then
+        -- a hidden text or duration: skipped, and counted for a later report
+        if self.encounterNow then self.hiddenBars = (self.hiddenBars or 0) + 1 end
+        return
+    end
+    if isPull == nil then return end
     if isPull then
         self:OnPullTimer(length)
         self.pullBar = bar
@@ -377,6 +404,18 @@ function CC:OnBossBar(source, key, text, duration, barType)
     for _, i in ipairs(matched or {}) do
         local row = rows[i]
         self.planPending["t" .. i] = { row = row, due = now + length, length = length, label = row.timer, bar = bar }
+    end
+    -- the live bars (the boss part reads them), and this pull's casts for learning; plain numbers only
+    if plainText then self.bossBars[plainText] = { due = now + length, bar = bar } end
+    if ability and self.encounterNow and self.encounterStart then
+        local list = self.castsThisPull[ability]
+        if not list then list = {}; self.castsThisPull[ability] = list end
+        local t = now + length - self.encounterStart
+        -- the same ability's bar restarting within 2 s of a noted cast is that cast
+        for i, noted in ipairs(list) do
+            if math.abs(noted - t) <= 2 then list[i] = t; return end
+        end
+        list[#list + 1] = t
     end
 end
 
@@ -389,6 +428,9 @@ function CC:OnBossBarStop(source, key)
         local function hit(b) return (bar and b == bar) or (not bar and b:sub(1, #mine) == mine) end
         for k, p in pairs(self.planPending) do
             if p.bar and hit(p.bar) then self.planPending[k] = nil end
+        end
+        for k, b in pairs(self.bossBars) do
+            if hit(b.bar) then self.bossBars[k] = nil end
         end
         return self.pullBar ~= nil and hit(self.pullBar) and true or false
     end)
@@ -607,8 +649,19 @@ hooks:SetScript("OnEvent", function(_, event, ...)
         local encounter, _, difficulty = ...
         encounter, difficulty = CC:PlainID(encounter), CC:PlainID(difficulty)
         CC.encounterNow = encounter and { id = encounter, difficulty = difficulty } or nil
+        CC.encounterStart = GetTime()
+        CC.castsThisPull = {}
         CC:OnPlanEncounter(true)
     elseif event == "ENCOUNTER_END" then
+        -- a pull of 15 s or more is learned from; a short one (a reset, a bug) says nothing
+        local was, started = CC.encounterNow, CC.encounterStart
+        if was and started and GetTime() - started >= 15 then
+            for _, list in pairs(CC.castsThisPull) do table.sort(list) end
+            CC:LearnBossTimes(was.id, was.difficulty, CC.castsThisPull)
+        end
+        CC.castsThisPull = {}
+        CC.bossBars = {}
+        CC.encounterStart = nil
         CC.encounterNow = nil
         CC:OnPlanEncounter(false)
     elseif event == "START_PLAYER_COUNTDOWN" then

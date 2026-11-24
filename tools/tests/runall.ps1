@@ -16,7 +16,7 @@ $tocs = @(
     @{ Toc = 'CooldownCollaborator.toc';          Interface = 16001 }
 )
 $runner = Join-Path $PSScriptRoot 'run.js'
-$harnesses = @('checks.lua', 'groups.lua', 'sync.lua', 'looks.lua', 'essentials.lua', 'panel.lua', 'asks.lua', 'surnames.lua', 'schema.lua', 'settings.lua', 'final.lua', 'locale.lua', 'locale.lua pseudo')
+$harnesses = @('checks.lua', 'groups.lua', 'sync.lua', 'looks.lua', 'essentials.lua', 'panel.lua', 'asks.lua', 'surnames.lua', 'schema.lua', 'learning.lua', 'settings.lua', 'final.lua', 'locale.lua', 'locale.lua pseudo')
 $bad = 0
 foreach ($h in $harnesses) {
     $hf, $ha = $h -split ' '

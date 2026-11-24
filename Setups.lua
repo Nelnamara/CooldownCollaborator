@@ -1256,6 +1256,19 @@ function CC:PullsFor(encounter, difficulty)
     return out
 end
 
+-- The pull to learn from or plan from: the night's newest kill of the boss, else its longest wipe, else nil.
+function CC:BestPull(encounter, difficulty)
+    local best
+    for _, q in ipairs(self:PullsFor(encounter, difficulty)) do
+        if q.success then
+            best = q   -- newest last: the last kill wins
+        elseif not (best and best.success) and (not best or (q.length or 0) >= (best.length or 0)) then
+            best = q
+        end
+    end
+    return best
+end
+
 function CC:NotePullUse(owner, spellID)
     local p = self.pullLog
     if not p or not p.active or not owner then return end
