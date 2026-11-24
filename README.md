@@ -139,7 +139,7 @@ Every rank of a spell counts on Classic Era, TBC Anniversary and WoW: Forever. E
 - CDC learns each boss's casts from your boss mod's bars, pull after pull, and keeps the night's pulls through a /reload. `/cdc bosstimes` lists what it learned
 - The fight timeline: the raid's cooldowns over the next three minutes, with a mark where the plan calls each one, red when it won't be back. With a CooldownTimeline3 that has fight marks (its next release), the plan's calls and the boss's casts also show on its Fight Timeline
 - A new plan editor on the Plans tab: pick the boss, then fill a call for each of its casts from three suggestions, or let Fill it for me do it, take turns, start from your best pull or last week's plan, or bring in an Angry Assignments or MRT note. Calls that won't be back in time show in red
-- When the roster changes, the board says which plan calls have nobody and Fix swaps them; an auto swap can do it by itself (off by default). Whoever is swapped in is told, by CDC where they run it, by whisper where they don't
+- When the roster changes, Before the pull says which plan calls have nobody and Fix swaps them; an auto swap can do it by itself (off by default). Whoever is swapped in is told, by CDC where they run it, by whisper where they don't
 - Rounder window corners, and ElvUI's flat look when ElvUI is loaded
 - The tour and Getting Started know the panel: the tour walks its parts and the board
 
