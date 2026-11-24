@@ -1311,6 +1311,7 @@ function CC:OpenOptions()
         if index == 5 and CC.RefreshTeamTicks then CC:RefreshTeamTicks() end
         if index == 1 and CC.startPage then CC.startPage.refresh() end
     end
+    f.ShowPage = ShowPage   -- another file opens a tab by its number (the board's Edit plan: 5, Plans)
     for i, name in ipairs(tabNames) do
         local t = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
         t:SetSize(i == 1 and 112 or 80, TAB_H)

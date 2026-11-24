@@ -278,6 +278,9 @@ local DEFAULTS = {
         y     = 0,
         width = "normal",             -- "narrow", "normal" or "wide"
         tabs  = false,                -- the parts as tabs instead of folding sections
+        tab   = false,                -- with tabs: the part key of the tab shown (false: the first)
+        closed = false,               -- shut with its close button: stays shut until /cdc or the minimap opens it
+        away  = false,                -- put away: only its edge tab shows
         open  = { boss = true, check = true, timeline = true, main = true },  -- [part] = true: unfolded
         sets  = {},                   -- ["lead" or "member"] = { [part] = true or false }; missing: CC.PANEL_SETS
         loose = {},                   -- [part] = { x, y }: a part dragged out of the panel into its own window
@@ -296,7 +299,7 @@ local DEFAULTS = {
     },
     -- learned and logged, account-wide (not in a profile):
     bossTimes        = {},            -- [encounter][difficulty or 0] = { pulls, abilities = { [text] = { at = { mean seconds of cast 1, 2, ... }, seen = { pulls each cast was seen } } } }
-    pulls            = {},            -- the night's pulls, newest last: { at = time(), encounter, difficulty, boss, success, length, entries }
+    pulls            = {},            -- the night's pulls, newest last: { at = time(), encounter, difficulty, boss, instance, success, length, entries }
 }
 CC.DEFAULTS = DEFAULTS
 
@@ -1302,6 +1305,18 @@ SlashCmdList["COOLDOWNCOLLABORATOR"] = function(msg)
         CC:PrintLastPull()
     elseif cmd == "bosstimes" then
         CC:PrintBossTimes()
+    elseif cmd == "lead" then
+        -- the command board (Board.lua), for the group's leader and assists
+        CC:OpenBoard()
+    elseif cmd == "panel" then
+        -- every window in the one panel (Panel.lua)
+        CC:SetPanelMode("panel")
+    elseif cmd == "separate" then
+        -- each window on its own again
+        CC:SetPanelMode("separate")
+    elseif cmd == "join" then
+        -- the parts pulled out of the panel go back in
+        CC:PutAllPartsBack()
     elseif cmd == "post" then
         CC:PostReady()
     elseif cmd == "report" then

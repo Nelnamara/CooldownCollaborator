@@ -10,7 +10,7 @@
 -- In combat the board keeps its size (a long list ends in "+N more") and the gear waits for the
 -- fight's end. The board holds no secure frame, so it may show, hide and move in combat.
 -- Also here: the panel's two leader parts (CC.PART_BUILDERS.lead and .check, Panel.lua hosts them),
--- the pull checklist's extension point CC.CHECK_ROWS, and /cdc lead.
+-- the pull checklist's extension point CC.CHECK_ROWS, and CC:OpenBoard (/cdc lead).
 -- Hidden values (Retail and Forever) are only compared inside a pcall.
 
 local L = CC.L
@@ -85,9 +85,9 @@ local function PlainText(v)
     return ok and s or nil
 end
 
--- The boss fight: when it started (our clock), the boss's name, its health as last read,
--- and how it ended { at, success, pct, boss } (shown for AFTER seconds).
-local fight = { start = nil, boss = nil, pct = nil, ended = nil }
+-- The boss fight: the boss's name, its health as last read, and how it ended { at, success, pct, boss }
+-- (shown for AFTER seconds). How long it has gone on is CC:FightTime() (Timeline.lua), the one fight clock.
+local fight = { boss = nil, pct = nil, ended = nil }
 CC.boardFight = fight
 
 -- The first boss's health in whole percent, or nil when it can't be read (hidden on Retail, or no boss unit).
@@ -226,7 +226,7 @@ function CC:BoardPlanCalls()
     local e = self.encounterNow or self.nextBoss
     local encounter, difficulty = e and e.id, e and e.difficulty
     local now, inFight = GetTime(), self.inEncounter
-    local elapsed = inFight and fight.start and now - fight.start or nil
+    local elapsed = inFight and self:FightTime() or nil
     local list = {}
     for i, row in ipairs(plan.rows or {}) do
         local when = self:PlanRowTime(row, encounter, difficulty)
@@ -971,16 +971,30 @@ end
 
 local pendingPop = false
 
-local function OptionClick(cb)
-    CC.db.bossPart[cb.key] = cb:GetChecked() and true or false
-    CC:RefreshBoard()
-end
-
-local SOURCE_HINTS = {
+-- What the boss part shows and where its attempts come from (db.bossPart): the board's gear and the one
+-- panel's gear (Panel.lua) offer the same controls from these lists.
+CC.BOSS_PART_OPTIONS = {
+    { "portrait", L["Boss portrait"] }, { "health", L["Boss health"] },
+    { "attempts", L["Attempts"] }, { "abilities", L["Boss abilities"] },
+}
+CC.BOSS_ATTEMPT_SOURCES = { { "dbm", L["DBM"] }, { "bigwigs", L["BigWigs"] }, { "cdc", L["CDC"] } }
+CC.BOSS_ATTEMPT_HINTS = {
     dbm     = L["DBM's own count of pulls and kills on this boss and difficulty."],
     bigwigs = L["BigWigs' own count of wipes and kills on this boss and difficulty."],
     cdc     = L["CDC counts tonight's pulls itself, with or without a boss mod."],
 }
+local SOURCE_HINTS = CC.BOSS_ATTEMPT_HINTS
+
+-- A boss part setting changed (either gear): every host lays its boss part out again.
+function CC:SetBossPartOption(key, value)
+    self.db.bossPart[key] = value
+    self:RefreshView("RefreshBoard")
+    if self.PanelDirty then self:PanelDirty() end
+end
+
+local function OptionClick(cb)
+    CC:SetBossPartOption(cb.key, cb:GetChecked() and true or false)
+end
 
 local function FillPop(p)
     local bp = CC.db.bossPart
@@ -999,9 +1013,8 @@ local function FillPop(p)
 end
 
 local function SourceClick(s)
-    CC.db.bossPart.attemptsFrom = s.key
+    CC:SetBossPartOption("attemptsFrom", s.key)
     FillPop(CC.boardPop)
-    CC:RefreshBoard()
 end
 
 local function BuildPop(f, anchor)
@@ -1023,8 +1036,7 @@ local function BuildPop(f, anchor)
     head:SetText(L["The board shows"])
     p.checks = {}
     local y = -22
-    for _, o in ipairs({ { "portrait", L["Boss portrait"] }, { "health", L["Boss health"] },
-        { "attempts", L["Attempts"] }, { "abilities", L["Boss abilities"] } }) do
+    for _, o in ipairs(CC.BOSS_PART_OPTIONS) do
         local cb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
         cb:SetSize(20, 20)
         cb:SetPoint("TOPLEFT", p, "TOPLEFT", 6, y)
@@ -1042,7 +1054,7 @@ local function BuildPop(f, anchor)
     from:SetText(L["Attempts from"])
     from:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
     p.sources = {}
-    for i, s in ipairs({ { "dbm", L["DBM"] }, { "bigwigs", L["BigWigs"] }, { "cdc", L["CDC"] } }) do
+    for i, s in ipairs(CC.BOSS_ATTEMPT_SOURCES) do
         local b = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
         b:SetSize(62, 18)
         b:SetPoint("TOPLEFT", p, "TOPLEFT", 9 + (i - 1) * 65, y - 18)
@@ -1193,6 +1205,9 @@ function CC:BuildBoard()
     return f
 end
 
+-- The boss part grew or shrank on its own (a kill, new learned times): the board lays out again.
+local function BossResized() CC:RefreshView("RefreshBoard") end
+
 -- The boss part from Boss.lua, made once it is registered; its height at this width (0: nothing shown).
 local function BossHeight(f, width)
     if not f.boss then
@@ -1200,6 +1215,7 @@ local function BossHeight(f, width)
         if type(build) ~= "function" then return 0 end
         local ok, part = xpcall(build, geterrorhandler(), f)
         if not (ok and type(part) == "table" and part.Refresh) then return 0 end
+        part.onResize = BossResized
         f.boss = part
     end
     local ok, h = xpcall(f.boss.Refresh, geterrorhandler(), f.boss, width)
@@ -1208,10 +1224,9 @@ local function BossHeight(f, width)
 end
 
 local function LayoutBoard(f, dead)
-    local now = GetTime()
     local runs, total = CC:BoardRunsCDC()
-    f.sub:SetText(string.format(L["%d of %d run CDC"], runs, total)
-        .. ((CC.inEncounter and fight.start) and (" \194\183 " .. Ago(now - fight.start)) or ""))
+    local into = CC.inEncounter and CC:FightTime()
+    f.sub:SetText(string.format(L["%d of %d run CDC"], runs, total) .. (into and (" \194\183 " .. Ago(into)) or ""))
 
     local loose = CC.db.board.state == "loose"
     for _, t in ipairs(f.dock.off) do t:SetShown(not loose) end
@@ -1330,7 +1345,7 @@ function CC:OpenBoard()
 end
 
 -------------------------------------------------------------------------------
--- Events, the refresh, /cdc lead
+-- Events and the refresh (/cdc lead is in CooldownCollaborator.lua's /cdc handler)
 -------------------------------------------------------------------------------
 
 local ev = CreateFrame("Frame")
@@ -1342,7 +1357,7 @@ end
 ev:SetScript("OnEvent", function(_, event, ...)
     if event == "ENCOUNTER_START" then
         local _, name = ...
-        fight.start, fight.boss, fight.pct, fight.ended = GetTime(), PlainText(name), nil, nil
+        fight.boss, fight.pct, fight.ended = PlainText(name), nil, nil
         readyCheck.state = nil
     elseif event == "ENCOUNTER_END" then
         local _, name, _, _, success = ...
@@ -1351,7 +1366,6 @@ ev:SetScript("OnEvent", function(_, event, ...)
         if pct then fight.pct = pct end
         fight.ended = { at = GetTime(), success = ok and won or false, pct = fight.pct,
             boss = PlainText(name) or fight.boss }
-        fight.start = nil
     elseif event == "PLAYER_REGEN_DISABLED" then
         local f = CC.boardFrame
         if f and f:IsShown() then f.held = f:GetHeight() end
@@ -1369,16 +1383,4 @@ C_Timer.NewTicker(0.5, function()
         if pct then fight.pct = pct end
     end
     CC:RefreshView("RefreshBoard")
-end)
-
--- /cdc lead, in front of the rest of /cdc (CooldownCollaborator.lua's). rawset: this file only wraps
--- the handler that file set; it doesn't define a second one.
-local baseSlash = SlashCmdList["COOLDOWNCOLLABORATOR"]
-rawset(SlashCmdList, "COOLDOWNCOLLABORATOR", function(msg)
-    local cmd = (msg or ""):match("^%s*(%S*)"):lower()
-    if cmd == "lead" then
-        CC:OpenBoard()
-    elseif baseSlash then
-        baseSlash(msg)
-    end
 end)

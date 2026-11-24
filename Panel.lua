@@ -118,7 +118,6 @@ end
 
 local function SetChrome(f, on)
     for _, r in ipairs(f.ccChrome or {}) do r:SetShown(on) end
-    for _, r in ipairs(f.ccSkin or {}) do r:SetShown(on) end   -- what CC:StylePanelFrame adds beyond the backdrop
 end
 
 local function RunDirty()
@@ -217,6 +216,9 @@ local function Note(key, host, text, width)
     return n
 end
 
+-- A built part changed its height on its own (the boss part after a kill, or new learned times): lay out again.
+local function PartResized() CC:PanelDirty() end
+
 local function BuiltPart(key, host)
     local part = CC.panelBuilt[key]
     local build = CC.PART_BUILDERS and CC.PART_BUILDERS[key]
@@ -224,6 +226,7 @@ local function BuiltPart(key, host)
         local ok, made = xpcall(function() return build(host) end, geterrorhandler())
         if ok and type(made) == "table" and type(made.Refresh) == "function" then
             part = made
+            part.onResize = PartResized
             CC.panelBuilt[key] = part
         end
     end
@@ -1432,6 +1435,11 @@ local function SegClick(b)
 end
 
 local function ResetClick() CC:ResetPanelSet(); CC:RefreshPanelSettings() end
+local function BossBoxClick(cb) CC:SetBossPartOption(cb.key, cb:GetChecked() and true or false) end
+local function SourceClick(b)
+    CC:SetBossPartOption("attemptsFrom", b.key)
+    CC:RefreshPanelSettings()
+end
 local function JoinClick() CC:PutAllPartsBack() end
 
 local function Dim(s, text, x, y)
@@ -1518,7 +1526,46 @@ function CC:BuildPanelSettings()
     s.joinHint:SetWidth(188)
     s.joinHint:SetJustifyH("LEFT")
     ry = ry - 34
-    s:SetHeight(math.max(-ly, -ry) + 8)
+
+    -- under both: what the boss part shows and where its attempts come from (the board's gear has the same)
+    local by = math.min(ly, ry) - 2
+    local rule = s:CreateTexture(nil, "BORDER")
+    rule:SetHeight(1)
+    rule:SetPoint("TOPLEFT", s, "TOPLEFT", 10, by)
+    rule:SetPoint("TOPRIGHT", s, "TOPRIGHT", -10, by)
+    rule:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.25)
+    by = by - 6
+    Dim(s, L["The boss part shows"], 10, by)
+    by = by - 14
+    s.bossBoxes = {}
+    for i, o in ipairs(CC.BOSS_PART_OPTIONS or {}) do
+        local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
+        local cb = CreateFrame("CheckButton", nil, s, "UICheckButtonTemplate")
+        cb:SetSize(20, 20)
+        cb:SetPoint("TOPLEFT", s, "TOPLEFT", 6 + col * 196, by - row * 18)
+        cb.key = o[1]
+        cb.label = s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        cb.label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
+        cb.label:SetText(o[2])
+        cb:SetScript("OnClick", BossBoxClick)
+        s.bossBoxes[i] = cb
+    end
+    by = by - math.ceil(#s.bossBoxes / 2) * 18 - 4
+    Dim(s, L["Attempts from"], 10, by)
+    by = by - 14
+    s.sources = {}
+    for i, src in ipairs(CC.BOSS_ATTEMPT_SOURCES or {}) do
+        local b = SmallButton(s, src[2], 62, 10 + (i - 1) * 65, by, SourceClick)
+        b.key = src[1]
+        s.sources[i] = b
+    end
+    by = by - 22
+    s.sourceHint = s:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    s.sourceHint:SetPoint("TOPLEFT", s, "TOPLEFT", 10, by)
+    s.sourceHint:SetWidth(POP_W - 20)
+    s.sourceHint:SetJustifyH("LEFT")
+    by = by - 26
+    s:SetHeight(-by + 6)
     return s
 end
 
@@ -1558,6 +1605,17 @@ function CC:RefreshPanelSettings()
         s.joinHint:SetText(L["Drag a part out by its grip to make it its own window."])
         s.joinHint:Show()
     end
+    local bp = self.db.bossPart or {}
+    for _, cb in ipairs(s.bossBoxes) do cb:SetChecked(bp[cb.key] ~= false) end
+    local hints = CC.BOSS_ATTEMPT_HINTS or {}
+    local from = hints[bp.attemptsFrom] and bp.attemptsFrom or "dbm"
+    for _, b in ipairs(s.sources) do
+        local fs = b:GetFontString()
+        if fs then
+            if b.key == from then fs:SetTextColor(GOLD[1], GOLD[2], GOLD[3]) else fs:SetTextColor(0.7, 0.7, 0.7) end
+        end
+    end
+    s.sourceHint:SetText(hints[from] or "")
 end
 
 function CC:TogglePanelSettings()
@@ -1577,7 +1635,7 @@ function CC:TogglePanelSettings()
 end
 
 -------------------------------------------------------------------------------
--- Events, the ticker, /cdc panel, /cdc separate, /cdc join
+-- Events and the ticker (/cdc panel, separate and join are in CooldownCollaborator.lua's /cdc handler)
 -------------------------------------------------------------------------------
 
 local wasInGroup
@@ -1640,19 +1698,4 @@ end)
 -- A window reset while the panel holds it keeps its place in the panel (its saved place is reset for Separate).
 hooksecurefunc(CC, "ResetWindow", function(self, w)
     if w and self:WindowHosted(w.key) then self:RefreshOnePanel(true) end
-end)
-
--- /cdc's own handler (CooldownCollaborator.lua) answers every other word; this one goes in front of it
-local slash = SlashCmdList["COOLDOWNCOLLABORATOR"]
-rawset(SlashCmdList, "COOLDOWNCOLLABORATOR", function(msg)
-    local cmd = (msg or ""):match("^%s*(%S*)"):lower()
-    if cmd == "panel" then
-        CC:SetPanelMode("panel")
-    elseif cmd == "separate" then
-        CC:SetPanelMode("separate")
-    elseif cmd == "join" then
-        CC:PutAllPartsBack()
-    else
-        slash(msg)
-    end
 end)
