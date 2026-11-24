@@ -1319,14 +1319,16 @@ function CC:RefreshBoard()
     local f = self:BuildBoard()
     if b.state ~= "docked" and b.state ~= "closed" and b.state ~= "loose" then b.state = "docked" end
     local dead = self:DeadList()
-    if b.state == "closed" then
+    -- the tour's board step (Tour.lua) shows a put-away board where it docks, and changes nothing saved
+    local state = (self.tourBoard and b.state == "closed") and "docked" or b.state
+    if state == "closed" then
         f:Hide()
     else
         if not f.dragging then Place(f) end
         f:Show()
         LayoutBoard(f, dead)
     end
-    LayoutTab(self.boardTab, f, dead, b.state)
+    LayoutTab(self.boardTab, f, dead, state)
     if pendingPop and not Fighting() then
         pendingPop = false
         if f:IsShown() then self:ToggleBoardPop() end

@@ -266,7 +266,8 @@ local function Body(key, host, width)
             end
             return nil
         end
-        local why = EMPTY[key] and EMPTY[key]()
+        -- a sample (Tour.lua) draws the window itself, whatever the group has
+        local why = not (CC.sample and CC.sample.key == key) and EMPTY[key] and EMPTY[key]()
         if why then
             local n = Note(key, host, why, width or 200)
             HideOther(key, n)
@@ -732,7 +733,7 @@ end
 -- unless its close button shut it; solo only when /cdc or the minimap button opened it.
 function CC:OnePanelWanted()
     if not self:OnePanelMode() then return false end
-    if self.sampling then return true end
+    if self.sampling or self.sample or self.tour then return true end   -- a sample or the tour shows it, even solo
     if self.db.panel.closed then return false end
     if IsInGroup() then return (self:WindowsWanted() or self.panelForced) and true or false end
     return self.onePanelSolo == true
@@ -740,7 +741,7 @@ end
 
 -- Raid lead parts and windows alike show in a group by the windows' rules (Separate's own part windows too).
 local function PartsWanted()
-    if CC.sampling then return true end
+    if CC.sampling or CC.sample or CC.tour then return true end
     if not IsInGroup() then return false end
     return (CC:WindowsWanted() or CC.panelForced) and true or false
 end
@@ -792,12 +793,20 @@ local function AddBody(key, host, inner)
     if f then Add(f, h, x, s, top, fixed) end
 end
 
+-- The part a sample or the tour is showing (Tour.lua): listed even when it is off, and open.
+function CC:PanelShowing()
+    return self.panelShowing or (self.sample and self.sample.key) or nil
+end
+
 -- The parts this role sees in the panel (not the loose ones), in CC.PANEL_PARTS order.
 local visible = {}
 local function VisibleParts(self, role)
     for i = #visible, 1, -1 do visible[i] = nil end
+    local showing = self:PanelShowing()
     for _, part in ipairs(CC.PANEL_PARTS) do
-        if self:PanelPartOn(part.key, role) and not self.looseWindows[part.key] then visible[#visible + 1] = part end
+        if (self:PanelPartOn(part.key, role) or part.key == showing) and not self.looseWindows[part.key] then
+            visible[#visible + 1] = part
+        end
     end
     return visible
 end
@@ -825,8 +834,10 @@ end
 local function LayoutStrip(self, p, list, inner, frozen)
     local db = self.db.panel
     local cur
+    local showing = self:PanelShowing()
     for _, part in ipairs(list) do
-        if part.key == db.tab then cur = part.key end
+        if part.key == db.tab and not cur then cur = part.key end
+        if part.key == showing then cur = part.key end
     end
     cur = cur or list[1].key
     if frozen and self.hostedBy.main == p.clip then
@@ -913,7 +924,7 @@ function CC:LayoutOnePanel()
                 group = g
                 Add(p.groups[g], GROUP_H)
             end
-            local isOpen = open[key] == true
+            local isOpen = open[key] == true or key == self:PanelShowing()
             if key == "main" and frozen and self.hostedBy.main == p.clip then
                 -- the main panel shows or hides only out of combat
                 if isOpen ~= self.frame:IsShown() then pending = true end
@@ -1047,6 +1058,7 @@ end
 
 local function PlaceLoose(lw, pos)
     if Frozen(lw) then return end
+    lw.stackedAt = nil
     lw:ClearAllPoints()
     lw:SetPoint("TOPLEFT", UIParent, "TOPLEFT", tonumber(pos and pos[1]) or 360, tonumber(pos and pos[2]) or -200)
     lw:SetClampedToScreen(true)
@@ -1201,29 +1213,38 @@ function CC:PutAllPartsBack()
     return n
 end
 
--- Separate: each raid lead part that is on and built gets its own window, down the left side.
+-- Separate: each raid lead part that is on and built gets its own window, down the left side. One the player
+-- hasn't dragged (no db.panel.loose[key]) is stacked under the one above at its height now, so a part that
+-- grows never runs into the next; a new column starts where the screen ends. A dragged one keeps its place.
+local APART_GAP = 8
 local function RefreshApartWindows(self)
     local role, wanted = self:PanelRole(), PartsWanted()
     local uh = UIParent:GetHeight()
-    local n = 0
+    local top = -math.floor(uh * DOCK_TOP)
+    local x, y, colW = 10, top, 0
     for _, part in ipairs(CC.PANEL_PARTS) do
         local key = part.key
         local on = not part.window and self:PanelPartOn(key, role) and type(CC.PART_BUILDERS[key]) == "function"
         local lw = self.looseWindows[key]
-        if on and not lw then
-            if not self.db.panel.loose[key] then
-                self.db.panel.loose[key] = { 10, -math.floor(uh * DOCK_TOP) - n * 110 }
-            end
-            lw = self:OpenLoosePart(key)
-        end
+        if on and not lw then lw = self:OpenLoosePart(key) end
         if lw then
             if on and wanted then
                 Shown(lw, true)
                 self:LayoutLoosePart(key)
+                if not self.db.panel.loose[key] and not lw.dragging and not Frozen(lw) then
+                    local h = lw:GetHeight()
+                    if y ~= top and y - h < -uh then x, y, colW = x + colW + APART_GAP, top, 0 end
+                    local at = x .. ":" .. y
+                    if lw.stackedAt ~= at then
+                        PlaceLoose(lw, { x, y })
+                        lw.stackedAt = at
+                    end
+                    y = y - h - APART_GAP
+                    colW = math.max(colW, lw:GetWidth())
+                end
             elseif not Frozen(lw) then
                 lw:Hide()
             end
-            n = n + 1
         end
     end
 end
