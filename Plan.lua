@@ -369,6 +369,7 @@ end
 
 CC.bossBars = CC.bossBars or {}         -- [bar text] = { due = GetTime() when it ends, bar = its id, spellID = the mod's, when plain }
 CC.castsThisPull = CC.castsThisPull or {} -- [ability] = { seconds from the pull, ... }
+CC.castBars = CC.castBars or {}           -- [bar id] = { ability, t, due }: the cast each live bar noted (a bar stopped early takes it back)
 CC.hiddenBars = CC.hiddenBars or 0       -- bars skipped for a hidden text or time, counted from login
 
 -- A boss-mod bar started: a pull timer sets the next hit; a row hung on this
@@ -409,14 +410,30 @@ function CC:OnBossBar(source, key, text, duration, barType, spellID)
     -- the live bars (the boss part reads them), and this pull's casts for learning; plain numbers only
     if plainText then self.bossBars[plainText] = { due = now + length, bar = bar, spellID = self:PlainID(spellID) } end
     if ability and self.encounterNow and self.encounterStart then
+        -- the same bar starting again before its cast came is the mod correcting it: its old time goes
+        local prev = bar and self.castBars[bar]
+        if prev and now < prev.due - 2 then self:ForgetBarCast(prev) end
         local list = self.castsThisPull[ability]
         if not list then list = {}; self.castsThisPull[ability] = list end
         local t = now + length - self.encounterStart
+        if bar then self.castBars[bar] = { ability = ability, t = t, due = now + length } end
         -- the same ability's bar restarting within 2 s of a noted cast is that cast
         for i, noted in ipairs(list) do
             if math.abs(noted - t) <= 2 then list[i] = t; return end
         end
         list[#list + 1] = t
+    end
+end
+
+-- A noted cast that won't come (its bar stopped or was corrected before it ran out) leaves this pull's casts.
+function CC:ForgetBarCast(c)
+    local list = c and self.castsThisPull[c.ability]
+    for i, noted in ipairs(list or {}) do
+        if noted == c.t then
+            table.remove(list, i)
+            if #list == 0 then self.castsThisPull[c.ability] = nil end
+            return
+        end
     end
 end
 
@@ -432,6 +449,14 @@ function CC:OnBossBarStop(source, key)
         end
         for k, b in pairs(self.bossBars) do
             if hit(b.bar) then self.bossBars[k] = nil end
+        end
+        -- a bar stopped before it ran out: the cast it promised didn't happen (a phase change, a wipe)
+        local now = GetTime()
+        for b, c in pairs(self.castBars) do
+            if hit(b) then
+                if now < c.due - 2 then self:ForgetBarCast(c) end
+                self.castBars[b] = nil
+            end
         end
         return self.pullBar ~= nil and hit(self.pullBar) and true or false
     end)
@@ -659,6 +684,7 @@ hooks:SetScript("OnEvent", function(_, event, ...)
         CC.encounterNow = encounter and { id = encounter, difficulty = difficulty } or nil
         CC.encounterStart = GetTime()
         CC.castsThisPull = {}
+        CC.castBars = {}
         CC:OnPlanEncounter(true)
         CC:OnFightClock()
     elseif event == "ENCOUNTER_END" then
@@ -669,6 +695,7 @@ hooks:SetScript("OnEvent", function(_, event, ...)
             CC:LearnBossTimes(was.id, was.difficulty, CC.castsThisPull)
         end
         CC.castsThisPull = {}
+        CC.castBars = {}
         CC.bossBars = {}
         CC.encounterStart = nil
         CC.encounterNow = nil

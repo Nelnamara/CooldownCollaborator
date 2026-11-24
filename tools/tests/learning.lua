@@ -39,29 +39,40 @@ check("hidden: a hidden text or time is skipped and counted", CC.hiddenBars == h
 	and #ERRORS == 0, ERRORS[1])
 check("bars: live bars are kept as plain numbers", CC.bossBars["Soul Tide"] and type(CC.bossBars["Soul Tide"].due) == "number"
 	and CC.bossBars["Hush (1)"] and CC.bossBars["Pull in"] == nil)
+Advance(31)   -- 46 s: Soul Tide (30.5) and Hush (45) have run out
 CC:OnBossBarStop("bw", "Soul Tide")
 check("bars: a stop clears it", CC.bossBars["Soul Tide"] == nil and CC.bossBars["Soul Tide (2)"] ~= nil)
 CC:OnBossBarStop("dbm", "id1")
 check("bars: DBM's stop by id clears its bar", CC.bossBars["Hush (1)"] == nil)
-Advance(105)
+check("casts: a bar stopped after it ran out keeps its cast", #CC.castsThisPull["Soul Tide"] == 2 and #CC.castsThisPull["Hush"] == 1)
+CC:OnBossBar("bw", "Rift", "Rift", 30, nil)                    -- due at 76 s
+Advance(4)
+CC:OnBossBarStop("bw", "Rift")                                   -- a phase change stops it at 50 s
+check("casts: a bar stopped before it ran out takes its cast back", CC.castsThisPull["Rift"] == nil)
+Advance(70)
 FireEvent("ENCOUNTER_END", 100, "Vexmora", 16, 20, 0)
 check("end: casts cleared, bars cleared, start cleared", next(CC.castsThisPull) == nil and next(CC.bossBars) == nil
 	and CC.encounterStart == nil and CC.encounterNow == nil)
 local known = CC:BossTimes(100, 16)
 check("learn: the pull is learned", known and known.pulls == 1 and known.abilities["Soul Tide"] and #known.abilities["Soul Tide"].at == 2
 	and near(known.abilities["Soul Tide"].at[1], 30.5) and near(known.abilities["Hush"].at[1], 45))
+check("learn: a cast that never came is not learned", known and known.abilities["Rift"] == nil)
 
 ---------------------------------------------------------------- the second pull: times differ, learned as the mean
 FireEvent("ENCOUNTER_START", 100, "Vexmora", 16, 20)
 CC:OnBossBar("bw", "Soul Tide (2)", "Soul Tide", 50, nil)
 Advance(30)
-CC:OnBossBar("bw", "Soul Tide (2)", "Soul Tide", 25.5, nil)   -- 55.5 s: sorted after 50? no: 50 and 55.5 both
-Advance(40)
+CC:OnBossBar("bw", "Soul Tide (2)", "Soul Tide", 25.5, nil)   -- the same bar started again before it ran out: corrected to 55.5 s
+check("casts: a bar corrected before it ran out replaces its cast", #CC.castsThisPull["Soul Tide"] == 1
+	and near(CC.castsThisPull["Soul Tide"][1], 55.5), table.concat(CC.castsThisPull["Soul Tide"] or {}, ","))
+Advance(26)
+CC:OnBossBar("bw", "Soul Tide (3)", "Soul Tide (3)", 30, nil)  -- the next cast: 86 s
+Advance(14)
 FireEvent("ENCOUNTER_END", 100, "Vexmora", 16, 20, 1)
 known = CC:BossTimes(100, 16)
 check("learn: two pulls counted", known.pulls == 2)
 local a = known.abilities["Soul Tide"]
-check("learn: each cast is the mean of the pulls (sorted lists)", a and near(a.at[1], (30.5 + 50) / 2) and near(a.at[2], (85 + 55.5) / 2),
+check("learn: each cast is the mean of the pulls (sorted lists)", a and near(a.at[1], (30.5 + 55.5) / 2) and near(a.at[2], (85 + 86) / 2),
 	a and table.concat(a.at, ","))
 
 ---------------------------------------------------------------- a short pull

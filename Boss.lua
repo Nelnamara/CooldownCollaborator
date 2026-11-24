@@ -41,6 +41,13 @@ end
 
 local function Plain(v) return CC:PlainID(v) end
 
+-- A name from an event that may be hidden under Midnight: a plain, non-empty string, else nil.
+local function PlainName(v)
+    if type(v) ~= "string" then return nil end
+    local ok, s = pcall(function() if v ~= "" then return v .. "" end end)
+    return ok and s or nil
+end
+
 local function Lowered(s) return (s:lower():gsub("^%s+", ""):gsub("%s+$", "")) end
 local function Norm(s)
     if type(s) ~= "string" then return nil end
@@ -86,6 +93,16 @@ end
 local function JournalOpen()
     local f = _G["EncounterJournal"]
     return type(f) == "table" and type(f.IsShown) == "function" and Try(f.IsShown, f) == true
+end
+
+-- The instance the Adventure Guide has selected (EJ_GetInstanceInfo with no ID describes it; its link,
+-- "|Hjournal:0:<journalInstanceID>:...", carries the ID), or nil when it can't be read.
+local function SelectedJournalInstance()
+    if type(EJ_GetInstanceInfo) ~= "function" then return nil end
+    local link = select(8, Try(EJ_GetInstanceInfo))
+    if type(link) ~= "string" then return nil end
+    local ok, id = pcall(function() return tonumber(link:match("journal:0:(%d+)")) end)
+    return ok and id or nil
 end
 
 -------------------------------------------------------------------------------
@@ -365,20 +382,23 @@ local function ReadAbilities(journal, difficulty)
     local _, _, _, rawRoot, _, journalInstance = EJ_GetEncounterInfo(journal)
     local root = Plain(rawRoot)
     if not root or root == 0 then return {} end
-    -- the journal answers for its selected difficulty: ours while we read, then the one it had
-    local restore
+    -- the journal answers for its selected instance and difficulty: ours while we read, then the ones it had
+    local restoreInstance, restoreDifficulty
     if difficulty and difficulty > 0 and not JournalOpen() and type(EJ_SetDifficulty) == "function"
         and type(EJ_GetDifficulty) == "function" then
-        if journalInstance and type(EJ_SelectInstance) == "function" then EJ_SelectInstance(journalInstance) end
-        local valid = type(EJ_IsValidInstanceDifficulty) ~= "function" or EJ_IsValidInstanceDifficulty(difficulty)
-        local had = Plain(EJ_GetDifficulty())
-        if valid and had ~= difficulty then
-            EJ_SetDifficulty(difficulty)
-            restore = had
+        local hadInstance = SelectedJournalInstance()
+        local hadDifficulty = Plain(EJ_GetDifficulty())
+        if journalInstance and type(EJ_SelectInstance) == "function" and hadInstance ~= journalInstance then
+            EJ_SelectInstance(journalInstance)
+            restoreInstance = hadInstance
         end
+        local valid = type(EJ_IsValidInstanceDifficulty) ~= "function" or EJ_IsValidInstanceDifficulty(difficulty)
+        if valid and Plain(EJ_GetDifficulty()) ~= difficulty then EJ_SetDifficulty(difficulty) end
+        if Plain(EJ_GetDifficulty()) ~= hadDifficulty then restoreDifficulty = hadDifficulty end
     end
     local ok, out = pcall(WalkSections, root)
-    if restore then pcall(EJ_SetDifficulty, restore) end
+    if restoreInstance then pcall(EJ_SelectInstance, restoreInstance) end
+    if restoreDifficulty and Plain(Try(EJ_GetDifficulty)) ~= restoreDifficulty then pcall(EJ_SetDifficulty, restoreDifficulty) end
     return ok and out or {}
 end
 
@@ -409,8 +429,11 @@ function CC:BossAbilities(encounter)
     if byBoss and byBoss[difficulty] ~= nil then return byBoss[difficulty] or nil end
     local journal = JournalFor(encounter)
     if not journal then return nil end
+    -- with the Adventure Guide open the journal answers for the difficulty the player browses: not kept
+    local browsing = JournalOpen()
     local list = Try(ReadAbilities, journal, difficulty)
     if list and #list == 0 then list = nil end
+    if browsing then return list end
     abilityCache[encounter] = byBoss or {}
     abilityCache[encounter][difficulty] = list or false
     return list
@@ -593,7 +616,7 @@ end
 function CC:OnBossEncounterStart(encounter, name, difficulty)
     encounter, difficulty = Plain(encounter), Plain(difficulty)
     if not encounter then return end
-    name = type(name) == "string" and name ~= "" and name or self:BossName(encounter)
+    name = PlainName(name) or self:BossName(encounter)
     self.bossFight = { encounter = encounter, difficulty = difficulty, name = name }
     self.bossStage = nil
     local inst = self:CurrentInstance()
@@ -618,7 +641,7 @@ function CC:OnBossEncounterEnd(encounter, name, difficulty, success)
     if self.bossHealthTicker then self.bossHealthTicker:Cancel(); self.bossHealthTicker = nil end
     if encounter then
         self.bossLast = { encounter = encounter, difficulty = difficulty,
-            name = (type(name) == "string" and name ~= "" and name) or (f and f.name) or self:BossName(encounter),
+            name = PlainName(name) or (f and f.name) or self:BossName(encounter),
             success = won, pct = won and 0 or (f and f.encounter == encounter and f.pct) or nil, at = GetTime(),
             zone = self.bossZoneKey }
         if won then self.bossKills[encounter] = true end

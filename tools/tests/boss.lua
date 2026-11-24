@@ -56,7 +56,7 @@ local EJ_BOSSES = {
 	{ name = "Vexmora the Hollow", journal = 2601, encounter = 3002, root = 100 },
 	{ name = "The Veiled Choir", journal = 2602, encounter = 3003, root = 200 },
 }
-EJ_DIFF, EJ_SELECTED, SECTION_READS = 14, nil, 0
+EJ_DIFF, EJ_SELECTED, SECTION_READS = 14, 1190, 0   -- the player last browsed another instance (1190) on Normal
 local SECTIONS = {
 	[90]  = { title = "Breaker's Slam", spellID = 600, headerType = 0, abilityIcon = 7001, description = "Slams." },
 	-- Vexmora: a phase header, its abilities under it, then the Overview text, a mythic-only one and a repeat
@@ -90,6 +90,11 @@ local function addJournal()
 	end
 	function EJ_GetInstanceForMap() return 1302 end
 	function EJ_SelectInstance(id) EJ_SELECTED = id end
+	-- no ID: the selected instance; its link carries the ID ("|Hjournal:0:<id>:<difficulty>|h")
+	function EJ_GetInstanceInfo(id)
+		id = id or EJ_SELECTED
+		if id then return "Instance " .. id, "", 0, 0, 0, 0, 0, "|cff66bbff|Hjournal:0:" .. id .. ":" .. EJ_DIFF .. "|h[Instance]|h|r", true, 0, 0, true end
+	end
 	function EJ_GetDifficulty() return EJ_DIFF end
 	function EJ_SetDifficulty(d) EJ_DIFF = d end
 	function EJ_IsValidInstanceDifficulty(d) return d == 14 or d == 15 or d == 16 end
@@ -111,6 +116,7 @@ end
 local function dropJournal()
 	EJ_GetEncounterInfoByIndex, EJ_GetEncounterInfo, EJ_GetCreatureInfo, EJ_GetInstanceForMap = nil, nil, nil, nil
 	EJ_SelectInstance, EJ_GetDifficulty, EJ_SetDifficulty, EJ_IsValidInstanceDifficulty = nil, nil, nil, nil
+	EJ_GetInstanceInfo = nil
 	C_EncounterJournal = nil
 end
 addJournal()
@@ -178,10 +184,22 @@ check("abilities: role marks from the icon flags", abil[1].flags.healer and not 
 check("abilities: the journal's markup cleaned", abil[1].description == "Vexmora wails, dealing Shadow damage- to all players.Mythic: more.",
 	abil[1].description)
 check("abilities: an icon in the text is dropped", abil[2].description == "Crushes her target.", abil[2].description)
-check("abilities: read on the instance's difficulty, the journal's own put back", EJ_SELECTED == 1302 and EJ_DIFF == 14, EJ_DIFF)
+check("abilities: read on the instance's difficulty, the journal's own instance and difficulty put back",
+	EJ_SELECTED == 1190 and EJ_DIFF == 14, tostring(EJ_SELECTED) .. " " .. tostring(EJ_DIFF))
 local reads = SECTION_READS
 check("abilities: kept per boss", CC:BossAbilities(3002) == abil and SECTION_READS == reads)
 check("abilities: nil for a boss the journal doesn't know", CC:BossAbilities(9999) == nil)
+-- the Adventure Guide open: it answers for what the player browses, so the read is used but never kept
+EncounterJournal = { IsShown = function() return true end }
+local readsOpen = SECTION_READS
+local open1 = CC:BossAbilities(3003)
+local open2 = CC:BossAbilities(3003)
+check("abilities: with the Adventure Guide open, read but not kept, its selection untouched",
+	open1 and open1[1].name == "Choral Surge" and open2 ~= open1 and SECTION_READS >= readsOpen + 2
+	and EJ_SELECTED == 1190 and EJ_DIFF == 14, SECTION_READS - readsOpen)
+EncounterJournal = nil
+local closed1 = CC:BossAbilities(3003)
+check("abilities: kept again once it is closed", closed1 and CC:BossAbilities(3003) == closed1)
 check("portrait: the journal's creature picture", CC:BossPortrait(3002) == 8000 + 2601, CC:BossPortrait(3002))
 
 ---------------------------------------------------------------- attempts
@@ -404,6 +422,15 @@ CC.bossKills, CC.bossSeen = {}, {}
 CC.bossListDirty = true
 list = CC:InstanceBosses()
 check("no journal: the night's kill keeps the boss dead", list.bosses[2].killed == true and list.bosses[2].encounter == 664)
+
+---------------------------------------------------------------- a hidden encounter name
+local errsName = #ERRORS
+FireEvent("ENCOUNTER_START", 664, SECRET, 9, 40)
+check("hidden name: the known name stands in, no error", CC.bossFight and CC.bossFight.name == "Magmadar" and #ERRORS == errsName,
+	CC.bossFight and tostring(CC.bossFight.name))
+FireEvent("ENCOUNTER_END", 664, SECRET, 9, 40, 0)
+check("hidden name: the pull's too", CC.bossLast and CC.bossLast.name == "Magmadar" and #ERRORS == errsName,
+	CC.bossLast and tostring(CC.bossLast.name))
 
 ---------------------------------------------------------------- no instance API at all (the other harnesses' stub)
 IsInInstance = nil
