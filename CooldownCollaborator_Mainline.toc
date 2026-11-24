@@ -40,6 +40,7 @@ Strips.lua
 Burst.lua
 Plan.lua
 Consumables.lua
+Boss.lua
 Minimap.lua
 Options.lua
 Tour.lua
