@@ -776,7 +776,7 @@ CC.PROFILE_KEYS = {
     -- Bars & Lists
     "essentialsBuffCounts", "essentialsBuffAim", "essentialsDefensives", "burstSpells", "rezSkip",
     -- Plans, rotation order, teams
-    "plans", "activePlan", "activePlans", "planLead", "planBarX", "planBarY", "teams", "rotations",
+    "plans", "activePlan", "activePlans", "planLead", "planAutoSwap", "planBarX", "planBarY", "teams", "rotations",
     -- the one panel, the command board and the boss part (raid lead view)
     "panel", "board", "bossPart",
     -- window places for a party and a raid, pulls and posting, key starts

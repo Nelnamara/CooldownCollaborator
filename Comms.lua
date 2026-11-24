@@ -16,6 +16,8 @@
 --                                     member (Retail and Forever, where only its client knows)
 --   P:2:<id>:<part>/<parts>:<data>    plan or order, kept once every part is in
 --   O:2:<id>:<part>/<parts>:<data>    officer setup, GUILD only, kept the same way
+--   A:2:<Name-Realm>:<boss>:<calls>   plan calls the sender (leader or assist) swapped to the
+--                                     named player; only that player's copy shows it (PlanRoster.lua)
 --
 -- GetTime() is seconds since THAT client started, not a shared clock, so the
 -- wire carries secondsAgo and the receiver re-anchors it to its own GetTime()
@@ -703,6 +705,8 @@ function CC:OnAddonMessage(prefix, message, channel, sender)
         OnStone(self, owner, body)
     elseif kind == "P" then
         OnChunk(self, "P", owner, body)
+    elseif kind == "A" then
+        if self.OnPlanNotice then self:OnPlanNotice(owner, body) end
     end
 end
 

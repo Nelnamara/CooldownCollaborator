@@ -47,6 +47,7 @@ Minimap.lua
 Options.lua
 PlanSuggest.lua
 PlanEditor.lua
+PlanRoster.lua
 Tour.lua
 Setups.lua
 Panel.lua

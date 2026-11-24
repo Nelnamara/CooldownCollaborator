@@ -234,6 +234,7 @@ local DEFAULTS = {
     plans            = {},     -- [planName] = { rows = { { timer = text or at = seconds, player, spellID } }, from, at }
     activePlan       = false,  -- the plan whose rows prompt (a plan shared by the leader becomes it)
     planLead         = 5,      -- seconds the prompt bar shows before a planned use
+    planAutoSwap     = false,  -- a roster change swaps the active plan's calls of players not in the group (PlanRoster.lua)
     planBarX         = 0,
     planBarY         = 160,
 

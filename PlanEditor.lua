@@ -261,6 +261,13 @@ local function NewLine(ed, parent, i, w)
     line.time = NewText(line, "GameFontHighlightSmall", 2, -3, 32)
     line.ability = NewText(line, "GameFontHighlightSmall", 36, -3, 124)
     line.call = NewText(line, "GameFontHighlightSmall", 164, -3, w - 164 - 50)
+    line.callW = w - 164 - 50
+    -- a swapped call's Undo (Swap puts it back again), left of the lock (PlanRoster.lua's marks)
+    line.undo = NewFlat(ed, line, 34, LINE_H - 2, "GameFontHighlightSmall")
+    line.undo:SetPoint("TOPRIGHT", line, "TOPRIGHT", -50, -1)
+    line.undo.action = "undo"
+    line.undo:Hide()
+    Tip(line.undo)
     line.lock = NewFlat(ed, line, 28, LINE_H - 2, "GameFontHighlightSmall")
     line.lock:SetPoint("TOPRIGHT", line, "TOPRIGHT", -20, -1)
     line.lock.action = "lock"
@@ -276,6 +283,7 @@ local function NewLine(ed, parent, i, w)
     line.arg = i
     line.lock.arg = i
     line.clear.arg = i
+    line.undo.arg = i
     return line
 end
 
@@ -289,7 +297,7 @@ function CC:BuildPlanEditor(parent, width)
     local mainX, mainW = LEFT_W + GAP, width - LEFT_W - GAP
     ed.mainW = mainW
     ed.mode, ed.offset, ed.seed = "rows", 0, 0
-    ed.locks, ed.skip, ed.swaps = {}, {}, {}
+    ed.locks, ed.skip, ed.swaps, ed.undone = {}, {}, {}, {}
     ed.plan = { rows = {} }
     ed.slots = {}
 
@@ -479,7 +487,7 @@ function Editor:OpenPlan(name)
     self.nameBox:SetText(name)
     self.slots = CC:PlanSlots(b.id, self.plan.difficulty or self.difficulty)
     self:Say(nil)
-    self:ResetWork()
+    if CC.RosterSwapMarks then self:ResetWork(CC:RosterSwapMarks(name)) else self:ResetWork() end
 end
 
 function Editor:NewPlan()
@@ -492,9 +500,10 @@ function Editor:NewPlan()
     self:ResetWork()
 end
 
--- A new start on the same plan: no locks, skips or swap marks, back to the list on its first empty slot.
-function Editor:ResetWork()
-    self.locks, self.skip, self.swaps, self.seed, self.offset = {}, {}, {}, 0, 0
+-- A new start on the same plan: no locks or skips, only the swap marks given (a saved plan's, PlanRoster.lua;
+-- undone: the calls put back, by row), back to the list on its first empty slot.
+function Editor:ResetWork(swaps, undone)
+    self.locks, self.skip, self.swaps, self.undone, self.seed, self.offset = {}, {}, swaps or {}, undone or {}, 0, 0
     self.mode = "rows"
     self:Pick(CC:NextEmptySlot(self.plan, self.slots, 0, self.skip))
     self:Refresh()
@@ -518,7 +527,7 @@ function Editor:PlaceCall(c)
     local row = CC:PlanSlotRow(self.curSlot, c.player, c.spellID)
     if self.curRow and self.plan.rows[self.curRow] then
         self.plan.rows[self.curRow] = row
-        self.swaps[self.curRow] = nil
+        self.swaps[self.curRow], self.undone[self.curRow] = nil, nil
     else
         self.plan.rows[#self.plan.rows + 1] = row
     end
@@ -529,10 +538,24 @@ function Editor:PlaceCall(c)
     end
 end
 
+-- Undo puts a swapped call's planned player back; Swap puts the swapped-in one back again. Nobody is told.
+function Editor:UndoSwap(i)
+    local old = self.swaps[i]
+    if not (old and self.plan.rows[i]) then return end
+    local back = self.undone[i]
+    if back then
+        self.plan.rows[i], self.undone[i] = back, nil
+    else
+        self.undone[i] = self.plan.rows[i]
+        self.plan.rows[i] = { timer = old.timer, at = old.at, player = old.player, spellID = old.spellID }
+    end
+    self:Say(L["Save to keep it."])
+end
+
 function Editor:RemoveRow(i)
     if not self.plan.rows[i] then return end
     table.remove(self.plan.rows, i)
-    self.locks, self.swaps = Shift(self.locks, i), Shift(self.swaps, i)
+    self.locks, self.swaps, self.undone = Shift(self.locks, i), Shift(self.swaps, i), Shift(self.undone, i)
     if self.curRow == i then
         self.curRow = nil
     elseif self.curRow and self.curRow > i then
@@ -637,6 +660,7 @@ function Editor:Save()
         return nil
     end
     self.name = name
+    if CC.KeepRosterSwapMarks then CC:KeepRosterSwapMarks(name, self.swaps, self.undone) end
     self:Say(string.format(#self.plan.rows == 1 and L["Saved \"%s\" (%d call)."] or L["Saved \"%s\" (%d calls)."],
         name, #self.plan.rows))
     return name
@@ -644,7 +668,7 @@ end
 
 function Editor:Fill()
     local plan, kept = CC:FillPlan(self.plan, self.slots, { pool = self.pool, locked = self.locks, seed = self.seed })
-    self.plan, self.locks, self.swaps, self.mode = plan, kept, {}, "rows"
+    self.plan, self.locks, self.swaps, self.undone, self.mode = plan, kept, {}, {}, "rows"
     self:Pick(CC:NextEmptySlot(self.plan, self.slots, 0, self.skip))
     self:Say(string.format(L["Filled: %d calls. Lock the ones you like and press Fill again to redo the rest."], #plan.rows))
 end
@@ -689,7 +713,7 @@ function Editor:LastWeek()
     local n, m = 0, 0
     for _ in pairs(swaps) do n = n + 1 end
     for _ in pairs(missing) do m = m + 1 end
-    self.plan, self.swaps = fixed, swaps
+    self.plan, self.swaps, self.undone = fixed, swaps, {}
     local said = n == 0 and L["Everyone in that plan is here tonight."]
         or string.format(n == 1 and L["%d call changed: its player isn't in the raid tonight. Save to keep it."]
             or L["%d calls changed: their players aren't in the raid tonight. Save to keep it."], n)
@@ -805,6 +829,8 @@ function Editor:LineAction(action, it)
             self.cur, self.curRow = nil, it.row
             self.curSlot = CC:SlotForRow(self.plan.rows[it.row], self.slots, self.plan.boss, self.plan.difficulty)
         end
+    elseif mode == "rows" and action == "undo" and it.row then
+        self:UndoSwap(it.row)
     elseif mode == "rows" and action == "lock" and it.row then
         self.locks[it.row] = not self.locks[it.row] or nil
     elseif mode == "rows" and action == "clear" then
@@ -886,7 +912,7 @@ function Editor:Do(action, arg)
         if CC.OpenPlanTimeline then CC:OpenPlanTimeline(self.plan, self.slots) end
     elseif action == "scroll" then
         self.offset = self.offset - (arg or 0)
-    elseif action == "line" or action == "lock" or action == "clear" then
+    elseif action == "line" or action == "lock" or action == "clear" or action == "undo" then
         local it = self.items[self.offset + (arg or 0)]
         if not it then return end
         self:LineAction(action, it)
@@ -1001,6 +1027,7 @@ function Editor:DrawRowLine(line, it, late)
         line.band:Hide()
         line.lock:Hide()
         line.clear:Hide()
+        line.undo:Hide()
         line.tip = nil
         return
     end
@@ -1022,9 +1049,20 @@ function Editor:DrawRowLine(line, it, late)
     end
     line.band:SetShown(current and true or false)
     line.tip = nil
+    local swapped = row and self.swaps[it.row]
+    line.undo:SetShown(swapped and true or false)
+    line.call:SetWidth(swapped and (line.callW - 36) or line.callW)
+    if swapped then
+        local undone = self.undone[it.row]
+        line.undo.text:SetText(undone and (GOLD .. L["Swap"] .. "|r") or (GOLD .. L["Undo"] .. "|r"))
+        line.undo.tip = { undone and L["Swap it again"] or L["Put the old call back"] }
+    end
     if row then
         local color = ""
-        if late[it.row] then
+        if swapped and self.undone[it.row] then
+            color = RED
+            line.tip = { L["Put back"], string.format(L["%s isn't in the group."], CC:ShortName(row.player or "?")) }
+        elseif late[it.row] then
             color = RED
             line.tip = { L["Won't be back"], L["This player's spell is still cooling from an earlier call by then."] }
         elseif self.swaps[it.row] then
@@ -1059,6 +1097,8 @@ function Editor:DrawLine(line, it, late)
     line.band:Hide()
     line.clear:Hide()
     line.lock:Hide()
+    line.undo:Hide()
+    line.call:SetWidth(line.callW)
     line.tip = nil
     if self.mode == "pull" then
         local e = self.pull.entries[it.entry]
@@ -1185,6 +1225,13 @@ function Editor:RowsFooter(items, nLate)
         footer = footer .. " · " .. GREEN .. L["Every call is back in time"] .. "|r"
     end
     if nKept > 0 then footer = footer .. " · " .. string.format(L["%d kept"], nKept) end
+    local nSwapped = 0
+    for i in pairs(self.swaps) do
+        if not self.undone[i] then nSwapped = nSwapped + 1 end
+    end
+    if nSwapped > 0 then
+        footer = footer .. " · " .. SWAP .. string.format(nSwapped == 1 and L["%d call swapped"] or L["%d calls swapped"], nSwapped) .. "|r"
+    end
     return footer
 end
 
@@ -1234,7 +1281,7 @@ function Editor:Refresh()
     for i, line in ipairs(self.lines) do
         local it = i > first and items[self.offset + i - first] or nil
         line.arg = i - first
-        line.lock.arg, line.clear.arg = i - first, i - first
+        line.lock.arg, line.clear.arg, line.undo.arg = i - first, i - first, i - first
         if it then self:DrawLine(line, it, late) else line:Hide() end
     end
 

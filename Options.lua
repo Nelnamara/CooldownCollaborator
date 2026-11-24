@@ -2081,6 +2081,11 @@ function CC:OpenOptions()
     planScroll:HookScript("OnShow", function() editor:Reload() end)
     editor:Reload(true)
     y = y - CC.PLAN_EDITOR_H - 8
+    -- roster changes (PlanRoster.lua): off, the Before the pull checklist counts the calls that have nobody
+    NewCheck(pl, 4, y, L["Swap calls when the roster changes"], function() return CC.db.planAutoSwap == true end,
+        function(v) CC.db.planAutoSwap = v end,
+        L["When you lead or assist: a call whose player isn't in the group goes to the same kind of spell from someone who is, out of combat, and that player is told. Off: Before the pull says how many calls have nobody, with Fix."])
+    y = y - 28
 
     NewHeader(pl, y, L["Rotation order"]); y = y - 24
     NewNote(pl, 4, y, CAW - 40, L["A spell several players take in turn. The panel numbers the rows in this order; the group gets it when you lead or assist."])
