@@ -1014,7 +1014,7 @@ function Editor:DrawInfo()
     elseif waits > 0 then
         self.info:SetText(string.format(L["%s: abilities from the Adventure Guide. No pulls yet, so no times: CDC notes the boss mod's bars on your first pull."], b.name))
     else
-        self.info:SetText(string.format(L["%s: no casts known yet. CDC notes the boss mod's bars on your first pull."], b.name))
+        self.info:SetText(string.format(L["%s: no casts known yet. Times come from a pull with DBM or BigWigs."], b.name))
     end
 end
 

@@ -3,7 +3,9 @@
 -- it makes active), the abilities from the journal's section tree with their role marks and clean text, the
 -- portrait, the attempts from DBM, BigWigs and CDC's own count (and odd or missing boss-mod tables), the part
 -- laid out narrow, normal and wide with each piece switched off, the countdowns, the state, boss health
--- (hidden values on Retail and Forever), the ability tooltip, and a client with no journal at all.
+-- (hidden values on Retail and Forever), the ability tooltip, a client with no journal at all, and the built-in
+-- boss list of the clients without one (a fresh dungeon, the no-abilities line, the portrait from the target and
+-- boss1, the difficulty rows).
 -- node tools/tests/run.js <addon folder> <interface> tools/tests/boss.lua <toc file>
 dofile(HARNESS_DIR .. "/wow.lua")
 local checks, fails = 0, 0
@@ -384,6 +386,9 @@ check("leaving: the part says so", part.diff:GetText() == "not in an instance")
 
 ---------------------------------------------------------------- a client with no journal (TBC Anniversary and Forever aren't in Ketho's lists)
 dropJournal()
+-- first an instance the built-in boss list doesn't carry (Retail and MoP have none): the lockout's path
+local BUILTIN = CC.InstanceBossList
+CC.InstanceBossList = nil
 C_RaidLocks = nil
 INSTANCE = { name = "Molten Core", kind = "raid", difficulty = 9, difficultyName = "40 Player", mapID = 409 }
 LOCK = {}
@@ -431,6 +436,108 @@ check("hidden name: the known name stands in, no error", CC.bossFight and CC.bos
 FireEvent("ENCOUNTER_END", 664, SECRET, 9, 40, 0)
 check("hidden name: the pull's too", CC.bossLast and CC.bossLast.name == "Magmadar" and #ERRORS == errsName,
 	CC.bossLast and tostring(CC.bossLast.name))
+
+---------------------------------------------------------------- no journal, the built-in boss list (Data_<client>.lua)
+CC.InstanceBossList = BUILTIN
+if FLAVOR == "era" or FLAVOR == "tbc" or FLAVOR == "forever" then
+	local rfc = BUILTIN and BUILTIN[389]
+	check("built-in list: this client carries one, Ragefire Chasm's four bosses from the game data",
+		type(rfc) == "table" and #rfc == 4 and rfc[1].name == "Oggleflint" and type(rfc[1].id) == "number", rfc and #rfc)
+	check("built-in list: Molten Core too", type(BUILTIN[409]) == "table" and #BUILTIN[409] >= 10)
+else
+	check("built-in list: none on a client with the journal", BUILTIN == nil)
+	-- the same rows as the Forever list, so the path runs on every client
+	CC.InstanceBossList = { [389] = { { id = 2732, name = "Oggleflint" }, { id = 2733, name = "Taragaman the Hungerer" },
+		{ id = 2734, name = "Jergosh the Invoker" }, { id = 2735, name = "Bazzalan" } } }
+end
+local RFC = CC.InstanceBossList[389]
+local SKULL = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01"
+local errsList = #ERRORS
+-- a fresh Ragefire Chasm on Normal: nobody pulled, no lockout, no night's pulls
+db.pulls, db.bossTimes, db.plans = {}, {}, {}
+CC.bossKills, CC.bossSeen, CC.bossLast = {}, {}, nil
+INSTANCE = { name = "Ragefire Chasm", kind = "party", difficulty = 1, difficultyName = "Normal", mapID = 389 }
+LOCK, SAVED = {}, {}
+FireEvent("PLAYER_ENTERING_WORLD", false, false)
+list = CC:InstanceBosses()
+check("built-in list: a fresh dungeon lists its bosses in order, with their IDs", list and #list.bosses == 4
+	and list.fromList == true and list.fromJournal == false and list.bosses[1].encounter == RFC[1].id
+	and list.bosses[4].name == RFC[4].name, list and #list.bosses)
+check("built-in list: the next boss is the first", CC.nextBoss and CC.nextBoss.id == RFC[1].id and CC.nextBoss.name == RFC[1].name)
+local eds = CC:PlanEditorBosses()
+check("built-in list: the plan editor lists them, not No boss alone", #eds == 4 and eds[1].id == RFC[1].id and not eds[1].none, #eds)
+-- the part: no abilities known yet, so the line saying where they come from; the skull for a portrait
+local PORTRAITS = {}
+function SetPortraitTexture(tex, unit) PORTRAITS[#PORTRAITS + 1] = unit; tex:SetTexture("portrait:" .. unit) end
+TARGET_NAME = nil
+local unitExists2, unitName = UnitExists, UnitName
+function UnitExists(u) if u == "target" then return TARGET_NAME ~= nil end return unitExists2(u) end
+function UnitName(u) if u == "target" then return TARGET_NAME end return unitName(u) end
+part:Refresh(300)
+check("built-in list: the part names the boss", part.name:GetText() == RFC[1].name and part.state:GetText() == "not pulled",
+	part.name:GetText())
+check("built-in list: no abilities, one line saying where they come from", rowsShown() == 0 and part.hint:IsShown()
+	and part.hint:GetText() == "Abilities show after a pull with DBM or BigWigs", part.hint:GetText())
+check("built-in list: a skull for a portrait, kept round", part.portrait:IsShown() and part.ring:IsShown()
+	and part.portrait:GetTexture() == SKULL, part.portrait:GetTexture())
+-- targeting the boss shows its face; another target doesn't; a hidden name is never the boss
+TARGET_NAME = "Some Trogg"
+part:Update()
+check("portrait: another target, still the skull", #PORTRAITS == 0 and part.portrait:GetTexture() == SKULL)
+TARGET_NAME = RFC[1].name
+part:Update()
+check("portrait: the boss targeted, its face", PORTRAITS[#PORTRAITS] == "target" and part.portrait:GetTexture() == "portrait:target")
+part:Update()
+check("portrait: drawn once while it stays the target", #PORTRAITS == 1, #PORTRAITS)
+TARGET_NAME = SECRET
+part:Update()
+check("portrait: a hidden target name, back to the skull, no error", #ERRORS == errsList
+	and part.portrait:GetTexture() == SKULL, part.portrait:GetTexture())
+TARGET_NAME = nil
+-- the fight: boss1's face
+FireEvent("ENCOUNTER_START", RFC[1].id, RFC[1].name, 1, 5)
+BOSS_UP = true
+part.__scripts.OnUpdate(part, 0.3)
+part:Update()
+check("portrait: in the fight, boss1's face", PORTRAITS[#PORTRAITS] == "boss1", PORTRAITS[#PORTRAITS])
+Advance(40)
+FireEvent("ENCOUNTER_END", RFC[1].id, RFC[1].name, 1, 5, 1)
+BOSS_UP = false
+check("built-in list: a kill moves the next boss on", CC.nextBoss and CC.nextBoss.id == RFC[2].id, CC.nextBoss and CC.nextBoss.id)
+check("built-in list: the list marks it", CC:InstanceBosses().bosses[1].killed == true)
+-- learned casts take the line's place
+CC:LearnBossTimes(RFC[2].id, 1, { ["Fire Nova"] = { 8, 20 } })
+CC.bossLast = nil
+part:Refresh(300)
+check("built-in list: learned casts list as abilities, the line goes", part.name:GetText() == RFC[2].name and rowsShown() == 1
+	and part.rows[1].name:GetText() == "Fire Nova" and not part.hint:IsShown(), part.name:GetText())
+-- a name ENCOUNTER_START gave (another language) stands in for the list's English one
+FireEvent("ENCOUNTER_START", RFC[3].id, "Jergosh der Beschwoerer", 1, 5)
+FireEvent("ENCOUNTER_END", RFC[3].id, "Jergosh der Beschwoerer", 1, 5, 0)
+CC.bossListDirty = true
+list = CC:InstanceBosses()
+check("built-in list: the client's own name once seen, no extra boss", #list.bosses == 4
+	and list.bosses[3].name == "Jergosh der Beschwoerer", list.bosses[3].name)
+-- difficulties: a row for this difficulty takes the place of the every-difficulty one of the same name
+CC.InstanceBossList[99001] = { { id = 1, name = "Alpha" }, { id = 2, name = "Beta" }, { id = 3, name = "Beta", difficulty = 2 },
+	{ id = 4, name = "Gamma", difficulty = 2 } }
+CC.InstanceBossList[99002] = { { id = 11, name = "Delta", difficulty = 1 }, { id = 12, name = "Delta", difficulty = 2 } }
+INSTANCE = { name = "Test Keep", kind = "party", difficulty = 1, difficultyName = "Normal", mapID = 99001 }
+FireEvent("ZONE_CHANGED_NEW_AREA")
+list = CC:InstanceBosses()
+check("difficulty: Normal gets the every-difficulty rows", #list.bosses == 2 and list.bosses[2].encounter == 2)
+INSTANCE.difficulty = 2
+CC.bossListDirty = true
+list = CC:InstanceBosses()
+check("difficulty: Heroic, its own rows in their place", #list.bosses == 3 and list.bosses[2].encounter == 3
+	and list.bosses[3].encounter == 4)
+INSTANCE = { name = "Odd Keep", kind = "party", difficulty = 9, difficultyName = "", mapID = 99002 }
+FireEvent("ZONE_CHANGED_NEW_AREA")
+list = CC:InstanceBosses()
+check("difficulty: none of its own, the lowest difficulty's", #list.bosses == 1 and list.bosses[1].encounter == 11)
+CC.InstanceBossList[99001], CC.InstanceBossList[99002] = nil, nil
+check("built-in list: no Lua errors", #ERRORS == errsList, ERRORS[errsList + 1])
+UnitExists, UnitName, SetPortraitTexture = unitExists2, unitName, nil
 
 ---------------------------------------------------------------- no instance API at all (the other harnesses' stub)
 IsInInstance = nil

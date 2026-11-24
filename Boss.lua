@@ -8,8 +8,10 @@
 -- A boss is the dungeon encounter ID ENCOUNTER_START gives (a plan's `boss`). The Encounter Journal ("EJ_*",
 -- C_EncounterJournal) is in Ketho's function lists for Retail, MoP Classic and Classic Era; TBC Anniversary and
 -- WoW: Forever aren't listed, so every call is looked up when it is made, guarded and in a pcall. Without a
--- journal the bosses come from the lockout, ENCOUNTER_START and the night's pulls, and the abilities from the
--- times learned from the boss-mod bars. DBM and BigWigs are read the same way: every field optional.
+-- journal the bosses come from the client's built-in list (CC.InstanceBossList, Data_<client>.lua, made from
+-- the game data by tools/gen-bosses.py), else the lockout, ENCOUNTER_START and the night's pulls; the abilities
+-- from the times learned from the boss-mod bars, and the portrait from boss1 or the target. DBM and BigWigs
+-- are read the same way: every field optional.
 
 local L = CC.L
 
@@ -18,7 +20,7 @@ local MAX_SECTIONS     = 400      -- sections walked per boss at most
 local MAX_BOSSES       = 40
 local SHOW_KILL        = 60       -- seconds a kill stays on the part before the next boss takes it
 local PORTRAIT_MASK    = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
-local PORTRAIT_NONE    = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
+local PORTRAIT_NONE    = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01"   -- no picture and no unit to draw
 local ICON_NONE        = 134400   -- the question mark
 
 CC.bossJournal = CC.bossJournal or {}   -- [encounter] = journal encounter ID, from the journal's list
@@ -209,6 +211,50 @@ local function FallbackBosses(inst, lock)
     return list
 end
 
+-- The name ENCOUNTER_START gave a boss here (the client's language), or nil.
+local function SeenName(inst, encounter)
+    for _, s in ipairs(CC.bossSeen[inst.mapID or 0] or {}) do
+        if s.encounter == encounter and type(s.name) == "string" then return s.name end
+    end
+    return nil
+end
+
+-- The rows of the built-in list (Data_<client>.lua, tools/gen-bosses.py) on this difficulty: the ones for every
+-- difficulty and the ones for this one, a row for this difficulty taking the place of an every-difficulty row
+-- of the same name; a difficulty with no rows of its own and none for every difficulty gets the lowest
+-- difficulty's.
+local function BuiltinRows(inst)
+    local all = type(CC.InstanceBossList) == "table" and inst.mapID and CC.InstanceBossList[inst.mapID]
+    if type(all) ~= "table" then return nil end
+    local want = inst.difficulty
+    local any, own, lowest = false, {}, nil
+    for _, r in ipairs(all) do
+        if r.difficulty == nil then any = true
+        elseif r.difficulty == want then own[r.name] = true
+        elseif not lowest or r.difficulty < lowest then lowest = r.difficulty end
+    end
+    if not any and next(own) == nil then want = lowest end
+    local out = {}
+    for _, r in ipairs(all) do
+        if (r.difficulty == nil and not own[r.name]) or (r.difficulty ~= nil and r.difficulty == want) then out[#out + 1] = r end
+    end
+    return out
+end
+
+-- No journal, a client CDC carries a list for: the list's bosses in the game's order (the name ENCOUNTER_START
+-- gave, else the list's English one), then any other boss pulled here this visit.
+local function BuiltinBosses(inst)
+    local rows = BuiltinRows(inst)
+    if not rows or #rows == 0 then return nil end
+    local list, byNorm = {}, {}
+    for _, r in ipairs(rows) do
+        local id = Plain(r.id)
+        if id and type(r.name) == "string" then AddBoss(list, byNorm, id, SeenName(inst, id) or r.name) end
+    end
+    for _, s in ipairs(CC.bossSeen[inst.mapID or 0] or {}) do AddBoss(list, byNorm, s.encounter, s.name) end
+    return #list > 0 and list or nil
+end
+
 local function BuildBosses(inst)
     local lock = LockoutFor(inst)
     local bosses
@@ -218,7 +264,8 @@ local function BuildBosses(inst)
         if bosses and #bosses == 0 then bosses = nil end
     end
     local fromJournal = bosses ~= nil
-    bosses = bosses or FallbackBosses(inst, lock)
+    local builtin = not fromJournal and Try(BuiltinBosses, inst) or nil
+    bosses = bosses or builtin or FallbackBosses(inst, lock)
     local lockKilled = {}
     for _, e in ipairs(lock) do
         if e.norm and e.killed then lockKilled[e.norm] = true end
@@ -240,10 +287,12 @@ local function BuildBosses(inst)
         b.killed = b.killed and true or false
     end
     return { instanceName = inst.name, difficultyID = inst.difficulty, difficultyName = inst.difficultyName,
-        mapID = inst.mapID, journalInstance = journalInstance, fromJournal = fromJournal, bosses = bosses }
+        mapID = inst.mapID, journalInstance = journalInstance, fromJournal = fromJournal, fromList = builtin ~= nil,
+        bosses = bosses }
 end
 
--- The instance's bosses in the journal's order (or the lockout's), each { encounter, journal, name, killed },
+-- The instance's bosses in the journal's order (else the built-in list's, else the lockout's), each
+-- { encounter, journal, name, killed },
 -- or nil outside a dungeon or raid. Kept until an instance, lockout or encounter event, or another instance.
 function CC:InstanceBosses()
     local inst = self:CurrentInstance()
@@ -899,6 +948,35 @@ end
 
 local Part = {}
 
+-- Is the target the boss? Its name against the boss's, in a pcall (a hidden name is never the boss).
+local function NameIs(unit, want)
+    local ok, same = pcall(function()
+        local n = UnitName(unit)
+        return type(n) == "string" and Norm(n) == want
+    end)
+    return ok and same == true
+end
+
+-- With no journal picture: boss1 in the fight, else the target when it is the boss, else nothing.
+local function PortraitUnit(part)
+    if type(UnitExists) ~= "function" then return nil end
+    if Try(UnitExists, "boss1") then return "boss1" end
+    local want = part.bossNorm
+    if want and Try(UnitExists, "target") and NameIs("target", want) then return "target" end
+    return nil
+end
+
+-- The portrait without a journal picture: the unit's own face (SetPortraitTexture, kept round by the mask)
+-- while boss1 is up or the boss is targeted, else the neutral skull. Drawn again only when its unit changes.
+local function LivePortrait(part)
+    local unit = PortraitUnit(part)
+    if unit == part.portraitUnit and (unit == nil or not part.portraitDirty) then return end
+    part.portraitUnit, part.portraitDirty = unit, false
+    if unit and type(SetPortraitTexture) == "function" and pcall(SetPortraitTexture, part.portrait, unit) then return end
+    part.portraitUnit = nil
+    part.portrait:SetTexture(PORTRAIT_NONE)
+end
+
 -- boss1's health straight into the bar: a StatusBar takes hidden values, nothing here reads them
 local function FeedBar(bar)
     bar:SetMinMaxValues(0, UnitHealthMax("boss1"))
@@ -951,6 +1029,7 @@ function Part.Update(part)
         part.attemptsAt, part.attemptsFor = now, part.key
         part.attempts:SetText(AttemptsText(encounter, difficulty))
     end
+    if part.livePortrait and part.portrait:IsShown() then LivePortrait(part) end
     -- each ability's next cast
     for _, row in ipairs(part.rows) do
         if row:IsShown() and row.ability then
@@ -1006,7 +1085,7 @@ function Part.Refresh(part, width)
     end
     part.name:SetWidth(math.max(40, math.min(part.name:GetStringWidth() + 2, width - 110)))
     if not encounter then
-        part.portrait:Hide(); part.ring:Hide(); part.bar:Hide(); part.attempts:Hide()
+        part.portrait:Hide(); part.ring:Hide(); part.bar:Hide(); part.attempts:Hide(); part.hint:Hide()
         for _, row in ipairs(part.rows) do row:Hide() end
         Part.Update(part)
         part.height = TOP_H + 2
@@ -1020,16 +1099,25 @@ function Part.Refresh(part, width)
     local wide, narrow = width >= WIDE, width < NARROW
     local rows = PickRows(part, opts.abilities ~= false and (wide and MAX_TWO or MAX_ONE) or 0)
     local hasAbil = #rows > 0
+    -- no abilities known: one dim line saying where they come from
+    local hint = opts.abilities ~= false and not hasAbil
     -- the portrait
     local x = 0
     local showPortrait = opts.portrait ~= false
+    part.bossNorm = Norm(name or CC:BossName(encounter))
     if showPortrait then
         local tex = CC:BossPortrait(encounter)
-        part.portrait:SetTexture(tex or PORTRAIT_NONE)
+        part.livePortrait = tex == nil
+        if tex then
+            part.portrait:SetTexture(tex)
+        else
+            part.portraitUnit, part.portraitDirty = nil, true
+            part.portrait:SetTexture(PORTRAIT_NONE)
+        end
         part.portrait:Show(); part.ring:Show()
         x = PORTRAIT + GAP
     else
-        part.portrait:Hide(); part.ring:Hide()
+        part.portrait:Hide(); part.ring:Hide(); part.livePortrait = false
     end
     -- the info column: a short health bar, then the attempts
     local beside = hasAbil and not narrow
@@ -1102,6 +1190,16 @@ function Part.Refresh(part, width)
     else
         h = h + math.max(rowH, abilH)
     end
+    if hint then
+        part.hint:ClearAllPoints()
+        part.hint:SetPoint("TOPLEFT", part, "TOPLEFT", 0, -(h + ROW_GAP))
+        part.hint:SetWidth(width)
+        part.hint:SetText(L["Abilities show after a pull with DBM or BigWigs"])
+        part.hint:Show()
+        h = h + ROW_GAP + math.max(12, part.hint:GetStringHeight())
+    else
+        part.hint:Hide()
+    end
     Part.Update(part)
     part.height = h + 2
     return part.height
@@ -1121,7 +1219,8 @@ local function BuildPart(parent)
     local state = part:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     state:SetPoint("TOPRIGHT", part, "TOPRIGHT", 0, -2)
     state:SetJustifyH("RIGHT")
-    -- the round portrait: the journal's picture in a circle, with a gold ring
+    -- the round portrait: the journal's picture (else boss1's or the target's face, else a skull) in a circle,
+    -- with a gold ring
     local portrait = part:CreateTexture(nil, "ARTWORK")
     portrait:SetSize(PORTRAIT, PORTRAIT)
     portrait:SetPoint("TOPLEFT", part, "TOPLEFT", 0, -(TOP_H + ROW_GAP))
@@ -1157,8 +1256,14 @@ local function BuildPart(parent)
     attempts:SetJustifyH("LEFT")
     attempts:SetWordWrap(true)
     Color(attempts, DIM)
+    -- the line where the abilities would be when none are known
+    local hint = part:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    hint:SetJustifyH("LEFT")
+    hint:SetWordWrap(true)
+    Color(hint, DIM)
+    hint:Hide()
     part.name, part.diff, part.state, part.portrait, part.ring = name, diff, state, portrait, ring
-    part.bar, part.pct, part.attempts = bar, pct, attempts
+    part.bar, part.pct, part.attempts, part.hint = bar, pct, attempts, hint
     for i = 1, MAX_TWO do part.rows[i] = NewRow(part) end
     part.Refresh = Part.Refresh
     part.Update = Part.Update
