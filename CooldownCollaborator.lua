@@ -1292,15 +1292,17 @@ SlashCmdList["COOLDOWNCOLLABORATOR"] = function(msg)
     elseif cmd == "verbose" then
         CC.verbose = not CC.verbose
         print("|cFF54a3ffCooldownCollaborator|r " .. string.format(L["verbose cast logging: %s"], CC.verbose and L["ON"] or L["OFF"]))
-    elseif cmd == "essentials" then
-        CC.db.essentialsEnabled = not CC.db.essentialsEnabled
-        CC:RefreshEssentials()
-        print("|cFF54a3ffCooldownCollaborator|r " .. string.format(L["Essentials bar: %s"], CC.db.essentialsEnabled and L["ON"] or L["OFF"]))
-    elseif cmd == "lanes" then
-        CC.db.laneEnabled = not CC.db.laneEnabled
-        CC:RefreshLanes()
-        local soloHint = (CC.db.laneEnabled and not IsInGroup()) and (" " .. L["(it shows when you're in a group)"]) or ""
-        print("|cFF54a3ffCooldownCollaborator|r " .. string.format(L["Lane view: %s"], CC.db.laneEnabled and L["ON"] or L["OFF"]) .. soloHint)
+    elseif cmd == "essentials" or cmd == "lanes" then
+        -- the window's own setting; in the one panel its part in the panel (Options.lua SetWindowOn)
+        local w = CC:WindowEntry(cmd)
+        local on = not CC:WindowIsOn(w)
+        CC:SetWindowOn(w, on)
+        if cmd == "essentials" then
+            print("|cFF54a3ffCooldownCollaborator|r " .. string.format(L["Essentials bar: %s"], on and L["ON"] or L["OFF"]))
+        else
+            local soloHint = (on and not IsInGroup()) and (" " .. L["(it shows when you're in a group)"]) or ""
+            print("|cFF54a3ffCooldownCollaborator|r " .. string.format(L["Lane view: %s"], on and L["ON"] or L["OFF"]) .. soloHint)
+        end
     elseif cmd == "rez" then
         CC:RequestRez()
     elseif cmd == "lastpull" then
