@@ -1,5 +1,6 @@
 -- Minimap button for CooldownCollaborator
--- Left-click: toggle panel | Right-click: open settings | Drag: reposition
+-- Left-click: toggle panel | Right-click: the raid lead board for the group's leader and assists
+-- (Board.lua; Shift-right-click, or anyone else: open settings) | Drag: reposition
 
 -- The orbit follows the minimap's live size (the Forever minimap is larger than the old one,
 -- and Edit Mode can rescale it): the button's center sits just past the rim, so it rides the
@@ -51,7 +52,12 @@ function CC:BuildMinimapButton()
         GameTooltip:SetOwner(widget, "ANCHOR_LEFT")
         GameTooltip:AddLine("|cFF54a3ffCooldownCollaborator|r " .. CC.version)
         GameTooltip:AddLine(L["Left-click: Toggle panel"], 1, 1, 1)
-        GameTooltip:AddLine(L["Right-click: Open settings"], 1, 1, 1)
+        if CC.BoardAllowed and CC:BoardAllowed() then
+            GameTooltip:AddLine(L["Right-click: Raid lead board"], 1, 1, 1)
+            GameTooltip:AddLine(L["Shift-right-click: Open settings"], 1, 1, 1)
+        else
+            GameTooltip:AddLine(L["Right-click: Open settings"], 1, 1, 1)
+        end
         GameTooltip:AddLine(L["Drag: Reposition button"], 0.7, 0.7, 0.7)
         GameTooltip:Show()
     end)
@@ -60,7 +66,11 @@ function CC:BuildMinimapButton()
     -- Click
     btn:SetScript("OnClick", function(_, button)
         if button == "RightButton" then
-            CC:OpenOptions()
+            if CC.BoardAllowed and CC:BoardAllowed() and not (IsShiftKeyDown and IsShiftKeyDown()) then
+                CC:OpenBoard()
+            else
+                CC:OpenOptions()
+            end
         else
             CC:TogglePanel()
         end
