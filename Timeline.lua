@@ -26,23 +26,13 @@ local READY = { 0.25, 0.86, 0.42 }
 -- The fight clock and the plan in play (Bridge.lua uses both)
 -------------------------------------------------------------------------------
 
--- Seconds into the fight being fought, or nil before the pull.
+-- Seconds into the fight being fought, or nil before the pull. The one fight clock: Plan.lua's
+-- CC.encounterStart (set at ENCOUNTER_START, cleared at its end); the board and the boss part read it too.
+-- Plan.lua's encounter handler redraws the timelines and the CDTL3 marks once the encounter is set.
 function CC:FightTime()
-    if self.fightStart and self.inEncounter then return GetTime() - self.fightStart end
+    if self.encounterStart then return GetTime() - self.encounterStart end
     return nil
 end
-
-local clock = CreateFrame("Frame")
-clock:RegisterEvent("ENCOUNTER_START")
-clock:RegisterEvent("ENCOUNTER_END")
-clock:SetScript("OnEvent", function(_, event)
-    CC.fightStart = event == "ENCOUNTER_START" and GetTime() or nil
-    -- Plan.lua's own handler sets the encounter on the same event; look again once it has
-    C_Timer.After(0, function()
-        CC:RefreshView("RefreshTimelines")
-        CC:RefreshView("BridgeCheckMarks")
-    end)
-end)
 
 -- The active plan and the boss it is read against: name, plan, boss ID, difficulty (nil without a plan).
 -- The boss is the one fought or about to be pulled, else the plan's own.

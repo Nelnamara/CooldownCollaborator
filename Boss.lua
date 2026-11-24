@@ -24,7 +24,7 @@ local ICON_NONE        = 134400   -- the question mark
 CC.bossJournal = CC.bossJournal or {}   -- [encounter] = journal encounter ID, from the journal's list
 CC.bossKills   = CC.bossKills or {}     -- [encounter] = true: killed in this instance since we came in
 CC.bossSeen    = CC.bossSeen or {}      -- [instance map ID] = { { encounter, name }, ... } from ENCOUNTER_START
-CC.bossFight   = nil                    -- { encounter, difficulty, name, start }: the boss being fought
+CC.bossFight   = nil                    -- { encounter, difficulty, name, pct }: the boss being fought (its clock: CC:FightTime())
 CC.bossLast    = nil                    -- { encounter, difficulty, name, success, pct, at }: the last pull's end
 CC.bossStage   = nil                    -- the boss mod's stage number in this fight, when it says one
 
@@ -594,7 +594,7 @@ function CC:OnBossEncounterStart(encounter, name, difficulty)
     encounter, difficulty = Plain(encounter), Plain(difficulty)
     if not encounter then return end
     name = type(name) == "string" and name ~= "" and name or self:BossName(encounter)
-    self.bossFight = { encounter = encounter, difficulty = difficulty, name = name, start = GetTime() }
+    self.bossFight = { encounter = encounter, difficulty = difficulty, name = name }
     self.bossStage = nil
     local inst = self:CurrentInstance()
     if inst and inst.mapID then
@@ -891,7 +891,7 @@ function Part.Update(part)
     if not encounter then
         part.state:SetText("")
     elseif fighting then
-        local clock = Clock(now - f.start)
+        local clock = Clock(CC:FightTime() or 0)   -- the one fight clock (Timeline.lua)
         local stage = Plain(CC.bossStage)
         part.state:SetText(stage and (string.format(L["Phase %d"], stage) .. " · " .. clock) or clock)
         Color(part.state, WHITE)

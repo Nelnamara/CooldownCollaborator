@@ -141,7 +141,8 @@ end
 -------------------------------------------------------------------------------
 
 local MARKS_SOURCE = "cdc"
-local BOSS_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
+local BOSS_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"   -- a learned cast the Adventure Guide doesn't name
+local JOURNAL_NO_ICON = 134400   -- the question mark Boss.lua gives an ability the journal has no icon for
 local marksKey   -- what CDTL3 holds from us now (the marks as text), nil when nothing
 
 -- The marks for the active plan and its boss: kind "plan" for each plan row with a known time, kind "boss"
@@ -162,10 +163,25 @@ function CC:BuildFightMarks()
         local e = self.encounterNow or self.nextBoss
         if e then boss, difficulty = e.id, e.difficulty end
     end
+    local icons = boss and self:BossAbilityIcons(boss) or {}
     for _, c in ipairs(boss and self:BossCastList(boss, difficulty) or {}) do
-        marks[#marks + 1] = { at = c.t, icon = BOSS_ICON, label = c.label, kind = "boss" }
+        local key = type(c.text) == "string" and c.text:lower() or nil
+        marks[#marks + 1] = { at = c.t, icon = (key and icons[key]) or BOSS_ICON, label = c.label, kind = "boss" }
     end
     return marks
+end
+
+-- The boss's ability icons by lowercased ability name, from the Adventure Guide (Boss.lua's CC:BossAbilities);
+-- empty without a journal. A learned cast is named by its boss-mod bar, which mostly carries the same name.
+function CC:BossAbilityIcons(boss)
+    local out = {}
+    if type(self.BossAbilities) ~= "function" then return out end
+    local ok, list = pcall(self.BossAbilities, self, boss)
+    if not ok or type(list) ~= "table" then return out end
+    for _, a in ipairs(list) do
+        if type(a.name) == "string" and a.icon and a.icon ~= JOURNAL_NO_ICON then out[a.name:lower()] = a.icon end
+    end
+    return out
 end
 
 -- Send CDTL3 the marks when they differ from what it holds; clear them when there is nothing (or the feed

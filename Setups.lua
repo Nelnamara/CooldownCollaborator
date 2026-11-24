@@ -1240,7 +1240,7 @@ function CC:KeepPull(p)
     if type(self.db.pulls) ~= "table" then self.db.pulls = {} end
     local list = self.db.pulls
     list[#list + 1] = { at = time(), encounter = p.encounter, difficulty = p.difficulty, boss = p.boss,
-        success = p.success and true or false, length = p.length, entries = p.entries }
+        instance = p.instance, success = p.success and true or false, length = p.length, entries = p.entries }
     self:TrimPulls()
 end
 
@@ -1563,6 +1563,10 @@ ev:SetScript("OnEvent", function(_, event, ...)
         if not CC.pullLog.active then CC:BeginPull() end
         local encounter, name, difficulty = ...
         CC.pullLog.boss, CC.pullLog.encounter, CC.pullLog.difficulty = name, CC:PlainID(encounter), CC:PlainID(difficulty)
+        -- the instance's map ID (GetInstanceInfo's 8th), so a pull belongs to the raid it was in (Boss.lua)
+        if type(GetInstanceInfo) == "function" then
+            CC.pullLog.instance = CC:PlainID(select(9, pcall(GetInstanceInfo)))   -- pcall's true first
+        end
     elseif event == "ENCOUNTER_END" then
         local _, name, _, _, success = ...
         CC:EndPull(name, success == 1)

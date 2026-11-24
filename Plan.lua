@@ -367,13 +367,14 @@ local function SamePlayer(planned, name)
     return not planned:find("-", 1, true) and CC:ShortName(name) == planned
 end
 
-CC.bossBars = CC.bossBars or {}         -- [bar text] = { due = GetTime() when it ends, bar = its id }
+CC.bossBars = CC.bossBars or {}         -- [bar text] = { due = GetTime() when it ends, bar = its id, spellID = the mod's, when plain }
 CC.castsThisPull = CC.castsThisPull or {} -- [ability] = { seconds from the pull, ... }
 CC.hiddenBars = CC.hiddenBars or 0       -- bars skipped for a hidden text or time, counted from login
 
 -- A boss-mod bar started: a pull timer sets the next hit; a row hung on this
--- timer is coming up. Every read of the bar is in the pcall (it can be hidden).
-function CC:OnBossBar(source, key, text, duration, barType)
+-- timer is coming up. Every read of the bar is in the pcall (it can be hidden). spellID: the boss mod's spell
+-- ID for the bar (DBM's), kept only when it is a plain number (Boss.lua matches a cast by it first).
+function CC:OnBossBar(source, key, text, duration, barType, spellID)
     local ok, isPull, length, matched, bar, ability, plainText = pcall(function()
         if not (duration > 0) then return nil end
         local pull = (key == "pull") or (barType == "pull") or (type(text) == "string" and Norm(text):match("^pull") ~= nil)
@@ -406,7 +407,7 @@ function CC:OnBossBar(source, key, text, duration, barType)
         self.planPending["t" .. i] = { row = row, due = now + length, length = length, label = row.timer, bar = bar }
     end
     -- the live bars (the boss part reads them), and this pull's casts for learning; plain numbers only
-    if plainText then self.bossBars[plainText] = { due = now + length, bar = bar } end
+    if plainText then self.bossBars[plainText] = { due = now + length, bar = bar, spellID = self:PlainID(spellID) } end
     if ability and self.encounterNow and self.encounterStart then
         local list = self.castsThisPull[ability]
         if not list then list = {}; self.castsThisPull[ability] = list end
@@ -626,12 +627,19 @@ function CC:HookBossMods()
     end
     local dbm = _G["DBM"]
     if type(dbm) == "table" and type(dbm.RegisterCallback) == "function" then
-        -- DBM:RegisterCallback(event, func): func(event, id, text, duration, icon, barType, ...)
-        pcall(dbm.RegisterCallback, dbm, "DBM_TimerStart", function(_, id, text, duration, _, barType)
-            CC:OnBossBar("dbm", id, text, duration, barType)
+        -- DBM:RegisterCallback(event, func): func(event, id, text, duration, icon, barType, spellId, ...)
+        pcall(dbm.RegisterCallback, dbm, "DBM_TimerStart", function(_, id, text, duration, _, barType, spellId)
+            CC:OnBossBar("dbm", id, text, duration, barType, spellId)
         end)
         pcall(dbm.RegisterCallback, dbm, "DBM_TimerStop", function(_, id) CC:OnBossBarStop("dbm", id) end)
     end
+end
+
+-- The fight clock started or stopped (CC.encounterStart): the fight timelines and the CDTL3 marks look again
+-- (Timeline.lua, Bridge.lua).
+function CC:OnFightClock()
+    self:RefreshView("RefreshTimelines")
+    self:RefreshView("BridgeCheckMarks")
 end
 
 hooks:RegisterEvent("PLAYER_LOGIN")
@@ -652,6 +660,7 @@ hooks:SetScript("OnEvent", function(_, event, ...)
         CC.encounterStart = GetTime()
         CC.castsThisPull = {}
         CC:OnPlanEncounter(true)
+        CC:OnFightClock()
     elseif event == "ENCOUNTER_END" then
         -- a pull of 15 s or more is learned from; a short one (a reset, a bug) says nothing
         local was, started = CC.encounterNow, CC.encounterStart
@@ -664,6 +673,7 @@ hooks:SetScript("OnEvent", function(_, event, ...)
         CC.encounterStart = nil
         CC.encounterNow = nil
         CC:OnPlanEncounter(false)
+        CC:OnFightClock()
     elseif event == "START_PLAYER_COUNTDOWN" then
         -- initiatedBy, timeRemaining, totalTime, ...
         local _, timeRemaining = ...
