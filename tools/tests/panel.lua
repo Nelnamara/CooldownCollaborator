@@ -624,6 +624,25 @@ do
 	check("  clicking it makes the one panel, and the gear goes", CC:OnePanelMode() and not gear.__shown)
 	CC:SetPanelMode("separate")
 	check("  and it is back in Separate", gear.__shown and not CC:OnePanelMode())
+	-- the minimap button's Ctrl and Shift clicks (the owner's walk, 24 Nov)
+	local mm = CC.minimapBtn.__scripts.OnClick
+	STUB_CTRL = true
+	mm(CC.minimapBtn, "LeftButton")
+	check("minimap Ctrl-click: Separate to one panel", CC:OnePanelMode())
+	mm(CC.minimapBtn, "LeftButton")
+	check("  and Ctrl-click again: back to Separate", not CC:OnePanelMode())
+	mm(CC.minimapBtn, "RightButton")
+	check("minimap Ctrl-right-click: Settings open on Plans", CC.optionsFrame ~= nil and CC.optionsFrame:IsShown()
+		and CC.optionsFrame.page == 5)
+	STUB_CTRL = false
+	if CC.optionsFrame then CC.optionsFrame:Hide() end
+	STUB_SHIFT = true
+	local before = CC.db[CC.WINDOWS[1].lockKey] and true or false
+	mm(CC.minimapBtn, "LeftButton")
+	check("minimap Shift-click: locks or unlocks the windows", (CC.db[CC.WINDOWS[1].lockKey] and true or false) ~= before)
+	mm(CC.minimapBtn, "LeftButton")
+	check("  and Shift-click again puts it back", (CC.db[CC.WINDOWS[1].lockKey] and true or false) == before)
+	STUB_SHIFT = false
 end
 
 check("no Lua errors", #ERRORS == 0, ERRORS[1])

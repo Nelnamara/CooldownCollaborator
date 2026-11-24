@@ -453,14 +453,7 @@ local function BuildDropdownList()
     f:SetFrameStrata("FULLSCREEN_DIALOG")
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
-    f:SetBackdrop({
-        bgFile   = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 16, edgeSize = 10,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    f:SetBackdropColor(0.04, 0.04, 0.07, 1)
-    f:SetBackdropBorderColor(0.5, 0.5, 0.65, 1)
+    CC:RoundLook(f, 0.33, 0.64, 1, 0.04, 0.04, 0.07, 1)   -- the rounded look (Essentials.lua)
     -- a click anywhere else closes it
     local catcher = CreateFrame("Button", nil, UIParent)
     catcher:SetAllPoints(UIParent)
@@ -659,14 +652,7 @@ function CC:OpenAlertOptions(spellID, anchor)
         f:SetSize(250, 236)
         f:SetFrameStrata("DIALOG")
         f:SetClampedToScreen(true)
-        f:SetBackdrop({
-            bgFile   = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-            edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-            tile = true, tileSize = 32, edgeSize = 20,
-            insets = { left = 6, right = 6, top = 6, bottom = 6 },
-        })
-        f:SetBackdropColor(0.06, 0.06, 0.10, 0.98)
-        f:SetBackdropBorderColor(0.4, 0.4, 0.6, 1)
+        CC:RoundLook(f, 0.33, 0.64, 1, 0.06, 0.06, 0.1, 1)   -- the rounded look (Essentials.lua)
         tinsert(UISpecialFrames, "CCAlertOptions")
         local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
         close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -2)
@@ -1191,19 +1177,8 @@ function CC:OpenOptions()
     f:SetFrameStrata("HIGH")
     f:SetMovable(true)
     f:SetClampedToScreen(true)
-    f:SetBackdrop({
-        bgFile   = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-        edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-        tile = true, tileSize = 32, edgeSize = 24,
-        insets = { left = 8, right = 8, top = 8, bottom = 8 },
-    })
-    f:SetBackdropColor(0.06, 0.06, 0.10, 1)
-    f:SetBackdropBorderColor(0.4, 0.4, 0.6, 1)
-    -- a solid floor under the backdrop's texture, so no other window shows through the settings
-    local solid = f:CreateTexture(nil, "BACKGROUND", nil, -8)
-    solid:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -4)
-    solid:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -4, 4)
-    solid:SetColorTexture(0.06, 0.06, 0.10, 1)
+    CC:RoundLook(f, 0.33, 0.64, 1, 0.06, 0.06, 0.1, 1)   -- the rounded look (Essentials.lua)
+    -- the rounded fill is solid (alpha 1), so no other window shows through the settings
     -- Escape key closes it
     tinsert(UISpecialFrames, "CCOptionsFrame")
 

@@ -796,9 +796,14 @@ function CC:OnePanelWanted()
 end
 
 -- Raid lead parts and windows alike show in a group by the windows' rules (Separate's own part windows too).
+-- Solo they show once the player opened CDC: the panel by /cdc or the minimap, or in Separate the main window
+-- (the owner's walk, 24 Nov: "viewable and able to be configured even when not in party/raid").
 local function PartsWanted()
     if CC.sampling or CC.sample or CC.tour then return true end
-    if not IsInGroup() then return false end
+    if not IsInGroup() then
+        if CC:OnePanelMode() then return CC.onePanelSolo == true end
+        return CC.panelForced == true and CC.frame ~= nil and CC.frame:IsShown() and true or false
+    end
     return (CC:WindowsWanted() or CC.panelForced) and true or false
 end
 

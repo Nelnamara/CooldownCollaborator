@@ -501,6 +501,7 @@ function CC:ClosePanel()
     self.db.panelClosed = true
     self.panelForced = nil
     if self.frame then self.frame:Hide() end
+    if self.RefreshOnePanel then self:RefreshOnePanel(true) end   -- Separate, solo: the raid lead part windows go with it
 end
 
 function CC:OpenPanel()
@@ -511,6 +512,7 @@ function CC:OpenPanel()
     if not self.frame then return end
     self.frame:Show()
     self:RefreshRows()
+    if self.RefreshOnePanel then self:RefreshOnePanel(true) end   -- Separate, solo: the raid lead part windows show too
 end
 
 function CC:TogglePanel()
@@ -785,17 +787,14 @@ function CC:BuildUI()
     self.runsText = runs
 
     local lust = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    lust:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -38, -5)
+    lust:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -45, -5)
     lust:SetJustifyH("RIGHT")
     self.lustText = lust
 
     -- Post (P38): what is ready for the spells picked in Settings, to the group's chat
     local post = CreateFrame("Button", nil, frame)
-    post:SetSize(13, 13)
-    post:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -22, -6)
-    local postBg = post:CreateTexture(nil, "BACKGROUND")
-    postBg:SetAllPoints()
-    postBg:SetColorTexture(1, 1, 1, 0.07)
+    CC:StyleTitleButton(post, 16)   -- the rounded title button look (Essentials.lua), as the one panel's
+    post:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -24, -3)
     local postText = post:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     postText:SetPoint("CENTER", post, "CENTER", 0, 0)
     postText:SetText("P")
@@ -813,11 +812,8 @@ function CC:BuildUI()
 
     local close = CreateFrame("Button", nil, frame)
     frame.closeBtn = close
-    close:SetSize(13, 13)
-    close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -6)
-    local closeBg = close:CreateTexture(nil, "BACKGROUND")
-    closeBg:SetAllPoints()
-    closeBg:SetColorTexture(1, 1, 1, 0.07)
+    CC:StyleTitleButton(close, 16)
+    close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -5, -3)
     local closeX = close:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     closeX:SetPoint("CENTER", close, "CENTER", 0, 1)
     closeX:SetText("\195\151")   -- the multiplication sign
@@ -837,25 +833,21 @@ function CC:BuildUI()
     -- Back to one panel: a small title button, only in Separate (the panel has its own gear). It is not in
     -- ccChrome (the panel would show it with the rest); CC:SyncPanelGear shows it out of combat only.
     local gear = CreateFrame("Button", nil, frame)
-    gear:SetSize(13, 13)
-    gear:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -38, -6)
-    local gearBg = gear:CreateTexture(nil, "BACKGROUND")
-    gearBg:SetAllPoints()
-    gearBg:SetColorTexture(1, 1, 1, 0.07)
+    CC:StyleTitleButton(gear, 16)
+    gear:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -51, -3)   -- set apart from P and x, as the panel's gear
     local gearIcon = gear:CreateTexture(nil, "ARTWORK")
-    gearIcon:SetPoint("TOPLEFT", gear, "TOPLEFT", 1, -1)
-    gearIcon:SetPoint("BOTTOMRIGHT", gear, "BOTTOMRIGHT", -1, 1)
-    gearIcon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
-    gearIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    gearIcon:SetVertexColor(0.7, 0.7, 0.7)
+    gearIcon:SetSize(12, 12)
+    gearIcon:SetPoint("CENTER", gear, "CENTER", 0, 0)
+    gearIcon:SetTexture(CC.MEDIA .. "gear")
+    gearIcon:SetVertexColor(0.88, 0.88, 0.9)
     gear:SetScript("OnEnter", function(widget)
-        gearIcon:SetVertexColor(1, 1, 1)
+        gearIcon:SetVertexColor(1, 0.82, 0)
         GameTooltip:SetOwner(widget, "ANCHOR_BOTTOM")
         GameTooltip:SetText(L["Put every window back in one panel"])
         GameTooltip:AddLine(L["Same as /cdc panel."], 0.7, 0.7, 0.7, true)
         GameTooltip:Show()
     end)
-    gear:SetScript("OnLeave", function() gearIcon:SetVertexColor(0.7, 0.7, 0.7); GameTooltip:Hide() end)
+    gear:SetScript("OnLeave", function() gearIcon:SetVertexColor(0.88, 0.88, 0.9); GameTooltip:Hide() end)
     gear:SetScript("OnClick", function() CC:SetPanelMode("panel") end)
     gear:Hide()
     self.panelGearButton = gear
@@ -915,7 +907,7 @@ function CC:SyncPanelGear()
     gear:SetShown(on)
     if self.lustText then
         self.lustText:ClearAllPoints()
-        self.lustText:SetPoint("TOPRIGHT", frame, "TOPRIGHT", on and -54 or -38, -5)
+        self.lustText:SetPoint("TOPRIGHT", frame, "TOPRIGHT", on and -72 or -45, -5)
     end
 end
 

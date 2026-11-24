@@ -530,10 +530,11 @@ function UnitIsGroupAssistant(u)
 	local m = member(u)
 	return m ~= nil and m.assist == true
 end
--- STUB_IN_GUILD: the player is in a guild; STUB_SHIFT: Shift is held
-STUB_IN_GUILD, STUB_SHIFT = false, false
+-- STUB_IN_GUILD: the player is in a guild; STUB_SHIFT / STUB_CTRL: Shift / Ctrl is held
+STUB_IN_GUILD, STUB_SHIFT, STUB_CTRL = false, false, false
 function IsInGuild() return STUB_IN_GUILD end
 function IsShiftKeyDown() return STUB_SHIFT end
+function IsControlKeyDown() return STUB_CTRL end
 -- sounds played: { id = SoundKit ID } or { file = path }
 SOUNDS = {}
 function PlaySound(id, channel) SOUNDS[#SOUNDS + 1] = { id = id, channel = channel }; return true end

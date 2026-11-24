@@ -1038,14 +1038,7 @@ local function BuildPop(f, anchor)
     p:SetFrameStrata("DIALOG")
     p:SetSize(214, 196)
     p:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -4)
-    p:SetBackdrop({
-        bgFile   = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = false, edgeSize = 12,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    p:SetBackdropColor(0.04, 0.05, 0.08, 0.98)
-    p:SetBackdropBorderColor(0.33, 0.64, 1, 0.85)
+    CC:RoundLook(p, 0.33, 0.64, 1, 0.04, 0.05, 0.08, 0.98)   -- the rounded look (Essentials.lua)
     p:EnableMouse(true)
     local head = p:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     head:SetPoint("TOPLEFT", p, "TOPLEFT", 10, -8)

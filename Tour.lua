@@ -410,14 +410,7 @@ function CC:BuildTourFrame()
     f:SetSize(BUBBLE_W, 120)
     f:SetFrameStrata("DIALOG")
     f:SetClampedToScreen(true)
-    f:SetBackdrop({
-        bgFile   = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 16, edgeSize = 12,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    f:SetBackdropColor(0.05, 0.05, 0.08, 0.97)
-    f:SetBackdropBorderColor(GOLD[1], GOLD[2], GOLD[3], 1)
+    CC:RoundLook(f, GOLD[1], GOLD[2], GOLD[3], 0.05, 0.05, 0.08, 0.97)   -- the rounded look (Essentials.lua)
     f:EnableMouse(true)
     -- Escape closes it, as it closes Settings
     tinsert(UISpecialFrames, "CCTourFrame")

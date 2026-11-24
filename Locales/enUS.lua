@@ -354,6 +354,11 @@ L["Left-click: Toggle panel"] = true
 L["Right-click: Raid lead board"] = true
 L["Shift-right-click: Open settings"] = true
 L["Right-click: Open settings"] = true
+L["Ctrl-click: Separate windows"] = true
+L["Ctrl-click: One panel"] = true
+L["Ctrl-right-click: The plan editor"] = true
+L["Shift-click: Unlock the windows"] = true
+L["Shift-click: Lock the windows"] = true
 L["/cdc panel or /cdc separate: switch the layout"] = true
 L["Drag: Reposition button"] = true
 

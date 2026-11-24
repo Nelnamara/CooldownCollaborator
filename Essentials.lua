@@ -358,6 +358,23 @@ function CC:StylePanelFrame(f, borderR, borderG, borderB)
     f:SetBackdropBorderColor(borderR, borderG, borderB, 0.75)
 end
 
+-- The rounded look alone, for CDC's dialogs and pop-ups (Settings, its lists, the gear pop-ups, the setup
+-- boxes, the tour bubble): no strata, drag or clamp changes. Border colour, then the fill's (alpha 1: solid).
+-- With ElvUI: its flat look.
+function CC:RoundLook(f, borderR, borderG, borderB, fillR, fillG, fillB, fillA)
+    if self:AddOnIsLoaded("ElvUI") then
+        f:SetBackdrop(FLAT_BACKDROP)
+        local r, g, b, a = self:SkinBackdropColor()
+        f:SetBackdropColor(r, g, b, math.max(a or 0, fillA or 1))
+        f:SetBackdropBorderColor(0, 0, 0, 1)
+        return
+    end
+    InstallLook(f)
+    f:SetBackdrop(ROUND_LOOK)
+    f:SetBackdropColor(fillR or 0.05, fillG or 0.05, fillB or 0.08, fillA or 1)
+    f:SetBackdropBorderColor(borderR, borderG, borderB, 0.85)
+end
+
 -- A styled window sitting against a screen edge loses its curve and its edge on that side ("left": the
 -- docked panel and its tab; "top": the docked board and its tab; nil: rounded all round). ElvUI's look is
 -- square already.

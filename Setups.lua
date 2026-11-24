@@ -972,11 +972,7 @@ function CC:ShowCopyBox(title, text, onAccept, acceptLabel)
         f:SetSize(440, 296)
         f:SetPoint("CENTER")
         f:SetFrameStrata("DIALOG")
-        f:SetBackdrop({
-            bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-            edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-            tile = true, tileSize = 32, edgeSize = 20, insets = { left = 6, right = 6, top = 6, bottom = 6 },
-        })
+        CC:RoundLook(f, 0.33, 0.64, 1, 0.06, 0.06, 0.1, 1)   -- the rounded look (Essentials.lua)
         tinsert(UISpecialFrames, "CCCopyBox")
         f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -14)
@@ -1140,11 +1136,7 @@ function CC:ShowSetupDialog()
         f:SetSize(380, 190)
         f:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
         f:SetFrameStrata("DIALOG")
-        f:SetBackdrop({
-            bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-            edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-            tile = true, tileSize = 32, edgeSize = 20, insets = { left = 6, right = 6, top = 6, bottom = 6 },
-        })
+        CC:RoundLook(f, 0.33, 0.64, 1, 0.06, 0.06, 0.1, 1)   -- the rounded look (Essentials.lua)
         f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         f.text:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -16)
         f.text:SetWidth(350)
