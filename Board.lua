@@ -18,7 +18,7 @@ local L = CC.L
 
 local BOARD_W   = 700
 local PAD       = 8
-local TITLE_H   = 26      -- the mockup's title row: 18 unit buttons
+local TITLE_H   = 26      -- the title row: the game's 24 unit title buttons
 local HEAD_H    = 15
 local ROW_H     = 16
 local SUB_H     = 14
@@ -876,7 +876,7 @@ local function LeadRefresh(part, width)
     local col = part.col
     Begin(col, 0, 0, width or 220)
     FillRezLust(col)
-    Line(col, L["Next in the plan"], C.head, 0, HEAD_H + 2)
+    Line(col, L["Next in the plan"], C.gold, 0, HEAD_H + 2)
     FillPlan(col, LEAD_CALLS, "lead")
     return Finish(col)
 end
@@ -910,29 +910,16 @@ end
 
 local function HideTip() GameTooltip:Hide() end
 
--- The mockup's title button (.tb, Essentials.lua's look): 18 x 18, the blue edge, lit under the mouse.
-local function TitleButton(f, x, tip, onClick)
-    local b = CreateFrame("Button", nil, f)
-    CC:StyleTitleButton(b, 18)
-    b:SetPoint("TOPRIGHT", f, "TOPRIGHT", x, -4)
+-- A title button from the game's own art (Essentials.lua): "close" (UIPanelCloseButton) or a red panel
+-- button's art, 24 x 24, x from the board's right edge.
+local function TitleButton(f, art, x, tip, onClick)
+    local b = art == "close" and CC:NewCloseButton(f, 24) or CC:NewGameButton(f, art, 24)
+    b:SetPoint("TOPRIGHT", f, "TOPRIGHT", x, -1)
     b.tip = tip
     b:SetScript("OnEnter", ShowButtonTip)
     b:SetScript("OnLeave", HideTip)
     b:SetScript("OnClick", onClick)
     return b
-end
-
--- a small outlined square (the ⧉ mark is two of them)
-local function Square(b, x, y, size, level)
-    local o = b:CreateTexture(nil, "ARTWORK", nil, level)
-    o:SetSize(size, size)
-    o:SetPoint("TOPLEFT", b, "TOPLEFT", x, -y)
-    o:SetColorTexture(0.8, 0.8, 0.8, 1)
-    local i = b:CreateTexture(nil, "ARTWORK", nil, level + 1)
-    i:SetSize(size - 2, size - 2)
-    i:SetPoint("CENTER", o, "CENTER", 0, 0)
-    i:SetColorTexture(0.08, 0.08, 0.12, 1)
-    return o, i
 end
 
 local function Place(f)
@@ -1038,7 +1025,7 @@ local function BuildPop(f, anchor)
     p:SetFrameStrata("DIALOG")
     p:SetSize(214, 196)
     p:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -4)
-    CC:RoundLook(p, 0.33, 0.64, 1, 0.04, 0.05, 0.08, 0.98)   -- the rounded look (Essentials.lua)
+    CC:RoundLook(p, 0.33, 0.64, 1, 0.04, 0.05, 0.08, 0.98)   -- the chosen look (Essentials.lua)
     p:EnableMouse(true)
     local head = p:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     head:SetPoint("TOPLEFT", p, "TOPLEFT", 10, -8)
@@ -1154,29 +1141,14 @@ function CC:BuildBoard()
     f.sub:SetPoint("LEFT", f.title, "RIGHT", 8, 0)
     f.sub:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
 
-    -- ×, ⧉ (off the edge / back on it); the gear on its own left of them, a gap between (Panel.lua's)
-    f.close = TitleButton(f, -6, L["Put away"], function() CC:SetBoardState("closed") end)
-    local x = f.close:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    x:SetPoint("CENTER", f.close, "CENTER", 0, 1)
-    x:SetText("\195\151")
-    x:SetTextColor(0.91, 0.91, 0.91)
-    f.dock = TitleButton(f, -28, L["Take off the edge"], function()
+    -- close, off the edge (or back on it): the game's own buttons; the gear on its own left of them, a gap
+    -- between (Panel.lua's)
+    f.close = TitleButton(f, "close", -1, L["Put away"], function() CC:SetBoardState("closed") end)
+    f.dock = TitleButton(f, "Expand", -21, L["Take off the edge"], function()
         CC:SetBoardState(CC.db.board.state == "loose" and "docked" or "loose")
     end)
-    local o1, i1 = Square(f.dock, 4, 7, 7, 0)
-    local o2, i2 = Square(f.dock, 7, 4, 7, 2)
-    f.dock.off = { o1, i1, o2, i2 }
-    local line = f.dock:CreateTexture(nil, "ARTWORK")
-    line:SetSize(10, 2)
-    line:SetPoint("TOP", f.dock, "TOP", 0, -4)
-    line:SetColorTexture(0.8, 0.8, 0.8, 1)
-    local block = f.dock:CreateTexture(nil, "ARTWORK")
-    block:SetSize(6, 6)
-    block:SetPoint("TOP", f.dock, "TOP", 0, -8)
-    block:SetColorTexture(0.8, 0.8, 0.8, 1)
-    f.dock.on = { line, block }
     f.gear = CC:NewGearButton(f, L["What the board shows"], function() CC:ToggleBoardPop() end)
-    f.gear:SetPoint("TOPRIGHT", f, "TOPRIGHT", -60, -4)
+    f.gear:SetPoint("TOPRIGHT", f, "TOPRIGHT", -55, -4)
 
     local inner = BOARD_W - 2 * PAD
     local sum = 0
@@ -1192,8 +1164,14 @@ function CC:BuildBoard()
         f.cols[i] = col
         local head = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         head:SetJustifyH("LEFT")
-        head:SetTextColor(C.head[1], C.head[2], C.head[3])
+        head:SetTextColor(C.gold[1], C.gold[2], C.gold[3])   -- section headers: gold (the Looks' header style)
         f.heads[i] = head
+        local strip = f:CreateTexture(nil, "BACKGROUND", nil, 1)   -- "Gold text on a bar": the game's header strip
+        strip:SetTexture(CC.LOOK_HEADER_BAR)
+        strip:SetVertexColor(1, 0.82, 0, 0.45)
+        strip:Hide()
+        f.headBars = f.headBars or {}
+        f.headBars[i] = strip
         cx = cx + widths[i] + GAP
     end
     f.heads[1]:SetText(L["Rez and lust"])
@@ -1236,8 +1214,7 @@ local function LayoutBoard(f, dead)
     f.sub:SetText(string.format(L["%d of %d run CDC"], runs, total) .. (into and (" \194\183 " .. Ago(into)) or ""))
 
     local loose = CC.db.board.state == "loose"
-    for _, t in ipairs(f.dock.off) do t:SetShown(not loose) end
-    for _, t in ipairs(f.dock.on) do t:SetShown(loose) end
+    if f.dock.cdcArt ~= (loose and "Collapse" or "Expand") then CC:SetGameButtonArt(f.dock, loose and "Collapse" or "Expand") end
     f.dock.tip = loose and L["Put back on the edge"] or L["Take off the edge"]
 
     local inner = BOARD_W - 2 * PAD
@@ -1262,10 +1239,18 @@ local function LayoutBoard(f, dead)
     end
 
     f.heads[4]:SetText(string.format(L["Dead (%d)"], #dead))
+    local bars = CC:HeaderBarsOn()
     for i, head in ipairs(f.heads) do
         head:ClearAllPoints()
         head:SetPoint("TOPLEFT", f, "TOPLEFT", f.cols[i].colX, -y)
         head:SetWidth(f.cols[i].colW)
+        local bar = f.headBars[i]
+        if bars then
+            bar:ClearAllPoints()
+            bar:SetPoint("TOPLEFT", f, "TOPLEFT", f.cols[i].colX - 3, -y + 2)
+            bar:SetSize(f.cols[i].colW + 6, HEAD_H + 1)
+        end
+        bar:SetShown(bars)
     end
     y = y + HEAD_H
 
@@ -1406,3 +1391,6 @@ C_Timer.NewTicker(0.5, function()
     end
     CC:RefreshView("RefreshBoard")
 end)
+
+-- The Looks changed (Settings > Display > Looks): the header bars and the new font's sizes.
+CC:OnLookChanged(function() CC:RefreshView("RefreshBoard") end)

@@ -763,7 +763,7 @@ function CC:BuildUI()
     frame:SetPoint("CENTER", UIParent, "CENTER", db.x or 0, db.y or 200)
     frame:SetScale(db.scale or 1.0)
     frame:SetAlpha(db.alpha or 0.9)
-    -- the panel look the other windows share (Essentials.lua): strata, drag, clamp, the rounded backdrop
+    -- the panel look the other windows share (Essentials.lua): strata, drag, clamp, the chosen look (Settings > Display > Looks)
     -- (ElvUI's flat one when ElvUI is loaded)
     self:StylePanelFrame(frame, 0.35, 0.35, 0.55)
 
@@ -791,33 +791,26 @@ function CC:BuildUI()
     lust:SetJustifyH("RIGHT")
     self.lustText = lust
 
-    -- Post (P38): what is ready for the spells picked in Settings, to the group's chat
+    -- Post (P38): what is ready for the spells picked in Settings, to the group's chat (the game's chat button art)
     local post = CreateFrame("Button", nil, frame)
-    CC:StyleTitleButton(post, 16)   -- the rounded title button look (Essentials.lua), as the one panel's
-    post:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -24, -3)
-    local postText = post:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    postText:SetPoint("CENTER", post, "CENTER", 0, 0)
-    postText:SetText("P")
-    postText:SetTextColor(0.7, 0.7, 0.7)
+    post:SetSize(18, 18)
+    post:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -22, -1)
+    post:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIcon-Chat-Up")
+    post:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIcon-Chat-Down")
+    post:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
     post:SetScript("OnEnter", function(widget)
-        postText:SetTextColor(1, 1, 1)
         GameTooltip:SetOwner(widget, "ANCHOR_BOTTOM")
         GameTooltip:SetText(L["Post to chat"])
         GameTooltip:AddLine(L["Says what is ready, and who has it, in group chat (the spells picked in Settings)."], 1, 1, 1, true)
         GameTooltip:Show()
     end)
-    post:SetScript("OnLeave", function() postText:SetTextColor(0.7, 0.7, 0.7); GameTooltip:Hide() end)
+    post:SetScript("OnLeave", function() GameTooltip:Hide() end)
     post:SetScript("OnClick", function() CC:PostReady() end)
     self.postButton = post
 
-    local close = CreateFrame("Button", nil, frame)
+    local close = CC:NewCloseButton(frame, 20)   -- the game's close button (Essentials.lua)
     frame.closeBtn = close
-    CC:StyleTitleButton(close, 16)
-    close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -5, -3)
-    local closeX = close:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    closeX:SetPoint("CENTER", close, "CENTER", 0, 1)
-    closeX:SetText("\195\151")   -- the multiplication sign
-    closeX:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
+    close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
     close:SetScript("OnClick", function()
         if CC:SampleIsOn(CC.frame) then CC:HideSample() else CC:ClosePanel() end
     end)
@@ -832,14 +825,9 @@ function CC:BuildUI()
 
     -- Back to one panel: a small title button, only in Separate (the panel has its own gear). It is not in
     -- ccChrome (the panel would show it with the rest); CC:SyncPanelGear shows it out of combat only.
-    local gear = CreateFrame("Button", nil, frame)
-    CC:StyleTitleButton(gear, 16)
-    gear:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -51, -3)   -- set apart from P and x, as the panel's gear
-    local gearIcon = gear:CreateTexture(nil, "ARTWORK")
-    gearIcon:SetSize(12, 12)
-    gearIcon:SetPoint("CENTER", gear, "CENTER", 0, 0)
-    gearIcon:SetTexture(CC.MEDIA .. "gear")
-    gearIcon:SetVertexColor(0.88, 0.88, 0.9)
+    local gear = CC:NewGearIconButton(frame, 15)   -- the game's gear (Essentials.lua)
+    gear:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -50, -2)   -- set apart from Post and close, as the panel's gear
+    local gearIcon = gear.icon
     gear:SetScript("OnEnter", function(widget)
         gearIcon:SetVertexColor(1, 0.82, 0)
         GameTooltip:SetOwner(widget, "ANCHOR_BOTTOM")
@@ -847,7 +835,7 @@ function CC:BuildUI()
         GameTooltip:AddLine(L["Same as /cdc panel."], 0.7, 0.7, 0.7, true)
         GameTooltip:Show()
     end)
-    gear:SetScript("OnLeave", function() gearIcon:SetVertexColor(0.88, 0.88, 0.9); GameTooltip:Hide() end)
+    gear:SetScript("OnLeave", function() gearIcon:SetVertexColor(1, 1, 1); GameTooltip:Hide() end)
     gear:SetScript("OnClick", function() CC:SetPanelMode("panel") end)
     gear:Hide()
     self.panelGearButton = gear

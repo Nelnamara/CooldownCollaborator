@@ -779,6 +779,8 @@ CC.PROFILE_KEYS = {
     "plans", "activePlan", "activePlans", "planLead", "planAutoSwap", "planBarX", "planBarY", "teams", "rotations",
     -- the one panel, the command board and the boss part (raid lead view)
     "panel", "board", "bossPart",
+    -- Settings > Display > Looks (frame style, background, border, font, headers)
+    "look",
     -- window places for a party and a raid, pulls and posting, key starts
     "layouts", "lastPullOffer", "postSpells", "resetOnNewRun",
 }
@@ -844,6 +846,7 @@ function CC:ApplyProfile(snap)
     end
     self:RefreshView("RefreshRows")
     self:RefreshAllViews()
+    if self.ApplyLook then self:ApplyLook() end   -- the profile's Looks on every open window (Essentials.lua)
     if self.RefreshOptions then self:RefreshOptions() end
 end
 
@@ -972,7 +975,7 @@ function CC:ShowCopyBox(title, text, onAccept, acceptLabel)
         f:SetSize(440, 296)
         f:SetPoint("CENTER")
         f:SetFrameStrata("DIALOG")
-        CC:RoundLook(f, 0.33, 0.64, 1, 0.06, 0.06, 0.1, 1)   -- the rounded look (Essentials.lua)
+        CC:RoundLook(f, 0.33, 0.64, 1, 0.06, 0.06, 0.1, 1)   -- the chosen look (Essentials.lua)
         tinsert(UISpecialFrames, "CCCopyBox")
         f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -14)
@@ -1136,7 +1139,7 @@ function CC:ShowSetupDialog()
         f:SetSize(380, 190)
         f:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
         f:SetFrameStrata("DIALOG")
-        CC:RoundLook(f, 0.33, 0.64, 1, 0.06, 0.06, 0.1, 1)   -- the rounded look (Essentials.lua)
+        CC:RoundLook(f, 0.33, 0.64, 1, 0.06, 0.06, 0.1, 1)   -- the chosen look (Essentials.lua)
         f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         f.text:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -16)
         f.text:SetWidth(350)

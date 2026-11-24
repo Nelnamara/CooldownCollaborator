@@ -63,19 +63,10 @@ function CC:AddLookTitle(f, text)
     return title
 end
 
+-- the game's close button (UIPanelCloseButton, Essentials.lua's CC:NewCloseButton), in the window's corner
 function CC:AddLookClose(f, onClick)
-    local b = CreateFrame("Button", nil, f)
-    b:SetSize(13, 13)
-    b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -6)
-    local bg = b:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(1, 1, 1, 0.07)
-    local x = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    x:SetPoint("CENTER", b, "CENTER", 0, 1)
-    x:SetText("\195\151")
-    x:SetTextColor(0.7, 0.7, 0.7)
-    b:SetScript("OnEnter", function() x:SetTextColor(1, 1, 1) end)
-    b:SetScript("OnLeave", function() x:SetTextColor(0.7, 0.7, 0.7) end)
+    local b = self:NewCloseButton(f, 20)
+    b:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
     -- a window only showing a sample (Tour.lua) just ends the sample: its real On stays as it was
     b:SetScript("OnClick", function()
         if CC:SampleIsOn(f) then CC:HideSample() else onClick() end

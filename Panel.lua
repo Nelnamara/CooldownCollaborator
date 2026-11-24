@@ -21,7 +21,7 @@ local PAD = 5
 local TITLE_H = 26                               -- the mockup's title row: 18 unit buttons, 4 above and below
 local HEAD_H = 20
 local GROUP_H = 14
-local TAB_H = 17
+local TAB_H = 22                                 -- the game's tab art (UI-OptionsFrame-ActiveTab / InActiveTab)
 local GAP = 2
 local NOTE_H = 18
 local SNAP = 16                                  -- a loose part dropped this close to the panel goes back
@@ -35,10 +35,17 @@ local POP_W = 404
 local EDGE = { 0.33, 0.64, 1 }                   -- the mockup's window edge
 local GOLD = { 1, 0.82, 0 }
 local DIM = { 0.55, 0.6, 0.68 }
-local ARROW = CC.MEDIA .. "fold"                 -- the fold triangle (tools/make-round-tga.py)
-local GRIP = CC.MEDIA .. "grip"                  -- the mockup's ⇱ handle
-local GEAR = CC.MEDIA .. "gear"
-local GRIP_C = { 0.44, 0.49, 0.59 }              -- the mockup's grip colour (#6f7d96)
+-- the game's own art (every client since vanilla; Essentials.lua's look notes say how each was checked)
+local PLUS = "Interface\\Buttons\\UI-PlusButton-Up"     -- a folded header
+local MINUS = "Interface\\Buttons\\UI-MinusButton-Up"   -- an open one
+local GRIP = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up"   -- the drag-out handle
+local GRIP_DOWN = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down"
+local GRIP_LIT = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight"
+CC.PANEL_GRIP_TEX = GRIP
+local TAB_ON = "Interface\\OptionsFrame\\UI-OptionsFrame-ActiveTab"     -- the game's options tabs (drawn: the
+local TAB_OFF = "Interface\\OptionsFrame\\UI-OptionsFrame-InActiveTab"  -- tab template isn't on every client)
+local TAB_LIT = "Interface\\PaperDollInfoFrame\\UI-Character-Tab-Highlight"
+local BTN = 24                                   -- the game's red title buttons, sized to the title row
 local SCALE_MIN, SCALE_MAX, SCALE_STEP = 0.8, 1.5, 0.05   -- the gear's Size: db.panel.scale
 local TAG = "|cFF54a3ffCDC|r "
 local SCALE_KEYS = { main = "scale", essentials = "essentialsScale", lanes = "laneScale" }
@@ -408,17 +415,10 @@ local function ShowTip(widget)
     GameTooltip:Show()
 end
 
--- The mockup's title button (.tb): 18 x 18, the blue edge, 6 unit corners, lit under the mouse.
-local function TitleButton(parent, text, tip, onClick)
-    local b = CreateFrame("Button", nil, parent)
-    CC:StyleTitleButton(b, 18)
-    if text then
-        local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        fs:SetPoint("CENTER", b, "CENTER", 0, 1)
-        fs:SetText(text)
-        fs:SetTextColor(0.91, 0.91, 0.91)
-        b.text = fs
-    end
+-- A title button from the game's own art: "close" (UIPanelCloseButton) or a red panel button's art
+-- ("Minimize", "Collapse", "Expand": Essentials.lua's CC:NewGameButton), with its tip and click.
+local function TitleButton(parent, art, tip, onClick)
+    local b = art == "close" and CC:NewCloseButton(parent, BTN) or CC:NewGameButton(parent, art, BTN)
     b.tip = tip
     b:SetScript("OnEnter", ShowTip)
     b:SetScript("OnLeave", HideTip)
@@ -448,34 +448,27 @@ local function SetBadge(b, n)
     end
 end
 
--- The fold triangle: pointing down, or turned to point right (folded).
+-- The fold mark: the game's minus (open) or plus (folded).
 local function SetArrow(t, open)
-    if open then
-        t:SetTexCoord(0, 0, 0, 1, 1, 0, 1, 1)
-    else
-        t:SetTexCoord(1, 0, 0, 0, 1, 1, 0, 1)
-    end
+    t:SetTexture(open and MINUS or PLUS)
 end
 
--- The settings gear: its own button, the gear drawn large, gold under the mouse (Board.lua uses it too).
+-- The settings gear: its own button, the game's gear, gold under the mouse (Board.lua uses it too).
 local function GearEnter(b)
     b.icon:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
     ShowTip(b)
 end
 local function GearLeave(b)
-    b.icon:SetVertexColor(0.88, 0.88, 0.9)
+    b.icon:SetVertexColor(1, 1, 1)
     HideTip()
 end
 
 function CC:NewGearButton(parent, tip, onClick)
-    local b = TitleButton(parent, nil, tip, onClick)
-    b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetSize(14, 14)
-    b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
-    b.icon:SetTexture(GEAR)
-    b.icon:SetVertexColor(0.88, 0.88, 0.9)
+    local b = CC:NewGearIconButton(parent, 18)
+    b.tip = tip
     b:SetScript("OnEnter", GearEnter)
     b:SetScript("OnLeave", GearLeave)
+    b:SetScript("OnClick", onClick)
     return b
 end
 
@@ -496,22 +489,21 @@ local function GripEnter(g)
     ShowTip(g)
 end
 local function GripLeave(g)
-    g.icon:SetVertexColor(GRIP_C[1], GRIP_C[2], GRIP_C[3])
+    g.icon:SetVertexColor(1, 1, 1)
     HideTip()
 end
 
--- The mockup's grip: a 16 wide ⇱ handle at a header's right end, gold with a blue light under the mouse.
+-- The grip: a 16 wide handle at a header's right end, the game's chat size grabber, gold and lit under the mouse.
 local function NewGrip(parent, key)
     local g = CreateFrame("Button", nil, parent)
     g.key = key
     g:SetSize(16, 16)
     g:SetFrameLevel(parent:GetFrameLevel() + 2)
-    CC:AddRoundHighlight(g, 5, 0.14)
     g.icon = g:CreateTexture(nil, "ARTWORK")
-    g.icon:SetSize(12, 12)
-    g.icon:SetPoint("CENTER", g, "CENTER", 0, 0)
+    g.icon:SetAllPoints()
     g.icon:SetTexture(GRIP)
-    g.icon:SetVertexColor(GRIP_C[1], GRIP_C[2], GRIP_C[3])
+    g:SetPushedTexture(GRIP_DOWN)
+    g:SetHighlightTexture(GRIP_LIT, "ADD")
     g.tip = L["Drag out to make it its own window. Click: out beside the panel."]
     g:RegisterForDrag("LeftButton")
     g:SetScript("OnMouseDown", GripDown)
@@ -540,12 +532,11 @@ local function NewHead(key)
     hi:SetAllPoints()
     hi:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.08)
     h.arrow = h:CreateTexture(nil, "ARTWORK")
-    h.arrow:SetSize(9, 9)
-    h.arrow:SetPoint("LEFT", h, "LEFT", 4, 0)
-    h.arrow:SetTexture(ARROW)
-    h.arrow:SetVertexColor(DIM[1], DIM[2], DIM[3])
+    h.arrow:SetSize(14, 14)
+    h.arrow:SetPoint("LEFT", h, "LEFT", 2, 0)
+    h.arrow:SetTexture(PLUS)
     h.title = h:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    h.title:SetPoint("LEFT", h.arrow, "RIGHT", 5, 0)
+    h.title:SetPoint("LEFT", h.arrow, "RIGHT", 4, 0)
     h.badge = NewBadge(h)
     h.badge:SetPoint("LEFT", h.title, "RIGHT", 4, 0)
     h.grip = NewGrip(h, key)
@@ -558,16 +549,39 @@ local function NewHead(key)
     return h
 end
 
+-- A tab drawn from the game's options tab art: its left end, middle and right end (OptionsFrameTabButtonTemplate's
+-- crops), the chosen one from the active art.
+local TAB_CAP = 0.15625
+local function SetTabArt(t, on)
+    local file = on and TAB_ON or TAB_OFF
+    for _, part in ipairs(t.art) do part:SetTexture(file) end
+    t.on = on and true or false
+end
+
 local function NewTab(key)
     local strip = CC.onePanel.strip
     local t = CreateFrame("Button", nil, strip)
     t.key = key
     t:SetHeight(TAB_H)
-    t.bg = t:CreateTexture(nil, "BACKGROUND")
-    t.bg:SetAllPoints()
-    t.bg:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.18)
+    local l = t:CreateTexture(nil, "BACKGROUND")
+    l:SetPoint("TOPLEFT", t, "TOPLEFT", 0, 0)
+    l:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 0, 0)
+    l:SetWidth(10)
+    l:SetTexCoord(0, TAB_CAP, 0, 1)
+    local r = t:CreateTexture(nil, "BACKGROUND")
+    r:SetPoint("TOPRIGHT", t, "TOPRIGHT", 0, 0)
+    r:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", 0, 0)
+    r:SetWidth(10)
+    r:SetTexCoord(1 - TAB_CAP, 1, 0, 1)
+    local m = t:CreateTexture(nil, "BACKGROUND")
+    m:SetPoint("TOPLEFT", l, "TOPRIGHT", 0, 0)
+    m:SetPoint("BOTTOMRIGHT", r, "BOTTOMLEFT", 0, 0)
+    m:SetTexCoord(TAB_CAP, 1 - TAB_CAP, 0, 1)
+    t.art = { l, m, r }
+    SetTabArt(t, false)
+    t:SetHighlightTexture(TAB_LIT, "ADD")
     t.text = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    t.text:SetPoint("LEFT", t, "LEFT", 6, 0)
+    t.text:SetPoint("LEFT", t, "LEFT", 10, -2)
     t.badge = NewBadge(t)
     t.badge:SetPoint("LEFT", t.text, "RIGHT", 2, 0)
     t:SetScript("OnClick", HeadClick)
@@ -670,17 +684,18 @@ function CC:BuildOnePanel()
     p.runs:SetPoint("LEFT", p.title, "RIGHT", 6, 0)
     p.runs:SetTextColor(DIM[1], DIM[2], DIM[3])
 
-    -- », -, × on the right; the gear on its own left of them, a gap between
-    p.close = TitleButton(p, "\195\151", L["Close (it stays shut until /cdc or the minimap button opens it)"],
+    -- off the edge (or back on it), put away and close on the right: the game's own buttons (their art has room
+    -- round it, so they sit close); the gear on its own left of them, a gap between
+    p.close = TitleButton(p, "close", L["Close (it stays shut until /cdc or the minimap button opens it)"],
         function() CC:CloseOnePanel() end)
-    p.close:SetPoint("TOPRIGHT", p, "TOPRIGHT", -6, -4)
-    p.away = TitleButton(p, "-", L["Put away (the CDC tab on the left edge brings it back)"],
+    p.close:SetPoint("TOPRIGHT", p, "TOPRIGHT", -1, -1)
+    p.away = TitleButton(p, "Minimize", L["Put away (the CDC tab on the left edge brings it back)"],
         function() CC:PutPanelAway(true) end)
-    p.away:SetPoint("RIGHT", p.close, "LEFT", -4, 0)
-    p.edge = TitleButton(p, "\194\187", EdgeTip, EdgeClick)
-    p.edge:SetPoint("RIGHT", p.away, "LEFT", -4, 0)
+    p.away:SetPoint("RIGHT", p.close, "LEFT", 4, 0)
+    p.edge = TitleButton(p, "Expand", EdgeTip, EdgeClick)
+    p.edge:SetPoint("RIGHT", p.away, "LEFT", 4, 0)
     p.gear = self:NewGearButton(p, GearTip, GearClick)
-    p.gear:SetPoint("RIGHT", p.edge, "LEFT", -12, 0)
+    p.gear:SetPoint("RIGHT", p.edge, "LEFT", -10, 0)
 
     local clip = CreateFrame("Frame", nil, p)
     clip:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -TITLE_H)
@@ -785,8 +800,7 @@ function CC:PlaceOnePanel()
     -- docked, its left side is the screen's edge: square there, as the mockup's docked window
     self:SetPanelFrameFlush(p, db.edge ~= "loose" and "left" or nil)
     p:SetClampedToScreen(true)
-    local mark = db.edge == "loose" and "\194\171" or "\194\187"   -- back on the edge, or off it
-    p.edge.text:SetText(mark)
+    CC:SetGameButtonArt(p.edge, db.edge == "loose" and "Collapse" or "Expand")   -- back on the edge, or off it
 end
 
 function CC:ShowPanelGlow(on)
@@ -936,9 +950,9 @@ local function LayoutStrip(self, p, list, inner, frozen)
         else
             t.text:SetTextColor(DIM[1], DIM[2], DIM[3])
         end
-        Shown(t.bg, on)
+        if t.on ~= on then SetTabArt(t, on) end
         SetBadge(t.badge, self:PanelPartBadge(part.key))
-        local w = (t.text:GetStringWidth() or 40) + 12 + (t.badge:IsShown() and t.badge:GetWidth() + 2 or 0)
+        local w = (t.text:GetStringWidth() or 40) + 20 + (t.badge:IsShown() and t.badge:GetWidth() + 2 or 0)
         if x > 0 and x + w > inner - gripRoom then
             x, row = 0, row + 1
         end
@@ -985,6 +999,7 @@ function CC:LayoutOnePanel()
         if cur then AddBody(cur, p.clip, inner) end
     else
         local group
+        local bars = self:HeaderBarsOn()
         for _, part in ipairs(list) do
             local key = part.key
             -- leaders see two groups: Leader (the lead parts, and the timeline when leading) and Everyone
@@ -1005,6 +1020,7 @@ function CC:LayoutOnePanel()
             h:SetWidth(inner)
             h.title:SetText(self:PanelPartLabel(key))
             SetArrow(h.arrow, isOpen)
+            self:SetHeaderBar(h, bars)
             SetBadge(h.badge, self:PanelPartBadge(key))
             h.sum:SetText(isOpen and "" or self:PanelPartSummary(key))
             Add(h, HEAD_H)
@@ -1110,14 +1126,9 @@ local function LooseWindow(key)
     lw.title:SetPoint("TOPLEFT", lw, "TOPLEFT", 10, -8)
     lw.badge = NewBadge(lw)
     lw.badge:SetPoint("LEFT", lw.title, "RIGHT", 4, 0)
-    lw.back = TitleButton(lw, nil, L["Put back in the panel"], BackClick)
+    lw.back = TitleButton(lw, "Collapse", L["Put back in the panel"], BackClick)
     lw.back.key = key
-    lw.back:SetPoint("TOPRIGHT", lw, "TOPRIGHT", -6, -4)
-    local arrow = lw.back:CreateTexture(nil, "ARTWORK")
-    arrow:SetSize(9, 9)
-    arrow:SetPoint("CENTER", lw.back, "CENTER", 0, 0)
-    arrow:SetTexture(ARROW)
-    arrow:SetVertexColor(0.91, 0.91, 0.91)
+    lw.back:SetPoint("TOPRIGHT", lw, "TOPRIGHT", -1, -1)
     lw.body = CreateFrame("Frame", nil, lw)
     lw.body:SetPoint("TOPLEFT", lw, "TOPLEFT", PAD, -LOOSE_TITLE)
     lw.body:SetPoint("BOTTOMRIGHT", lw, "BOTTOMRIGHT", -PAD, PAD)
@@ -1486,6 +1497,9 @@ function CC:SetPanelScale(v)
     v = tonumber(v) or 1
     v = math.floor(v / SCALE_STEP + 0.5) * SCALE_STEP
     self.db.panel.scale = math.max(SCALE_MIN, math.min(SCALE_MAX, v))
+    -- the gear's Size and Settings' Looks Size drive the same setting: each shows it at once
+    if self.panelSettings and self.panelSettings:IsShown() then self:RefreshPanelSettings() end
+    if self.lookScaleSync then self.lookScaleSync() end
     local p = self.onePanel
     if p and Frozen(p) then
         Wait()
@@ -1598,8 +1612,9 @@ function CC:BuildPanelSettings()
     local head = s:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     head:SetPoint("TOPLEFT", s, "TOPLEFT", 10, -8)
     head:SetText(L["What the panel shows"])
-    local closeX = TitleButton(s, "\195\151", L["Close"], function() s:Hide() end)
-    closeX:SetPoint("TOPRIGHT", s, "TOPRIGHT", -5, -5)
+    s.cdcNoLookFont = true   -- the gear pop-up keeps its layout: the Looks' font stays off it
+    local closeX = TitleButton(s, "close", L["Close"], function() s:Hide() end)
+    closeX:SetPoint("TOPRIGHT", s, "TOPRIGHT", -1, -1)
 
     -- left: the parts for this role
     local ly = -24
@@ -1850,3 +1865,7 @@ end)
 hooksecurefunc(CC, "ResetWindow", function(self, w)
     if w and self:WindowHosted(w.key) then self:RefreshOnePanel(true) end
 end)
+
+-- The Looks changed (Settings > Display > Looks): lay the panel and its loose parts out again (header bars,
+-- the new font's widths).
+CC:OnLookChanged(function() CC:RefreshOnePanel(true) end)

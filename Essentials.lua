@@ -92,14 +92,25 @@ local SATED_DEBUFFS = {
 }
 local LUST_LENGTH, SATED_LENGTH = 40, 600
 
--- The panel look. CDC's own is the pass 5 mockup's window: 12 unit rounded corners, a 1 unit edge in the
--- window's colour, an inset dark line and a faint white sheen over the top 42 units. It is drawn with the
--- textures in Media (tools/make-round-tga.py): the fill and the edge are each nine pieces of a disc cut with
--- SetTexCoord (corners its quarters, sides and middle a strip through its centre), tinted separately, so no
--- square fill corner shows past the curve. The frame keeps the backdrop calls every file makes:
--- SetBackdropColor / SetBackdropBorderColor tint the pieces, GetBackdrop / SetBackdrop(nil) / SetBackdrop(the
--- one GetBackdrop gave) hide and show them (Panel.lua holds a window that way). With ElvUI loaded the windows
--- take ElvUI's default look instead: flat, a 1 px black edge, ElvUI's backdrop colour and font, square corners.
+-- The looks (Settings > Display > Looks, db.look). Every window that StylePanelFrame styles (the one panel, its
+-- loose parts, the board, the Separate windows, the edge tabs) and every dialog that RoundLook styles (Settings,
+-- its lists, the gear pop-ups, the setup boxes, the tour bubble) wears the chosen frame style:
+--   "dialog"  the game's dialog border (Interface\DialogFrame\UI-DialogBox-Border) over its dark dialog
+--             background (UI-DialogBox-Background-Dark): the default
+--   "tooltip" the game's thin tooltip border (Interface\Tooltips\UI-Tooltip-Border) on the tooltip background
+--   "thin"    a 1 pixel dark edge on the game's dark panel background (as the unit tooltips or chat)
+--   "round"   CDC's own pass 5 look: 12 unit rounded corners, a 1 unit edge in the window's colour, an inset
+--             dark line and a faint sheen, drawn with the Media textures (tools/make-round-tga.py): the fill and
+--             the edge are each nine pieces of a disc cut with SetTexCoord, tinted separately
+-- with the background's opacity (db.look.alpha, times the window's own), its colour (bg), the border on or off
+-- and its colour (border, borderColor). The game's styles go through the frame's own BackdropTemplate calls;
+-- the frame keeps the backdrop calls every file makes: SetBackdropColor / SetBackdropBorderColor say the
+-- window's own colours, GetBackdrop / SetBackdrop(nil) / SetBackdrop(the one GetBackdrop gave) hide and show
+-- the look (Panel.lua holds a window that way). CC:ApplyLook restyles every open window at once (out of
+-- combat; in combat at its end). With ElvUI loaded the windows take ElvUI's default look instead: flat, a 1 px
+-- black edge, ElvUI's backdrop colour and font, square corners; the Looks choices are then off.
+-- Textures and fonts: each one checked in every client's game files (ManifestInterfaceData at the builds in
+-- cdtl3-dev/tools/spell-list-check/builds.json; the fonts in each client's own font XML).
 local MEDIA = "Interface\\AddOns\\CooldownCollaborator\\Media\\"
 CC.MEDIA = MEDIA
 local ROUND_R = 12            -- the corner, in the frame's own units
@@ -115,6 +126,34 @@ local FLAT_BACKDROP = {
     insets = { left = 1, right = 1, top = 1, bottom = 1 },
 }
 local ELVUI_FALLBACK_BG = { 0.08, 0.08, 0.08, 0.92 }
+
+-- the game's art (every client: Retail 12.x, MoP 5.5, TBC 2.5, Era 1.15, Forever 1.60)
+local TEX = {
+    dialogEdge = "Interface\\DialogFrame\\UI-DialogBox-Border",
+    dialogBg   = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+    tipEdge    = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tipBg      = "Interface\\Tooltips\\UI-Tooltip-Background",
+    flatBg     = "Interface\\ChatFrame\\ChatFrameBackground",
+    pixel      = "Interface\\Buttons\\WHITE8X8",
+}
+CC.LOOK_TEX = TEX
+
+-- the Looks choices, in the order Settings lists them (db.look holds the keys)
+CC.LOOK_STYLES  = { "dialog", "tooltip", "thin", "round" }
+CC.LOOK_BGS     = { "dark", "black", "class" }
+CC.LOOK_EDGES   = { "style", "class", "blue", "gold" }
+CC.LOOK_TEXT    = { small = 0.88, normal = 1, large = 1.15 }
+CC.LOOK_FONTS   = {                    -- face key -> file (nil: each line keeps its own)
+    default = false,
+    friz = "Fonts\\FRIZQT__.TTF", arialn = "Fonts\\ARIALN.TTF", morpheus = "Fonts\\MORPHEUS.TTF", skurri = "Fonts\\SKURRI.TTF",
+}
+CC.LOOK_FONT_ORDER = { "default", "friz", "arialn", "morpheus", "skurri" }
+CC.LOOK_HEADERS = { "gold", "bar" }
+local LOOK_DEFAULT = { style = "dialog", alpha = 1, bg = "dark", border = true, borderColor = "style",
+    text = "normal", font = "default", headers = "gold" }
+local EDGE_RGB = { blue = { 0.33, 0.64, 1 }, gold = { 1, 0.82, 0 } }
+local STYLE_BG = { tooltip = { 0.09, 0.09, 0.19 }, thin = { 0.05, 0.05, 0.07 } }   -- each style's own dark
+CC.LOOK_HEADER_BAR = "Interface\\QuestFrame\\UI-QuestLogTitleHighlight"   -- the game's header strip
 
 -- Is an addon loaded: C_AddOns where the client has it, else the old global (read with rawget
 -- so a client without it is no error). Always in a pcall; anything but true is "no".
@@ -132,6 +171,39 @@ local function IsColor(c)
         if type(c[i]) ~= "number" or c[i] < 0 or c[i] > 1 then return false end
     end
     return true
+end
+
+-- The Looks as set now, each one checked (a bad or missing value is its default).
+local LOOK_OK = {
+    style = { dialog = true, tooltip = true, thin = true, round = true },
+    bg = { dark = true, black = true, class = true },
+    borderColor = { style = true, class = true, blue = true, gold = true },
+    text = { small = true, normal = true, large = true },
+    headers = { gold = true, bar = true },
+}
+function CC:LookOptions()
+    local saved = self.db and type(self.db.look) == "table" and self.db.look or {}
+    local o = {}
+    for k, v in pairs(LOOK_DEFAULT) do
+        local s = saved[k]
+        if LOOK_OK[k] then o[k] = LOOK_OK[k][s] and s or v
+        elseif k == "alpha" then o[k] = type(s) == "number" and math.max(0.3, math.min(1, s)) or v
+        elseif k == "border" then o[k] = s ~= false
+        elseif k == "font" then o[k] = CC.LOOK_FONTS[s] ~= nil and s or v
+        else o[k] = s == nil and v or s end
+    end
+    return o
+end
+
+-- ElvUI loaded: its skin, and the Looks choices are off (Settings says so).
+function CC:LookSkinned() return self:AddOnIsLoaded("ElvUI") end
+
+local function ClassRGB()
+    local ok, _, class = pcall(UnitClass, "player")
+    local c = ok and class and ((CC.ClassColors and CC.ClassColors[class]) or nil)
+    if type(c) == "table" and type(c[1]) == "number" then return c[1], c[2], c[3] end
+    if type(c) == "table" and type(c.r) == "number" then return c.r, c.g, c.b end
+    return 0.6, 0.6, 0.6
 end
 
 -- ElvUI's media table (ElvUI's global is { Engine, ... }; the Engine's .media holds colours and
@@ -188,7 +260,7 @@ local function SkinFonts(frame, path, depth)
 end
 
 -------------------------------------------------------------------------------
--- The rounded look: nine pieces per layer
+-- The rounded style: nine pieces per layer
 -------------------------------------------------------------------------------
 
 -- each piece's row and column: 1 the top (left) corner band, 2 the stretch, 3 the bottom (right) band
@@ -242,7 +314,8 @@ local function FitRadius(f, r)
     return math.max(2, math.min(r, math.floor(math.min(w, h) / 2)))
 end
 
--- The window's pieces, placed for its size now; the sheen only on a frame tall enough to be a window.
+-- The window's pieces, placed for its size now; the sheen only in the rounded style, on a frame tall enough
+-- to be a window.
 local function LayoutLook(f)
     local look = f.cdcLook
     local r = FitRadius(f, ROUND_R)
@@ -250,7 +323,7 @@ local function LayoutLook(f)
     PlaceSlices(look.fill, f, r, look.flush)
     PlaceSlices(look.edge, f, r, look.flush)
     local h = f:GetHeight() or 0
-    local sheenOn = look.shown and (h <= 0 or h >= 36)
+    local sheenOn = look.shown and look.round and (h <= 0 or h >= 36)
     local sh = math.min(SHEEN_H, h > 0 and h or SHEEN_H)
     local y1 = sh / SHEEN_H * 112 / 128
     local cap, mid = { 0, 1 }, { 31 / 32, 1 }
@@ -276,26 +349,130 @@ local function LookResized(f)
     if f.cdcLook then LayoutLook(f) end
 end
 
--- The backdrop calls, answered by the pieces (installed on the styled frame itself).
+-------------------------------------------------------------------------------
+-- One frame's look: the chosen style, its colours, on or off
+-------------------------------------------------------------------------------
+
+-- The game's backdrop for a style (nil for the rounded one): border on or off, and a flat background when a
+-- colour other than the dialog's own dark is picked.
+local function GameBackdrop(style, o)
+    local b
+    if style == "dialog" then
+        b = { bgFile = o.bg == "dark" and TEX.dialogBg or TEX.tipBg, edgeFile = TEX.dialogEdge,
+            tile = true, tileSize = 16, edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 } }
+    elseif style == "tooltip" then
+        b = { bgFile = TEX.tipBg, edgeFile = TEX.tipEdge,
+            tile = true, tileSize = 16, edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 } }
+    elseif style == "thin" then
+        b = { bgFile = TEX.flatBg, edgeFile = TEX.pixel,
+            tile = false, edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 } }
+    else
+        return nil
+    end
+    if not o.border then
+        b.edgeFile = nil
+        b.edgeSize = nil
+        b.insets = { left = 0, right = 0, top = 0, bottom = 0 }
+    end
+    return b
+end
+
+-- The colours a frame shows: its background (r, g, b, a) and border, from the Looks and the window's own.
+local function LookColors(f, style, o)
+    local look = f.cdcLook
+    local own, edge = look.bg, look.border
+    local br, bg, bb
+    if o.bg == "black" then br, bg, bb = 0, 0, 0
+    elseif o.bg == "class" then
+        local r, g, b = ClassRGB()
+        br, bg, bb = r * 0.25, g * 0.25, b * 0.25
+    elseif style == "round" then br, bg, bb = own[1], own[2], own[3]
+    elseif style == "dialog" then br, bg, bb = 1, 1, 1           -- the dark dialog background as it is
+    else
+        local c = STYLE_BG[style]
+        br, bg, bb = c[1], c[2], c[3]
+    end
+    local ba = math.max(0, math.min(1, (own[4] or 1) * o.alpha))
+    local er, eg, eb, ea
+    if o.borderColor == "class" then er, eg, eb = ClassRGB()
+    elseif EDGE_RGB[o.borderColor] then er, eg, eb = EDGE_RGB[o.borderColor][1], EDGE_RGB[o.borderColor][2], EDGE_RGB[o.borderColor][3]
+    elseif style == "round" or f.cdcKeepEdge then er, eg, eb = edge[1], edge[2], edge[3]
+    elseif style == "thin" then er, eg, eb = 0, 0, 0
+    else er, eg, eb = 1, 1, 1 end                               -- the game's border as it is
+    ea = style == "round" and (edge[4] or 1) or 1
+    return { br, bg, bb, ba }, { er, eg, eb, ea }
+end
+
+local function SafeBase(f, name, ...)
+    local fn = f.cdcLook.base[name]
+    if type(fn) ~= "function" then return false end
+    return pcall(fn, f, ...)
+end
+
+-- Draw the frame's look as the Looks say now (the colours too).
+local function Render(f)
+    local look = f.cdcLook
+    local o = CC:LookOptions()
+    local style = o.style
+    if style ~= "round" and look.noBackdrop then style = "round" end   -- no BackdropTemplate: the rounded one
+    local want = look.shown and GameBackdrop(style, o) or nil
+    local key = want and (style .. (o.border and "+" or "-") .. o.bg) or nil
+    if key ~= look.applied then
+        if want then
+            if not SafeBase(f, "SetBackdrop", want) then
+                look.noBackdrop = true
+                style, want, key = "round", nil, nil
+            end
+        elseif look.applied then
+            SafeBase(f, "SetBackdrop", nil)
+        end
+        look.applied = key
+    end
+    look.style = style
+    look.round = style == "round"
+    ShowSlices(look.fill, look.shown and look.round)
+    ShowSlices(look.edge, look.shown and look.round and o.border)
+    LayoutLook(f)
+    local fill, edge = LookColors(f, style, o)
+    look.shownBg, look.shownEdge = fill, edge
+    if look.round then
+        TintSlices(look.fill, fill[1], fill[2], fill[3], fill[4])
+        TintSlices(look.edge, edge[1], edge[2], edge[3], edge[4])
+    elseif look.applied then
+        SafeBase(f, "SetBackdropColor", fill[1], fill[2], fill[3], fill[4])
+        if o.border then SafeBase(f, "SetBackdropBorderColor", edge[1], edge[2], edge[3], edge[4]) end
+    end
+end
+
+-- The backdrop calls, answered by the look (installed on the styled frame itself).
 local LOOK_METHODS = {
     SetBackdrop = function(f, b)
         local look = f.cdcLook
         local on = type(b) == "table" and b.cdcRound == true
         look.shown = on
-        ShowSlices(look.fill, on)
-        ShowSlices(look.edge, on)
-        LayoutLook(f)
-        if b ~= nil and not on and look.base.SetBackdrop then look.base.SetBackdrop(f, b) end
+        if b ~= nil and not on then
+            -- someone else's own backdrop: the look steps aside for it
+            look.applied = nil
+            ShowSlices(look.fill, false)
+            ShowSlices(look.edge, false)
+            LayoutLook(f)
+            SafeBase(f, "SetBackdrop", b)
+            return
+        end
+        Render(f)
     end,
     GetBackdrop = function(f)
         local look = f.cdcLook
         if look.shown then return ROUND_LOOK end
-        return look.base.GetBackdrop and look.base.GetBackdrop(f) or nil
+        local fn = look.base.GetBackdrop
+        if type(fn) ~= "function" then return nil end
+        local ok, b = pcall(fn, f)
+        return ok and b or nil
     end,
     SetBackdropColor = function(f, r, g, b, a)
         local look = f.cdcLook
         look.bg = { r, g, b, a or 1 }
-        TintSlices(look.fill, r, g, b, a)
+        if look.shown then Render(f) end
     end,
     GetBackdropColor = function(f)
         local c = f.cdcLook.bg
@@ -304,7 +481,7 @@ local LOOK_METHODS = {
     SetBackdropBorderColor = function(f, r, g, b, a)
         local look = f.cdcLook
         look.border = { r, g, b, a or 1 }
-        TintSlices(look.edge, r, g, b, a)
+        if look.shown then Render(f) end
     end,
     GetBackdropBorderColor = function(f)
         local c = f.cdcLook.border
@@ -312,9 +489,13 @@ local LOOK_METHODS = {
     end,
 }
 
-local function InstallLook(f)
+local styled = setmetatable({}, { __mode = "k" })   -- [frame] = "window" or "dialog": what ApplyLook restyles
+CC.lookFrames = styled
+
+local function InstallLook(f, kind)
+    styled[f] = styled[f] or kind
     if f.cdcLook then return end
-    local look = { base = {}, bg = { 0, 0, 0, 0 }, border = { 0, 0, 0, 0 }, shown = false }
+    local look = { base = {}, bg = { 0, 0, 0, 0 }, border = { 0, 0, 0, 0 }, shown = false, kind = kind }
     look.fill = NewSlices(f, "BACKGROUND", -8, MEDIA .. "round-fill", 64)
     look.edge = NewSlices(f, "BORDER", -8, MEDIA .. "round-edge", 64)
     look.sheen = {}
@@ -333,8 +514,8 @@ local function InstallLook(f)
 end
 
 -- Shared by every window (the Essentials bar, the Lane view, the main panel, the one panel, the board ...):
--- strata, dragging, clamping and the dark rounded look; only the edge colour differs. With ElvUI loaded:
--- ElvUI's look.
+-- strata, dragging, clamping and the chosen look; only the edge colour differs (the rounded style and the
+-- "style's own" border use it). With ElvUI loaded: ElvUI's look.
 function CC:StylePanelFrame(f, borderR, borderG, borderB)
     f:SetFrameStrata("MEDIUM")
     f:SetMovable(true)
@@ -352,15 +533,20 @@ function CC:StylePanelFrame(f, borderR, borderG, borderB)
         end
         return
     end
-    InstallLook(f)
+    InstallLook(f, "window")
+    local look = f.cdcLook
+    look.bg = { 0.05, 0.05, 0.08, 0.94 }
+    look.border = { borderR, borderG, borderB, 0.75 }
     f:SetBackdrop(ROUND_LOOK)
-    f:SetBackdropColor(0.05, 0.05, 0.08, 0.94)
-    f:SetBackdropBorderColor(borderR, borderG, borderB, 0.75)
+    if not f.cdcLookFonts then
+        f.cdcLookFonts = true
+        f:HookScript("OnShow", function(frame) CC:ApplyLookFonts(frame) end)
+    end
 end
 
--- The rounded look alone, for CDC's dialogs and pop-ups (Settings, its lists, the gear pop-ups, the setup
--- boxes, the tour bubble): no strata, drag or clamp changes. Border colour, then the fill's (alpha 1: solid).
--- With ElvUI: its flat look.
+-- The look alone, for CDC's dialogs and pop-ups (Settings, its lists, the gear pop-ups, the setup boxes, the
+-- tour bubble): no strata, drag or clamp changes. Border colour, then the fill's (alpha 1: solid). With
+-- ElvUI: its flat look.
 function CC:RoundLook(f, borderR, borderG, borderB, fillR, fillG, fillB, fillA)
     if self:AddOnIsLoaded("ElvUI") then
         f:SetBackdrop(FLAT_BACKDROP)
@@ -369,15 +555,16 @@ function CC:RoundLook(f, borderR, borderG, borderB, fillR, fillG, fillB, fillA)
         f:SetBackdropBorderColor(0, 0, 0, 1)
         return
     end
-    InstallLook(f)
+    InstallLook(f, "dialog")
+    local look = f.cdcLook
+    look.bg = { fillR or 0.05, fillG or 0.05, fillB or 0.08, fillA or 1 }
+    look.border = { borderR, borderG, borderB, 0.85 }
     f:SetBackdrop(ROUND_LOOK)
-    f:SetBackdropColor(fillR or 0.05, fillG or 0.05, fillB or 0.08, fillA or 1)
-    f:SetBackdropBorderColor(borderR, borderG, borderB, 0.85)
 end
 
--- A styled window sitting against a screen edge loses its curve and its edge on that side ("left": the
--- docked panel and its tab; "top": the docked board and its tab; nil: rounded all round). ElvUI's look is
--- square already.
+-- A styled window sitting against a screen edge loses its curve and its edge on that side in the rounded
+-- style ("left": the docked panel and its tab; "top": the docked board and its tab; nil: rounded all round).
+-- The game's styles and ElvUI's look are square already.
 function CC:SetPanelFrameFlush(f, side)
     local look = f and f.cdcLook
     if not look then return end
@@ -387,46 +574,168 @@ function CC:SetPanelFrameFlush(f, side)
     LayoutLook(f)
 end
 
-local BLUE = { 0.33, 0.64, 1 }
+-------------------------------------------------------------------------------
+-- Fonts: the Looks' size and face on the windows' lines
+-------------------------------------------------------------------------------
 
--- A title button's look (the mockup's .tb): 18 x 18, a faint fill, the window's blue edge on a 6 unit
--- rounded corner, lit blue under the mouse. With ElvUI: square and flat.
-function CC:StyleTitleButton(b, size)
-    size = size or 18
-    b:SetSize(size, size)
-    if b.cdcButtonLook then return end
-    b.cdcButtonLook = true
-    if self:AddOnIsLoaded("ElvUI") then
-        local bg = b:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(1, 1, 1, 0.07)
-        local hi = b:CreateTexture(nil, "HIGHLIGHT")
-        hi:SetAllPoints()
-        hi:SetColorTexture(BLUE[1], BLUE[2], BLUE[3], 0.22)
-        return
+local fontsTouched = false
+local lastWalk = setmetatable({}, { __mode = "k" })
+
+-- One line: the face (nil keeps its own) at its own size times mult. The line's own font (what its code
+-- gave it) is kept, so a change back, or a SetFontObject after, starts from it again.
+local function LookFontString(fs, face, mult)
+    local ok, file, size, flags = pcall(fs.GetFont, fs)
+    if not ok or type(size) ~= "number" or size <= 0 then return end
+    local set = fs.cdcFontSet
+    if not (set and set[1] == file and math.abs(set[2] - size) < 0.01) then
+        fs.cdcFontBase = { file, size, flags }
     end
-    local fill = NewSlices(b, "BACKGROUND", -8, MEDIA .. "round-disc", 32)
-    PlaceSlices(fill, b, 6)
-    TintSlices(fill, 1, 1, 1, 0.05)
-    local edge = NewSlices(b, "BORDER", -8, MEDIA .. "round-ring", 32)
-    PlaceSlices(edge, b, 6)
-    TintSlices(edge, BLUE[1], BLUE[2], BLUE[3], 0.5)
-    local hover = NewSlices(b, "HIGHLIGHT", -8, MEDIA .. "round-disc", 32)
-    PlaceSlices(hover, b, 6)
-    TintSlices(hover, BLUE[1], BLUE[2], BLUE[3], 0.22)
+    local base = fs.cdcFontBase
+    local nf, ns = face or base[1], math.floor(base[2] * mult + 0.5)
+    if nf ~= file or math.abs(ns - size) > 0.01 then pcall(fs.SetFont, fs, nf, ns, base[3]) end
+    local ok2, f2, s2 = pcall(fs.GetFont, fs)
+    if ok2 and type(s2) == "number" then fs.cdcFontSet = { f2, s2 } end
 end
 
--- A rounded blue light under the mouse (a header's grip): radius r units. With ElvUI: square.
-function CC:AddRoundHighlight(b, r, alpha)
-    if self:AddOnIsLoaded("ElvUI") then
-        local hi = b:CreateTexture(nil, "HIGHLIGHT")
-        hi:SetAllPoints()
-        hi:SetColorTexture(BLUE[1], BLUE[2], BLUE[3], alpha or 0.14)
-        return
+local function FontWalk(frame, face, mult, depth)
+    pcall(function()
+        for _, region in ipairs({ frame:GetRegions() }) do
+            if region.IsObjectType and region:IsObjectType("FontString") then LookFontString(region, face, mult) end
+        end
+        if depth > 1 then
+            for _, kid in ipairs({ frame:GetChildren() }) do
+                -- a secure frame (WhisperCast's Cast button in the main panel) is another addon's: left alone
+                if not (kid.IsProtected and kid:IsProtected()) then FontWalk(kid, face, mult, depth - 1) end
+            end
+        end
+    end)
+end
+
+-- The Looks' font on one window's lines (and its children's), or on every styled window (frame nil). A
+-- window marked cdcNoLookFont (the gear pop-ups keep their layout) is left as it is; dialogs keep theirs.
+-- force: walk now; else a window walked in the last half second waits for the next pass.
+function CC:ApplyLookFonts(frame, force)
+    if self:AddOnIsLoaded("ElvUI") or InCombatLockdown() then return end   -- in a fight: the next pass after it
+    local o = self:LookOptions()
+    local face, mult = CC.LOOK_FONTS[o.font] or nil, CC.LOOK_TEXT[o.text] or 1
+    local plain = not face and mult == 1
+    if plain and not fontsTouched then return end
+    local now = GetTime()
+    local function Walk(f)
+        if styled[f] ~= "window" or f.cdcNoLookFont then return end
+        if not force and ((lastWalk[f] and now - lastWalk[f] < 0.5) or not f:IsVisible()) then return end
+        lastWalk[f] = now
+        FontWalk(f, face, mult, 8)
     end
-    local hover = NewSlices(b, "HIGHLIGHT", -8, MEDIA .. "round-disc", 32)
-    PlaceSlices(hover, b, r or 5)
-    TintSlices(hover, BLUE[1], BLUE[2], BLUE[3], alpha or 0.14)
+    if frame then Walk(frame) else for f in pairs(styled) do Walk(f) end end
+    if plain and not frame then fontsTouched = false elseif not plain then fontsTouched = true end
+end
+
+-------------------------------------------------------------------------------
+-- Restyling, the game's buttons, header bars
+-------------------------------------------------------------------------------
+
+local lookHooks = {}   -- what other files redo when the Looks change (header bars, layouts)
+function CC:OnLookChanged(fn) lookHooks[#lookHooks + 1] = fn end
+
+-- Every open (and every later) window and dialog takes the Looks as set now. In combat it waits for the
+-- fight's end, as the panel's settings do; returns true when done now.
+function CC:ApplyLook()
+    if InCombatLockdown() or self.inCombat then
+        self.lookPending = true
+        return false
+    end
+    self.lookPending = nil
+    if not self:AddOnIsLoaded("ElvUI") then
+        for f, _ in pairs(styled) do
+            if f.cdcLook then Render(f) end
+        end
+        self:ApplyLookFonts(nil, true)
+    end
+    for _, fn in ipairs(lookHooks) do xpcall(fn, geterrorhandler()) end
+    return true
+end
+
+-- Save one Looks setting (Settings' Looks section) and restyle.
+function CC:SetLook(key, value)
+    self.db.look = type(self.db.look) == "table" and self.db.look or {}
+    self.db.look[key] = value
+    return self:ApplyLook()
+end
+
+-- Reset looks: every Looks setting back to its default.
+function CC:ResetLook()
+    self.db.look = CopyTable(CC.DEFAULTS and CC.DEFAULTS.look or LOOK_DEFAULT)
+    return self:ApplyLook()
+end
+
+local lookEvents = CreateFrame("Frame")
+lookEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+lookEvents:SetScript("OnEvent", function()
+    -- the panel's own handler clears CC.inCombat on this event too; whichever runs first, the look waits for it
+    C_Timer.After(0, function() if CC.lookPending then CC:ApplyLook() end end)
+end)
+-- lines made after a window was shown (new rows) take the Looks' font within a second
+C_Timer.NewTicker(1, function() if CC.db then CC:ApplyLookFonts() end end)
+
+-- A button from the game's red panel button art (every client since vanilla): "Minimize", "Collapse",
+-- "Expand", "Bigger", "Smaller" (Interface\Buttons\UI-Panel-<art>Button-Up / -Down), lit with the game's
+-- panel button highlight. CC:SetGameButtonArt changes the art later (a toggle).
+function CC:SetGameButtonArt(b, art)
+    b.cdcArt = art
+    b:SetNormalTexture("Interface\\Buttons\\UI-Panel-" .. art .. "Button-Up")
+    b:SetPushedTexture("Interface\\Buttons\\UI-Panel-" .. art .. "Button-Down")
+end
+
+function CC:NewGameButton(parent, art, size)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(size or 24, size or 24)
+    self:SetGameButtonArt(b, art)
+    b:SetHighlightTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Highlight", "ADD")
+    return b
+end
+
+-- The game's close button (UIPanelCloseButton, every client), sized to fit a title row.
+function CC:NewCloseButton(parent, size)
+    local b = CreateFrame("Button", nil, parent, "UIPanelCloseButton")
+    b:SetSize(size or 24, size or 24)
+    return b
+end
+
+-- The game's gear (Interface\WorldMap\GEAR_64GREY, the game's own menu gear) as a button; b.icon is it.
+CC.GEAR_TEX = "Interface\\WorldMap\\GEAR_64GREY"
+function CC:NewGearIconButton(parent, size)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(size or 18, size or 18)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.icon:SetTexture(CC.GEAR_TEX)
+    local hi = b:CreateTexture(nil, "HIGHLIGHT")
+    hi:SetAllPoints()
+    hi:SetTexture(CC.GEAR_TEX)
+    hi:SetBlendMode("ADD")
+    hi:SetAlpha(0.35)
+    b:SetScript("OnMouseDown", function(widget) widget.icon:SetPoint("TOPLEFT", widget, "TOPLEFT", 1, -1) end)
+    b:SetScript("OnMouseUp", function(widget) widget.icon:SetAllPoints() end)
+    return b
+end
+
+-- A section header's bar (Header style "Gold text on a bar"): the game's header strip behind it, or hidden.
+function CC:SetHeaderBar(owner, on)
+    local bar = owner.cdcHeadBar
+    if on and not bar then
+        bar = owner:CreateTexture(nil, "BACKGROUND", nil, 1)
+        bar:SetTexture(CC.LOOK_HEADER_BAR)
+        bar:SetPoint("TOPLEFT", owner, "TOPLEFT", 0, 0)
+        bar:SetPoint("BOTTOMRIGHT", owner, "BOTTOMRIGHT", 0, 0)
+        bar:SetVertexColor(1, 0.82, 0, 0.45)
+        owner.cdcHeadBar = bar
+    end
+    if bar then bar:SetShown(on and true or false) end
+end
+
+function CC:HeaderBarsOn()
+    return not self:AddOnIsLoaded("ElvUI") and self:LookOptions().headers == "bar"
 end
 
 -------------------------------------------------------------------------------

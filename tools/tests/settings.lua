@@ -1449,6 +1449,67 @@ do
 		#ERRORS == e0 and not CC:OnePanelMode(), ERRORS[e0 + 1])
 end
 
+-- Settings > Display > Looks (db.look, Essentials.lua): each choice saves and restyles the open windows, the
+-- Size slider and the gear's stay in step, Reset looks, and ElvUI's skin greys them
+do
+	local e0 = #ERRORS
+	local f = CC.optionsFrame
+	f:Show()
+	f.ShowPage(2)
+	local P = CC.lookPicks
+	check("looks: the section's choices are built", P and P.style and P.bg and P.alpha and P.border and P.borderColor
+		and P.text and P.font and P.headers and P.size and P.reset)
+	check("looks: the frame style shows WoW dialog first", P.style:GetText() == "WoW dialog")
+	-- pick from the list as a player does: open it, click a row
+	P.style:GetScript("OnClick")(P.style)
+	local row
+	for _, r in ipairs(CC.dropdown.rows) do if r.value == "thin" and r:IsShown() then row = r end end
+	check("looks: the frame style list has the four styles", CC.dropdown:IsShown() and CC.dropdown.n == 4 and row ~= nil)
+	row:GetScript("OnClick")(row)
+	check("looks: WoW thin saved, shown and on Settings itself at once", db.look.style == "thin" and P.style:GetText() == "WoW thin"
+		and f.__backdrop and f.__backdrop.edgeSize == 1, P.style:GetText())
+	local main = CC.frame
+	check("looks: and on the open windows", main.__backdrop and main.__backdrop.edgeSize == 1)
+	P.bg.pick("black"); P.bg:Refresh()
+	check("looks: background saved", db.look.bg == "black" and P.bg:GetText() == "Black")
+	P.alpha:GetScript("OnValueChanged")(P.alpha, 0.5)
+	check("looks: opacity saved, the windows take it", db.look.alpha == 0.5
+		and math.abs(main.cdcLook.shownBg[4] - main.cdcLook.bg[4] * 0.5) < 1e-6)
+	P.border:SetChecked(false)
+	P.border:GetScript("OnClick")(P.border)
+	check("looks: border off saved, the windows lose it", db.look.border == false and main.__backdrop.edgeFile == nil)
+	P.borderColor.pick("gold"); P.borderColor:Refresh()
+	P.text.pick("large"); P.font.pick("morpheus"); P.headers.pick("bar")
+	check("looks: border colour, text size, font and headers saved", db.look.borderColor == "gold" and db.look.text == "large"
+		and db.look.font == "morpheus" and db.look.headers == "bar" and CC:HeaderBarsOn())
+	-- Size: the same setting as the gear's, each shows the other's change
+	local s = CC:BuildPanelSettings()
+	CC:RefreshPanelSettings()
+	s:Show()
+	P.size:GetScript("OnValueChanged")(P.size, 1.25)
+	check("looks: Size saved, the gear's slider shows it", db.panel.scale == 1.25 and s.scale:GetValue() == 1.25)
+	s.scale:GetScript("OnValueChanged")(s.scale, 0.9)
+	check("looks: the gear's Size moves this one", math.abs(db.panel.scale - 0.9) < 1e-6 and math.abs(P.size:GetValue() - 0.9) < 1e-6,
+		tostring(P.size:GetValue()))
+	CC:SetPanelScale(1)
+	s:Hide()
+	P.reset:GetScript("OnClick")(P.reset)
+	check("looks: Reset looks puts every one back and the choices show it", db.look.style == "dialog" and db.look.bg == "dark"
+		and db.look.alpha == 1 and db.look.border == true and db.look.font == "default" and P.style:GetText() == "WoW dialog"
+		and P.border:GetChecked() == true and main.__backdrop.edgeFile == "Interface\\DialogFrame\\UI-DialogBox-Border")
+	check("looks: no ElvUI, no skin line", not P.skinNote:IsShown() and P.style:IsEnabled())
+	local realC = rawget(_G, "C_AddOns")
+	_G.C_AddOns = { IsAddOnLoaded = function(n) return n == "ElvUI" end }
+	f.RefreshAll()
+	check("looks: ElvUI loaded: the choices greyed, one dim line says its skin is in use", P.skinNote:IsShown()
+		and not P.style:IsEnabled() and not P.border:IsEnabled() and not P.reset:IsEnabled() and P.alpha:GetAlpha() < 1
+		and P.skinNote:GetText():find("ElvUI", 1, true) ~= nil)
+	_G.C_AddOns = realC
+	f.RefreshAll()
+	check("looks: no Lua error", #ERRORS == e0, ERRORS[e0 + 1])
+	f:Hide()
+end
+
 check("no Lua errors", #ERRORS == 0, ERRORS[1])
 OUT(string.format("RESULT settings %s %s: checks %d, fails %d, lua errors %d",
 	HARNESS_TOCFILE, FLAVOR, checks, fails, #ERRORS))

@@ -453,7 +453,7 @@ local function BuildDropdownList()
     f:SetFrameStrata("FULLSCREEN_DIALOG")
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
-    CC:RoundLook(f, 0.33, 0.64, 1, 0.04, 0.04, 0.07, 1)   -- the rounded look (Essentials.lua)
+    CC:RoundLook(f, 0.33, 0.64, 1, 0.04, 0.04, 0.07, 1)   -- the chosen look (Essentials.lua)
     -- a click anywhere else closes it
     local catcher = CreateFrame("Button", nil, UIParent)
     catcher:SetAllPoints(UIParent)
@@ -652,7 +652,7 @@ function CC:OpenAlertOptions(spellID, anchor)
         f:SetSize(250, 236)
         f:SetFrameStrata("DIALOG")
         f:SetClampedToScreen(true)
-        CC:RoundLook(f, 0.33, 0.64, 1, 0.06, 0.06, 0.1, 1)   -- the rounded look (Essentials.lua)
+        CC:RoundLook(f, 0.33, 0.64, 1, 0.06, 0.06, 0.1, 1)   -- the chosen look (Essentials.lua)
         tinsert(UISpecialFrames, "CCAlertOptions")
         local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
         close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -2)
@@ -1177,8 +1177,8 @@ function CC:OpenOptions()
     f:SetFrameStrata("HIGH")
     f:SetMovable(true)
     f:SetClampedToScreen(true)
-    CC:RoundLook(f, 0.33, 0.64, 1, 0.06, 0.06, 0.1, 1)   -- the rounded look (Essentials.lua)
-    -- the rounded fill is solid (alpha 1), so no other window shows through the settings
+    CC:RoundLook(f, 0.33, 0.64, 1, 0.06, 0.06, 0.1, 1)   -- the chosen look (Essentials.lua)
+    -- its own fill is solid (alpha 1, times the Looks' opacity); the pages have a solid fill of their own too
     -- Escape key closes it
     tinsert(UISpecialFrames, "CCOptionsFrame")
 
@@ -1566,6 +1566,124 @@ function CC:OpenOptions()
     pages[2] = dispScroll
     local y = -2
 
+    local function NewSlider(label, lo, hi, step, lowText, highText, get, set, format)
+        local sl = d:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        sl:SetPoint("TOPLEFT", d, "TOPLEFT", 4, y)
+        sl:SetText(label)
+        local slider = CreateFrame("Slider", nil, d, "OptionsSliderTemplate")
+        slider:SetSize(200, 16)
+        slider:SetPoint("TOPLEFT", d, "TOPLEFT", 150, y - 2)
+        slider:SetMinMaxValues(lo, hi)
+        slider:SetValueStep(step)
+        slider:SetObeyStepOnDrag(true)
+        slider:SetValue(get())
+        slider.Text:SetText("")
+        slider.Low:SetText(lowText)
+        slider.High:SetText(highText)
+        local val = d:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        val:SetPoint("LEFT", slider, "RIGHT", 6, 0)
+        val:SetText(format(get()))
+        slider:SetScript("OnValueChanged", function(_, v)
+            if refreshing then val:SetText(format(v)) return end
+            set(v)
+            val:SetText(format(v))
+        end)
+        Track(function() slider:SetValue(get()); val:SetText(format(get())) end)
+        slider.label, slider.valueText = sl, val
+        y = y - 30
+        return slider
+    end
+
+    -- Looks (db.look, Essentials.lua): the frame style, background, border, font, headers and size of every CDC
+    -- window and dialog; a change restyles every open one at once. ElvUI loaded: its skin, these are off.
+    NewHeader(d, y, L["Looks"]); y = y - 24
+    local lookParts = {}   -- every Looks control and its label, greyed while ElvUI's skin is in use
+    local function LookPick(label, key, items)
+        local lbl = d:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        lbl:SetPoint("TOPLEFT", d, "TOPLEFT", 4, y - 4)
+        lbl:SetText(label)
+        local dd = NewDropdown(d, 150, y, 200, items, function() return CC:LookOptions()[key] end,
+            function(v) CC:SetLook(key, v) end)
+        Track(function() dd:Refresh() end)
+        lookParts[#lookParts + 1] = { dd, lbl }
+        y = y - 26
+        return dd
+    end
+    CC.lookPicks = {}
+    CC.lookPicks.style = LookPick(L["Frame style:"], "style", {
+        { value = "dialog", label = L["WoW dialog"] }, { value = "tooltip", label = L["WoW tooltip"] },
+        { value = "thin", label = L["WoW thin"] }, { value = "round", label = L["Rounded"] } })
+    CC.lookPicks.bg = LookPick(L["Background:"], "bg", {
+        { value = "dark", label = L["Dark"] }, { value = "black", label = L["Black"] },
+        { value = "class", label = L["Class colour, dimmed"] } })
+    y = y - 2
+    CC.lookPicks.alpha = NewSlider(L["Background opacity:"], 0.3, 1, 0.05, "30%", "100%",
+        function() return CC:LookOptions().alpha end, function(v) CC:SetLook("alpha", v) end,
+        function(v) return string.format("%.0f%%", v * 100) end)
+    lookParts[#lookParts + 1] = { CC.lookPicks.alpha, CC.lookPicks.alpha.label, slider = true }
+    local cbBorder, lBorder = NewCheck(d, 4, y, L["Border"], function() return CC:LookOptions().border end,
+        function(v) CC:SetLook("border", v) end)
+    CC.lookPicks.border = cbBorder
+    lookParts[#lookParts + 1] = { cbBorder, lBorder }
+    local edgePick = NewDropdown(d, 150, y, 200, {
+        { value = "style", label = L["The style's own"] }, { value = "class", label = L["Class colour"] },
+        { value = "blue", label = L["CDC blue"] }, { value = "gold", label = L["Gold"] } },
+        function() return CC:LookOptions().borderColor end, function(v) CC:SetLook("borderColor", v) end)
+    Track(function() edgePick:Refresh() end)
+    CC.lookPicks.borderColor = edgePick
+    lookParts[#lookParts + 1] = { edgePick }
+    y = y - 28
+    CC.lookPicks.text = LookPick(L["Text size:"], "text", {
+        { value = "small", label = L["Small"] }, { value = "normal", label = L["Normal"] },
+        { value = "large", label = L["Large"] } })
+    CC.lookPicks.font = LookPick(L["Font:"], "font", {
+        { value = "default", label = L["WoW default"] }, { value = "friz", label = L["Friz Quadrata"] },
+        { value = "arialn", label = L["Arial Narrow"] }, { value = "morpheus", label = L["Morpheus"] },
+        { value = "skurri", label = L["Skurri"] } })
+    CC.lookPicks.headers = LookPick(L["Section headers:"], "headers", {
+        { value = "gold", label = L["Gold text"] }, { value = "bar", label = L["Gold text on a bar"] } })
+    y = y - 2
+    -- the panel's Size: the same setting as the gear's Size slider (db.panel.scale), each shows the other's change
+    local sizeSlider = NewSlider(L["Panel size:"], 0.8, 1.5, 0.05, "80%", "150%",
+        function() return CC:PanelScale() end, function(v) CC:SetPanelScale(v) end,
+        function(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end)
+    CC.lookPicks.size = sizeSlider
+    CC.lookScaleSync = function()
+        if refreshing then return end
+        refreshing = true
+        sizeSlider:SetValue(CC:PanelScale())
+        sizeSlider.valueText:SetText(string.format("%d%%", math.floor(CC:PanelScale() * 100 + 0.5)))
+        refreshing = false
+    end
+    local resetLooks = NewButton(d, 4, y, 120, L["Reset looks"], function()
+        CC:ResetLook()
+        f.RefreshAll()
+    end)
+    CC.lookPicks.reset = resetLooks
+    lookParts[#lookParts + 1] = { resetLooks }
+    y = y - 28
+    local skinNote = NewNote(d, 4, y, CAW - 40, L["ElvUI's skin is in use: these looks are off while ElvUI is loaded."])
+    skinNote:SetTextColor(0.55, 0.55, 0.55)
+    CC.lookPicks.skinNote = skinNote
+    -- ElvUI loaded: every Looks choice greyed and the one dim line; else the line takes no room
+    Track(function()
+        local skinned = CC:LookSkinned()
+        for _, part in ipairs(lookParts) do
+            local w, lbl = part[1], part[2]
+            if part.slider then
+                w:EnableMouse(not skinned)
+                w:SetAlpha(skinned and 0.45 or 1)
+            elseif w.SetEnabled then
+                w:SetEnabled(not skinned)
+            end
+            if lbl then
+                if skinned then lbl:SetTextColor(0.5, 0.5, 0.5) else lbl:SetTextColor(1, 1, 1) end
+            end
+        end
+        skinNote:SetShown(skinned)
+    end)
+    y = y - (CC:LookSkinned() and 20 or 4)
+
     -- Layout: the one panel or separate windows. In Separate there is no panel and so no gear, so this is the
     -- way back (also /cdc panel). In a fight CC:SetPanelMode waits for its end; the choice shows as picked.
     NewHeader(d, y, L["Layout"]); y = y - 24
@@ -1648,32 +1766,6 @@ function CC:OpenOptions()
         function(v) CC.db.minDuration = v; CC:RefreshRows() end)
     y = y - rowH - 10
 
-    local function NewSlider(label, lo, hi, step, lowText, highText, get, set, format)
-        local sl = d:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        sl:SetPoint("TOPLEFT", d, "TOPLEFT", 4, y)
-        sl:SetText(label)
-        local slider = CreateFrame("Slider", nil, d, "OptionsSliderTemplate")
-        slider:SetSize(200, 16)
-        slider:SetPoint("TOPLEFT", d, "TOPLEFT", 150, y - 2)
-        slider:SetMinMaxValues(lo, hi)
-        slider:SetValueStep(step)
-        slider:SetObeyStepOnDrag(true)
-        slider:SetValue(get())
-        slider.Text:SetText("")
-        slider.Low:SetText(lowText)
-        slider.High:SetText(highText)
-        local val = d:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        val:SetPoint("LEFT", slider, "RIGHT", 6, 0)
-        val:SetText(format(get()))
-        slider:SetScript("OnValueChanged", function(_, v)
-            if refreshing then val:SetText(format(v)) return end
-            set(v)
-            val:SetText(format(v))
-        end)
-        Track(function() slider:SetValue(get()) end)
-        y = y - 30
-        return slider
-    end
     NewSlider(L["Panel opacity:"], 0.2, 1.0, 0.05, "20%", "100%",
         function() return CC.db.alpha or 0.9 end,
         function(v) CC.db.alpha = v; if CC.frame then CC.frame:SetAlpha(v) end end,

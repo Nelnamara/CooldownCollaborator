@@ -68,7 +68,8 @@ check("panel: holds all seven windows", held == #CC.WINDOWS, held)
 check("panel: a held window's title bar and close button are hidden", not CC.titleText:IsShown()
 	and not CC.frame.closeBtn:IsShown() and not CC.deadFrame.closeButton:IsShown())
 check("panel: a held window's backdrop is off", CC.frame:GetBackdrop() == nil and CC.essentialsFrame:GetBackdrop() == nil
-	and not CC.frame.cdcLook.fill.pieces.TL:IsShown() and not CC.frame.cdcLook.edge.pieces.C:IsShown())
+	and not CC.frame.cdcLook.fill.pieces.TL:IsShown() and not CC.frame.cdcLook.edge.pieces.C:IsShown()
+	and CC.frame.__backdrop == nil and CC.essentialsFrame.__backdrop == nil)
 check("panel: a held window doesn't drag", (function()
 	local before = CC.frame.__anchors and CC.frame.__anchors[1]
 	CC:StartWindowDrag("main")
@@ -205,7 +206,19 @@ tabs.essentials:GetScript("OnClick")(tabs.essentials)
 RunTimers()
 check("tabs: a tab click shows that part only", db.panel.tab == "essentials" and CC.essentialsFrame:IsShown()
 	and not CC.frame:IsShown() and p.stripGrip.key == "essentials")
+check("tabs: drawn from the game's tab art, the chosen one active", tabs.essentials.on and not tabs.main.on
+	and tabs.essentials.art[2]:GetTexture() == "Interface\\OptionsFrame\\UI-OptionsFrame-ActiveTab"
+	and tabs.main.art[1]:GetTexture() == "Interface\\OptionsFrame\\UI-OptionsFrame-InActiveTab" and tabs.main:GetHeight() == 22)
 CC:SetPanelTabs(false)
+CC:SetLook("headers", "bar")
+check("looks: headers on a bar: the game's header strip behind each folding header", heads.main.cdcHeadBar
+	and heads.main.cdcHeadBar:IsShown() and heads.main.cdcHeadBar:GetTexture() == CC.LOOK_HEADER_BAR)
+CC:SetLook("headers", "gold")
+check("looks: gold text: no bar", not heads.main.cdcHeadBar:IsShown())
+CC:SetLook("style", "round")
+check("looks: the panel takes a new frame style at once", p.__backdrop == nil and p.cdcLook.fill.pieces.C:IsShown())
+CC:SetLook("style", "dialog")
+check("looks: and back to the game's dialog", p.__backdrop and p.__backdrop.edgeFile == "Interface\\DialogFrame\\UI-DialogBox-Border")
 check("tabs: back to folding sections", not p.strip:IsShown() and heads.main:IsShown() and CC.frame:IsShown())
 
 ---------------------------------------------------------------- pulling parts out
@@ -270,7 +283,8 @@ check("separate: every window is its own again", CC.frame:GetParent() == UIParen
 	and next(CC.hostedBy) == nil)
 check("separate: title bars, close buttons and backdrops are back", CC.titleText:IsShown() and CC.frame.closeBtn:IsShown()
 	and CC.deadFrame.closeButton:IsShown() and CC.frame:GetBackdrop() == CC.ROUND_LOOK and CC.essentialsFrame:GetBackdrop() == CC.ROUND_LOOK
-	and CC.frame.cdcLook.fill.pieces.TL:IsShown() and CC.frame.cdcLook.edge.pieces.BR:IsShown())
+	and CC.frame.__backdrop and CC.frame.__backdrop.edgeFile == "Interface\\DialogFrame\\UI-DialogBox-Border"
+	and CC.essentialsFrame.__backdrop and not CC.frame.cdcLook.fill.pieces.TL:IsShown())
 check("separate: the joined block is where it was", db.blockX == blockX and CC.essentialsFrame.__anchors[1][2] == UIParent
 	and CC.frame.__anchors[1][2] == CC.essentialsFrame, CC.frame.__anchors[1] and tostring(CC.frame.__anchors[1][2]))
 check("separate: the main panel shows in the group as today", CC.frame:IsShown() and CC.essentialsFrame:IsShown())
@@ -443,15 +457,27 @@ check("settings: and puts them back", next(CC.looseWindows) == nil)
 
 ---------------------------------------------------------------- the pass 5 look (walk 24 Nov)
 Layout()
-check("look: title buttons 18 x 18", p.close:GetWidth() == 18 and p.away:GetHeight() == 18 and p.edge:GetWidth() == 18
-	and p.gear:GetWidth() == 18)
+check("look: the game's title buttons, 24 x 24, the gear 18", p.close:GetWidth() == 24 and p.away:GetHeight() == 24
+	and p.edge:GetWidth() == 24 and p.gear:GetWidth() == 18 and p.away.cdcArt == "Minimize" and p.edge.cdcArt == "Expand")
 local gr, er = Rect(p.gear), Rect(p.edge)
 check("look: the gear is its own button, set apart left of the others", gr and er and er[1] - gr[3] >= 8
-	and p.gear.icon:GetTexture() == CC.MEDIA .. "gear", gr and er and (er[1] - gr[3]))
+	and p.gear.icon:GetTexture() == CC.GEAR_TEX, gr and er and (er[1] - gr[3]))
+CC:SetPanelEdge("loose")
+check("look: loose, the edge button shows the way back", p.edge.cdcArt == "Collapse")
+CC:SetPanelEdge("left")
+check("look: folding headers: the game's plus (folded) and minus (open)", (function()
+	for key, h in pairs(heads) do
+		if h:IsShown() then
+			local want = db.panel.open[key] and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up"
+			if h.arrow:GetTexture() ~= want then return false end
+		end
+	end
+	return true
+end)())
 local gripsOK, nOpen, nShut = true, 0, 0
 for key, h in pairs(heads) do
 	if h:IsShown() then
-		if not (h.grip:IsShown() and h.grip:GetWidth() == 16 and h.grip.icon:GetTexture() == CC.MEDIA .. "grip") then gripsOK = false end
+		if not (h.grip:IsShown() and h.grip:GetWidth() == 16 and h.grip.icon:GetTexture() == CC.PANEL_GRIP_TEX) then gripsOK = false end
 		if db.panel.open[key] then nOpen = nOpen + 1 else nShut = nShut + 1 end
 	end
 end
@@ -460,9 +486,9 @@ check("look: every header has its 16 wide grip, open or folded", gripsOK and nOp
 check("look: a grip lights gold under the mouse", (function()
 	local g = heads.dead.grip
 	g:GetScript("OnEnter")(g)
-	local on = g.icon.__vertex[1] == 1
+	local on = math.abs(g.icon.__vertex[2] - 0.82) < 0.01
 	g:GetScript("OnLeave")(g)
-	return on and g.icon.__vertex[1] < 0.5
+	return on and g.icon.__vertex[2] == 1
 end)())
 check("look: headers 20 tall", heads.dead:GetHeight() == 20)
 check("look: docked on the left edge: square on that side", p.cdcLook.flush == "left")

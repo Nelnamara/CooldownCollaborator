@@ -166,5 +166,21 @@ CC:ApplyProfile({ panel = { mode = "panel" } })
 check("profiles: a profile from before a nested setting gets its default", db.panel.mode == "panel" and db.panel.width == "normal"
 	and db.board.state == "docked" and db.board ~= CC.DEFAULTS.board)
 
+---------------------------------------------------------------- the Looks (db.look)
+check("looks: an upgrade gets the Looks, a copy of the defaults", type(db.look) == "table" and db.look ~= CC.DEFAULTS.look
+	and db.look.style == "dialog" and db.look.alpha == 1 and db.look.border == true)
+check("looks: in a profile, like the panel", inProfile.look == true)
+db.look.style, db.look.font = "thin", "morpheus"
+local snap = CC:SnapshotProfile()
+check("looks: a profile saved now holds them", snap.look and snap.look.style == "thin" and snap.look.font == "morpheus"
+	and snap.look ~= db.look)
+CC:ApplyProfile({ look = { style = "tooltip" } })
+local p = CC.onePanel
+check("looks: a profile's Looks are applied, the rest filled, the open windows restyled", db.look.style == "tooltip"
+	and db.look.font == "default" and db.look.headers == "gold" and p and p.__backdrop
+	and p.__backdrop.edgeFile == "Interface\\Tooltips\\UI-Tooltip-Border")
+CC:ApplyProfile({})
+check("looks: a profile without them is the defaults", db.look.style == "dialog" and db.look ~= CC.DEFAULTS.look)
+
 check("no Lua errors", #ERRORS == 0, ERRORS[1])
 OUT(string.format("RESULT schema %s %s: checks %d, fails %d, lua errors %d", HARNESS_TOCFILE, FLAVOR, checks, fails, #ERRORS))

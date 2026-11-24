@@ -292,6 +292,16 @@ local DEFAULTS = {
         x     = 0,
         y     = 0,
     },
+    look = {                          -- Settings > Display > Looks: every CDC window and dialog (Essentials.lua)
+        style       = "dialog",       -- "dialog" (the game's dialog border), "tooltip", "thin" or "round" (CDC's own)
+        alpha       = 1,              -- the background's opacity, 0.3 to 1 (times the window's own)
+        bg          = "dark",         -- "dark" (the style's own), "black" or "class" (class colour, dimmed)
+        border      = true,           -- the border on or off
+        borderColor = "style",        -- "style" (the style's own), "class", "blue" (CDC blue) or "gold"
+        text        = "normal",       -- the windows' text: "small", "normal" or "large"
+        font        = "default",      -- "default" (each line its own), "friz", "arialn", "morpheus" or "skurri"
+        headers     = "gold",         -- section headers: "gold" text, or "bar" (gold text on the game's header strip)
+    },
     bossPart = {                      -- the boss part on the board and in the panel (Boss.lua)
         portrait     = true,
         health       = true,
@@ -312,7 +322,7 @@ CC.PART_BUILDERS = CC.PART_BUILDERS or {}
 
 -- Settings tables whose missing keys are filled one level in from the defaults (each is a set of named
 -- settings, never a list the player trims; a part folded shut is saved as false, never nil).
-CC.NESTED_DEFAULTS = { panel = true, board = true, bossPart = true }
+CC.NESTED_DEFAULTS = { panel = true, board = true, bossPart = true, look = true }
 
 -- A saved setting that is missing gets the default, a table as a copy: a save never shares a table with
 -- DEFAULTS, so editing one can't change what a new profile starts with. The nested settings tables above
