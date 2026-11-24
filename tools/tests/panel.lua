@@ -606,6 +606,26 @@ Click(greyLine.line)
 check("  nor one whose owner is dead", #CHATSENT == c0 + 2)
 M(1).dead = nil
 
+-- the way back to one panel: a small gear on the main panel's title bar, in Separate only
+do
+	local gear = CC.panelGearButton
+	CC:SetPanelMode("separate")
+	check("separate: the main panel has a small gear to put every window back in one panel",
+		gear ~= nil and gear.__shown and not CC:OnePanelMode())
+	local lines = {}
+	local oldAdd = rawget(GameTooltip, "AddLine")
+	rawset(GameTooltip, "AddLine", function(_, text) lines[#lines + 1] = text end)
+	CC.minimapBtn.__scripts.OnEnter(CC.minimapBtn)
+	rawset(GameTooltip, "AddLine", oldAdd)
+	local named = false
+	for _, t in ipairs(lines) do if t == "/cdc panel or /cdc separate: switch the layout" then named = true end end
+	check("  the minimap tooltip names the layout switch", named)
+	gear.__scripts.OnClick(gear)
+	check("  clicking it makes the one panel, and the gear goes", CC:OnePanelMode() and not gear.__shown)
+	CC:SetPanelMode("separate")
+	check("  and it is back in Separate", gear.__shown and not CC:OnePanelMode())
+end
+
 check("no Lua errors", #ERRORS == 0, ERRORS[1])
 OUT(string.format("RESULT panel %s %s: checks %d, fails %d, lua errors %d",
 	HARNESS_TOCFILE, FLAVOR, checks, fails, #ERRORS))

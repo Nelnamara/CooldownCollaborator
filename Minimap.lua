@@ -58,6 +58,7 @@ function CC:BuildMinimapButton()
         else
             GameTooltip:AddLine(L["Right-click: Open settings"], 1, 1, 1)
         end
+        GameTooltip:AddLine(L["/cdc panel or /cdc separate: switch the layout"], 1, 1, 1)
         GameTooltip:AddLine(L["Drag: Reposition button"], 0.7, 0.7, 0.7)
         GameTooltip:Show()
     end)

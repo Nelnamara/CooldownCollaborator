@@ -1197,8 +1197,13 @@ function CC:OpenOptions()
         tile = true, tileSize = 32, edgeSize = 24,
         insets = { left = 8, right = 8, top = 8, bottom = 8 },
     })
-    f:SetBackdropColor(0.06, 0.06, 0.10, 0.97)
+    f:SetBackdropColor(0.06, 0.06, 0.10, 1)
     f:SetBackdropBorderColor(0.4, 0.4, 0.6, 1)
+    -- a solid floor under the backdrop's texture, so no other window shows through the settings
+    local solid = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+    solid:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -4)
+    solid:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -4, 4)
+    solid:SetColorTexture(0.06, 0.06, 0.10, 1)
     -- Escape key closes it
     tinsert(UISpecialFrames, "CCOptionsFrame")
 
@@ -1342,8 +1347,12 @@ function CC:OpenOptions()
         tile = true, tileSize = 16, edgeSize = 8,
         insets = { left = 2, right = 2, top = 2, bottom = 2 },
     })
-    contentArea:SetBackdropColor(0.04, 0.04, 0.07, 0.8)
+    contentArea:SetBackdropColor(0.04, 0.04, 0.07, 1)
     contentArea:SetBackdropBorderColor(0.25, 0.25, 0.35, 0.8)
+    local contentSolid = contentArea:CreateTexture(nil, "BACKGROUND", nil, -8)
+    contentSolid:SetPoint("TOPLEFT", contentArea, "TOPLEFT", 2, -2)
+    contentSolid:SetPoint("BOTTOMRIGHT", contentArea, "BOTTOMRIGHT", -2, 2)
+    contentSolid:SetColorTexture(0.04, 0.04, 0.07, 1)
     local CAW = contentArea:GetWidth() - 8
     local CAH = contentArea:GetHeight() - 8
 
@@ -1399,9 +1408,8 @@ function CC:OpenOptions()
         return math.max(fs:GetStringHeight() or 0, lines * lineH)
     end
 
-    local intro = NewNote(startPage, 4, -2, CAW - 16,
-        L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Pick a window to see what it shows."])
-    local INTRO_H = TextHeight(intro, L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Pick a window to see what it shows."], CAW - 16, 6.5, 13)
+    local intro = NewNote(startPage, 4, -2, CAW - 16, L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Pick a window to see what it shows. Settings > Display (or /cdc panel) puts them in one panel."])
+    local INTRO_H = TextHeight(intro, L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Each window is a part of the panel on the left; pick one to see it. Settings > Display (or /cdc separate) gives each window its own place."], CAW - 16, 6.5, 13)
     local TOP_Y = -(INTRO_H + 12)
 
     -- left: the windows, each with its On tick
@@ -1562,8 +1570,8 @@ function CC:OpenOptions()
     startPage.refresh = function()
         -- in the one panel every window is one of its parts (Panel.lua)
         intro:SetText(HeldInPanel(CC)
-            and L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Each window is a part of the panel on the left; pick one to see it."]
-            or L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Pick a window to see what it shows."])
+            and L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Each window is a part of the panel on the left; pick one to see it. Settings > Display (or /cdc separate) gives each window its own place."]
+            or L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Pick a window to see what it shows. Settings > Display (or /cdc panel) puts them in one panel."])
         for _, row in ipairs(rows) do
             row.on:SetChecked(CC:WindowIsOn(row.window))
         end
@@ -1582,6 +1590,18 @@ function CC:OpenOptions()
     local dispScroll, d = NewPage(true)
     pages[2] = dispScroll
     local y = -2
+
+    -- Layout: the one panel or separate windows. In Separate there is no panel and so no gear, so this is the
+    -- way back (also /cdc panel). In a fight CC:SetPanelMode waits for its end; the choice shows as picked.
+    NewHeader(d, y, L["Layout"]); y = y - 24
+    local _, _, layoutH = NewChoice(d, 4, y, {
+        { label = L["One panel"], value = "panel" },
+        { label = L["Separate"], value = "separate" },
+    }, 110, function() return CC.panelQueuedMode or (CC:OnePanelMode() and "panel" or "separate") end,
+        function(v) CC:SetPanelMode(v) end)
+    y = y - layoutH - 4
+    NewNote(d, 4, y, CAW - 40, L["One panel: every window is a part of one panel on the left. Separate: every window is its own window. /cdc panel or /cdc separate switches too."])
+    y = y - 34
 
     NewHeader(d, y, L["Panel"]); y = y - 24
     NewCheck(d, 4, y, L["Show ready cooldowns"], function() return CC.db.showReady end,

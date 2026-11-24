@@ -834,6 +834,32 @@ function CC:BuildUI()
     close:SetScript("OnLeave", function() GameTooltip:Hide() end)
     self.closeButton = close
 
+    -- Back to one panel: a small title button, only in Separate (the panel has its own gear). It is not in
+    -- ccChrome (the panel would show it with the rest); CC:SyncPanelGear shows it out of combat only.
+    local gear = CreateFrame("Button", nil, frame)
+    gear:SetSize(13, 13)
+    gear:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -38, -6)
+    local gearBg = gear:CreateTexture(nil, "BACKGROUND")
+    gearBg:SetAllPoints()
+    gearBg:SetColorTexture(1, 1, 1, 0.07)
+    local gearIcon = gear:CreateTexture(nil, "ARTWORK")
+    gearIcon:SetPoint("TOPLEFT", gear, "TOPLEFT", 1, -1)
+    gearIcon:SetPoint("BOTTOMRIGHT", gear, "BOTTOMRIGHT", -1, 1)
+    gearIcon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
+    gearIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    gearIcon:SetVertexColor(0.7, 0.7, 0.7)
+    gear:SetScript("OnEnter", function(widget)
+        gearIcon:SetVertexColor(1, 1, 1)
+        GameTooltip:SetOwner(widget, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(L["Put every window back in one panel"])
+        GameTooltip:AddLine(L["Same as /cdc panel."], 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+    end)
+    gear:SetScript("OnLeave", function() gearIcon:SetVertexColor(0.7, 0.7, 0.7); GameTooltip:Hide() end)
+    gear:SetScript("OnClick", function() CC:SetPanelMode("panel") end)
+    gear:Hide()
+    self.panelGearButton = gear
+
     -- Divider line under title
     local divider = frame:CreateTexture(nil, "BACKGROUND")
     divider:SetHeight(1)
@@ -863,6 +889,11 @@ function CC:BuildUI()
 
     frame:Hide()
     self.frame = frame
+    if not self.panelGearHooked and hooksecurefunc and type(self.ApplyPanelMode) == "function" then
+        self.panelGearHooked = true
+        hooksecurefunc(self, "ApplyPanelMode", function() CC:SyncPanelGear() end)
+    end
+    self:SyncPanelGear()
 
     -- 0.5s ticker keeps timers refreshed while frame is visible
     C_Timer.NewTicker(CC.TICK_RATES.panel[1], function()
@@ -873,6 +904,19 @@ function CC:BuildUI()
 
     self:UpdateLock()
     self:LayoutBlock()
+end
+
+-- Shows the back-to-one-panel button in Separate, hides it in the panel. A fight leaves it as it is (the
+-- main panel holds a secure frame); the end of the fight runs ApplyPanelMode, which comes back here.
+function CC:SyncPanelGear()
+    local gear, frame = self.panelGearButton, self.frame
+    if not gear or not frame or InCombatLockdown() then return end
+    local on = not (self.OnePanelMode and self:OnePanelMode())
+    gear:SetShown(on)
+    if self.lustText then
+        self.lustText:ClearAllPoints()
+        self.lustText:SetPoint("TOPRIGHT", frame, "TOPRIGHT", on and -54 or -38, -5)
+    end
 end
 
 -------------------------------------------------------------------------------
