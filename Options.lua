@@ -2072,91 +2072,15 @@ function CC:OpenOptions()
     end
 
     NewHeader(pl, y, L["Raid cooldown plan"]); y = y - 24
-    local planLbl = pl:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    planLbl:SetPoint("TOPLEFT", pl, "TOPLEFT", 4, y - 3)
-    planLbl:SetText(L["Plan:"])
-    local planName = NewEdit(pl, 44, y, 130, "")
-    local planSaved = pl:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    local planStatus = pl:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    local function SayPlans()
-        local names = {}
-        for n in pairs(CC.db.plans or {}) do names[#names + 1] = n end
-        table.sort(names)
-        planSaved:SetText(string.format(L["Saved: %s"], #names > 0 and table.concat(names, ", ") or L["none"])
-            .. (CC:ActivePlanName() and ("   " .. string.format(L["Active: %s"], tostring(CC:ActivePlanName()))) or ""))
-    end
-    local PLAN_ROWS = 14
-    local planRows = {}
-    local function PlanInputs()
-        local inputs = {}
-        for i = 1, PLAN_ROWS do
-            local r = planRows[i]
-            inputs[i] = { trigger = r.trigger:GetText(), player = r.player:GetText(), spell = r.spell:GetText() }
-        end
-        return inputs
-    end
-    local function ShowPlan(plan)
-        local inputs = plan and CC:PlanInputsFromRows(plan.rows) or {}
-        for i = 1, PLAN_ROWS do
-            local r, v = planRows[i], inputs[i] or {}
-            r.trigger:SetText(v.trigger or ""); r.player:SetText(v.player or ""); r.spell:SetText(v.spell or "")
-        end
-    end
-    NewButton(pl, 180, y + 1, 52, L["Load"], function()
-        local plan = CC.db.plans[Trim(planName:GetText())]
-        ShowPlan(plan)
-        planStatus:SetText(plan and L["Loaded."] or ("|cFFFF4444" .. L["No plan by that name."] .. "|r"))
-    end)
-    NewButton(pl, 234, y + 1, 52, L["Save"], function()
-        local ok, n, skipped = CC:SavePlan(planName:GetText(), PlanInputs())
-        local saved
-        if ok then
-            if skipped > 0 then
-                saved = string.format(n == 1 and L["Saved %d row, %d skipped (a part is missing)."] or L["Saved %d rows, %d skipped (a part is missing)."], n, skipped)
-            else
-                saved = string.format(n == 1 and L["Saved %d row."] or L["Saved %d rows."], n)
-            end
-        end
-        planStatus:SetText(saved or ("|cFFFF4444" .. L["Give the plan a name first."] .. "|r"))
-        SayPlans()
-    end)
-    NewButton(pl, 288, y + 1, 56, L["Delete"], function()
-        CC:ClearActivePlan(Trim(planName:GetText()))
-        CC.db.plans[Trim(planName:GetText())] = nil
-        SayPlans()
-    end)
-    NewButton(pl, 346, y + 1, 56, L["Share"], function()
-        local name = Trim(planName:GetText())
-        if CC.db.plans[name] then CC:SharePlan(name) end
-        SayPlans()
-    end)
-    NewButton(pl, 404, y + 1, 84, L["Make active"], function()
-        local name = Trim(planName:GetText())
-        if CC.db.plans[name] then CC:SetActivePlan(name) end
-        SayPlans()
-    end)
-    y = y - 26
-    planSaved:SetPoint("TOPLEFT", pl, "TOPLEFT", 4, y)
-    planSaved:SetWidth(CAW - 40)
-    planSaved:SetJustifyH("LEFT")
-    y = y - 16
-    NewNote(pl, 4, y, CAW - 40, L["A row: when (a boss timer's text, or the time into the fight like 1:30), who, and which spell. The player gets a prompt as it comes up. Share sends it to the group (leader or assist)."])
-    y = y - 42
-    for _, h in ipairs({ { 4, L["When"] }, { 176, L["Player"] }, { 300, L["Spell"] } }) do
-        local l = pl:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        l:SetPoint("TOPLEFT", pl, "TOPLEFT", h[1] + 6, y)
-        l:SetText(h[2])
-    end
-    y = y - 16
-    for i = 1, PLAN_ROWS do
-        planRows[i] = {
-            trigger = NewEdit(pl, 4, y, 166), player = NewEdit(pl, 176, y, 118), spell = NewEdit(pl, 300, y, 150),
-        }
-        y = y - 22
-    end
-    planStatus:SetPoint("TOPLEFT", pl, "TOPLEFT", 4, y)
-    y = y - 22
-    SayPlans()
+    -- the plan editor (PlanEditor.lua): the bosses, their plans, one line per boss cast
+    local editor = CC:BuildPlanEditor(pl, CAW - 40)
+    editor:SetPoint("TOPLEFT", pl, "TOPLEFT", 4, y)
+    editor.showTab = function() ShowPage(5) end
+    CC.planEditor = editor
+    Track(function() editor:Reload() end)
+    planScroll:HookScript("OnShow", function() editor:Reload() end)
+    editor:Reload(true)
+    y = y - CC.PLAN_EDITOR_H - 8
 
     NewHeader(pl, y, L["Rotation order"]); y = y - 24
     NewNote(pl, 4, y, CAW - 40, L["A spell several players take in turn. The panel numbers the rows in this order; the group gets it when you lead or assist."])

@@ -1,0 +1,283 @@
+-- The plan editor on the Plans tab (PlanEditor.lua, raid lead lane E): the boss list (the instance's, or the
+-- bosses CDC knows, and No boss), each boss's plans, a line per boss cast, three suggestions and more..., Skip,
+-- filling moving on, Fill it for me with locks and Fill again, the late check, From your best pull, Last
+-- week's plan fixed for tonight, Take turns, Bring in a note (pasted and from the addon), Save, Make active,
+-- Share, the timeline hook, and CC:OpenPlanEditor (Settings on this tab; in a fight it waits for the end).
+-- node tools/tests/run.js <addon folder> <interface> tools/tests/planeditor.lua <toc file>
+dofile(HARNESS_DIR .. "/wow.lua")
+local checks, fails = 0, 0
+local function check(label, ok, detail)
+	checks = checks + 1
+	if not ok then fails = fails + 1 end
+	OUT(string.format("  %-4s %s %s", ok and "ok" or "FAIL", label, detail ~= nil and tostring(detail) or ""))
+end
+OUT(string.format("[planeditor %s %s]", HARNESS_TOCFILE, FLAVOR))
+
+LoadTOC(HARNESS_TOCFILE)
+Login()
+local db = CC.db
+check("load and login: no Lua errors", #ERRORS == 0, ERRORS[1])
+
+local function full(n) return n .. "-Realm" end
+local function Raid(list)
+	GROUP = {}
+	STUB_IN_RAID = #list >= 5
+	for i, m in ipairs(list) do
+		GROUP[i] = { unit = (STUB_IN_RAID and "raid" or "party") .. i, name = m[1], realm = "Realm", class = m[2],
+			guid = string.format("Player-1-8%05d", i) }
+	end
+	FireEvent("GROUP_ROSTER_UPDATE")
+end
+
+-- a made-up raid's spells (every client), and a boss with learned casts
+local function Spell(id, name, class, kind, cd) CC.SpellData[id] = { name = name, class = class, kind = kind, duration = cd, icon = 134400 } end
+Spell(990001, "Spirit Link", "SHAMAN", "raid", 180)
+Spell(990002, "Aura Mastery", "PALADIN", "raid", 180)
+Spell(990003, "Rally", "WARRIOR", "raid", 180)
+Spell(990005, "Darkness", "WARLOCK", "raid", 300)
+Spell(990011, "Pain Supp", "PRIEST", "external", 180)
+Spell(990012, "Sacrifice", "PALADIN", "external", 120)
+Spell(990021, "Lust", "SHAMAN", "lust", 600)
+local SLT, AM, RALLY, DARK, PS, SAC, LUST = 990001, 990002, 990003, 990005, 990011, 990012, 990021
+-- only the made-up spells, so the lists are the same on every client
+for id, d in pairs(CC.SpellData) do
+	if id < 990000 and (d.kind == "raid" or d.kind == "external" or d.kind == "lust") then db.disabledSpells[id] = true end
+end
+Raid({ { "Kaelra", "SHAMAN" }, { "Liora", "PALADIN" }, { "Brakka", "WARRIOR" }, { "Vexis", "WARLOCK" }, { "Seraphine", "PRIEST" } })
+local BOSS, HC = 2902, 15
+CC:LearnBossTimes(BOSS, HC, { ["Hollow Wail"] = { 45, 105, 165, 225 }, ["Shattering Grasp"] = { 90, 170 }, ["Soul Tide"] = { 120 } })
+CC.BossAbilities = function(_, boss)
+	if boss == BOSS then
+		return { { name = "Hollow Wail", tags = { "Healer" } }, { name = "Shattering Grasp", tags = { "Tank" } },
+			{ name = "Soul Tide", tags = { "Healer", "Deadly" } } }
+	end
+end
+
+---------------------------------------------------------------- the boss list
+local list, picked = CC:PlanEditorBosses()
+check("bosses: a boss known only from its learned times, and No boss", #list == 2 and list[1].name == "Boss 2902"
+	and list[2].none and picked == 1, #list)
+db.plans = { ["Vex old"] = { rows = { { timer = "Hollow Wail (1)", player = full("Liora"), spellID = AM } }, boss = BOSS,
+	difficulty = HC, bossName = "Vexmora", at = 100 } }
+db.pulls = { { at = time(), encounter = 3001, difficulty = HC, boss = "Garrosk", entries = {} } }
+CC.nextBoss = { id = BOSS, difficulty = HC }
+list, picked = CC:PlanEditorBosses()
+check("bosses: from saved plans and pulls, by name, and No boss", #list == 3 and list[1].name == "Garrosk"
+	and list[2].name == "Vexmora" and list[3].none, #list)
+check("bosses: the boss about to be pulled is picked", picked == 2)
+check("difficulty: the boss about to be pulled", CC:PlanEditorDifficulty(list[2]) == HC)
+CC.InstanceBosses = function()
+	return { { id = 3001, name = "Garrosk", killed = true }, { id = BOSS, name = "Vexmora" }, { id = 3003, name = "The Choir" } }
+end
+list, picked = CC:PlanEditorBosses()
+check("bosses: the instance's, starting on the next one not killed; no No boss without a plan for none",
+	#list == 3 and list[1].killed and picked == 2 and not list[3].none, #list)
+db.plans.Loose = { rows = { { at = 30, player = full("Brakka"), spellID = RALLY } }, at = 50 }
+list = CC:PlanEditorBosses()
+check("bosses: No boss after them when a plan has none", #list == 4 and list[4].none)
+
+---------------------------------------------------------------- opening it
+CC:OpenOptions()
+local ed = CC.planEditor
+check("the editor is on the Plans tab", ed ~= nil and #ERRORS == 0, ERRORS[1])
+CC.optionsFrame:Hide()
+FireEvent("PLAYER_REGEN_DISABLED")
+local before = #PRINTS
+check("in a fight: it says the editor opens after the fight", CC:OpenPlanEditor() == false and #PRINTS == before + 1
+	and PRINTS[#PRINTS]:find("after the fight", 1, true) and not CC.optionsFrame:IsShown())
+FireEvent("PLAYER_REGEN_ENABLED")
+check("the fight over: it opens on the Plans tab with the next boss", CC.optionsFrame:IsShown() and CC.optionsFrame.page == 5
+	and ed:Boss().id == BOSS and ed.name == "Vex old", tostring(ed.name))
+check("  and opens once (no second wait)", #ERRORS == 0, ERRORS[1])
+CC.optionsFrame:Hide()
+check("out of a fight it opens at once", CC:OpenPlanEditor() == true and CC.optionsFrame:IsShown() and CC.optionsFrame.page == 5)
+
+---------------------------------------------------------------- the list
+local function lineOf(label, nth)
+	nth = nth or 1
+	for i, it in ipairs(ed.items) do
+		local s = it.slot and ed.slots[it.slot]
+		if s and s.label == label then
+			nth = nth - 1
+			if nth == 0 then
+				ed.offset = math.max(0, i - 1)
+				ed:Refresh()
+				return i - ed.offset, it
+			end
+		end
+	end
+end
+check("lines: one per boss cast and the pull", #ed.slots == 8 and #ed.items == 8, #ed.items)
+local first = ed.lines[1]
+check("lines: the pull first, then the casts with their time and role marks", first:IsShown()
+	and ed.lines[2].time:GetText() == "0:45" and ed.lines[2].ability:GetText():find("Hollow Wail (1)", 1, true)
+	and ed.lines[2].ability:GetText():find("Healer", 1, true), ed.lines[2].ability:GetText())
+check("lines: a filled slot shows the call", ed.lines[2].call:GetText():find("Aura Mastery", 1, true))
+check("lines: the first empty slot is being filled (the pull)", ed.cur == 1 and ed.lines[1].call:GetText():find("pick one below", 1, true))
+check("picker: the pull offers the lust", ed.sugButtons[1]:IsShown() and ed.sugButtons[1]:GetText():find("Lust", 1, true)
+	and not ed.sugButtons[2]:IsShown())
+ed:Do("suggest", 1)
+check("picking a suggestion fills the slot and moves to the next empty one", ed.plan.rows[2] and ed.plan.rows[2].spellID == LUST
+	and ed.plan.rows[2].at == 0 and ed.curSlot and ed.curSlot.label == "Shattering Grasp (1)", ed.curSlot and ed.curSlot.label)
+check("picker: a Tank hit offers externals, with why", ed.sugButtons[1]:GetText():find("Pain Supp", 1, true)
+	and ed.sugButtons[2]:GetText():find("Sacrifice", 1, true) and ed.sugButtons[1].why:GetText() == "not used yet")
+ed:Do("skip")
+check("Skip moves on and marks the slot", ed.curSlot.label == "Hollow Wail (2)" and ed.skip["Shattering Grasp (1)"])
+local li = lineOf("Shattering Grasp (1)")
+check("  the skipped line says so, and its x takes the skip back", ed.lines[li].call:GetText():find("skipped", 1, true)
+	and ed.lines[li].clear:IsShown())
+ed:Do("clear", li)
+check("  skip cleared", not ed.skip["Shattering Grasp (1)"])
+ed.offset = 0
+ed:Refresh()
+li = lineOf("Soul Tide (1)")
+ed:Do("line", li)
+check("clicking a line picks it; a Deadly cast offers the big one first", ed.curSlot.label == "Soul Tide (1)"
+	and ed.sugButtons[1]:GetText():find("Darkness", 1, true) and ed.sugButtons[1].why:GetText() == "big heal")
+ed:Do("more")
+check("more...: every spell that fits", ed.mode == "more" and #ed.items == 4, #ed.items)
+ed:Do("line", 2)
+check("  picking one there fills the slot and comes back", ed.mode == "rows" and (function()
+	for _, r in ipairs(ed.plan.rows) do if r.timer == "Soul Tide (1)" then return true end end
+end)())
+
+---------------------------------------------------------------- the late check
+ed.plan.rows[#ed.plan.rows + 1] = { timer = "Hollow Wail (2)", player = full("Liora"), spellID = AM }
+ed:Refresh()
+check("late: a call that won't be back is counted in the footer", ed.footer:GetText():find("1 call won't be back", 1, true),
+	ed.footer:GetText())
+li = lineOf("Hollow Wail (2)")
+check("  and its line is red, with a tip", ed.lines[li].call:GetText():find("|cFFFF4444Aura Mastery", 1, true)
+	and ed.lines[li].tip ~= nil)
+ed:Do("clear", li)
+check("clearing it: none late", not ed.footer:GetText():find("won't be back", 1, true), ed.footer:GetText())
+
+---------------------------------------------------------------- Fill it for me
+ed:Do("fill")
+local _, nLate = CC:PlanLateRows(ed.plan, ed.slots)
+check("Fill it for me: every slot with something back, none late", #ed.plan.rows >= 7 and nLate == 0
+	and ed.footer:GetText():find("Every call is back in time", 1, true), ed.footer:GetText())
+local keepAt
+for i, r in ipairs(ed.plan.rows) do if r.timer == "Hollow Wail (3)" then keepAt = i end end
+local keptRow = ed.plan.rows[keepAt]
+local lockLine
+for i, it in ipairs(ed.items) do
+	if it.row == keepAt then lockLine = i - ed.offset end
+end
+ed:Do("lock", lockLine)
+check("lock: the line shows it kept", ed.locks[keepAt] and ed.lines[lockLine].lock.text:GetText():find("kept", 1, true))
+ed:Do("again")
+local still
+for _, r in ipairs(ed.plan.rows) do
+	if r.timer == "Hollow Wail (3)" then still = r.spellID == keptRow.spellID and r.player == keptRow.player end
+end
+check("Fill again keeps the locked call and stays locked", still and next(ed.locks) ~= nil and ed.footer:GetText():find("1 kept", 1, true),
+	ed.footer:GetText())
+
+---------------------------------------------------------------- save, make active, share
+ed.nameBox:SetText("Vex HC")
+ed:Do("save")
+local saved = db.plans["Vex HC"]
+check("Save: under the name, with boss, boss name and difficulty", saved and saved.boss == BOSS and saved.bossName == "Vexmora"
+	and saved.difficulty == HC and #saved.rows == #ed.plan.rows and ed.status:GetText():find("Saved", 1, true))
+check("  and it is listed under the boss", ed.planButtons[1].text:GetText():find("Vex HC", 1, true))
+ed:Do("active")
+check("Make active: the boss's active plan", db.activePlans[CC:PlanKey(BOSS, HC)] == "Vex HC"
+	and ed.planButtons[1].text:GetText():find("active", 1, true))
+local sentBefore = #SENT
+ed:Do("share")
+local sharedP = false
+for i = sentBefore + 1, #SENT do if SENT[i].msg:match("^P:2:") then sharedP = true end end
+RunTimers(); Advance(5)
+for i = sentBefore + 1, #SENT do if SENT[i].msg:match("^P:2:") then sharedP = true end end
+check("Share: the plan goes to the group", sharedP)
+ed.nameBox:SetText("")
+ed:Do("save")
+check("Save with no name says so", ed.status:GetText():find("name first", 1, true))
+
+---------------------------------------------------------------- from your best pull
+db.pulls[#db.pulls + 1] = { at = time(), encounter = BOSS, difficulty = HC, boss = "Vexmora", success = false, length = 240, entries = {
+	{ t = 2, owner = full("Kaelra"), spellID = LUST }, { t = 46, owner = full("Liora"), spellID = AM },
+	{ t = 92, owner = full("Seraphine"), spellID = PS }, { t = 200, owner = full("Brakka"), spellID = RALLY } } }
+ed:Do("frompull")
+check("From your best pull: the pull's cooldowns, each with the cast it lands on", ed.mode == "pull" and #ed.items == 4
+	and ed.lines[2].ability:GetText():find("Hollow Wail (1)", 1, true) and ed.lines[4].ability:GetText():find("no boss cast near", 1, true))
+ed:Do("lock", 3)
+check("  unticking one", ed.pullOff[3] and ed.sugButtons[1]:GetText():find("(3)", 1, true), ed.sugButtons[1]:GetText())
+ed:Do("suggest", 1)
+check("  making the plan: on the casts, the rest said", ed.mode == "rows" and #ed.plan.rows == 2 and ed.name == nil
+	and ed.status:GetText():find("1 left out", 1, true), ed.status:GetText())
+
+---------------------------------------------------------------- last week's plan, fixed for tonight
+db.plans["Vex last week"] = { rows = { { timer = "Hollow Wail (1)", player = full("Juniper"), spellID = AM },
+	{ timer = "Hollow Wail (2)", player = full("Kaelra"), spellID = SLT } }, boss = BOSS, difficulty = HC, at = time() + 10 }
+ed:Do("lastweek")
+check("Last week's plan: the newest one, with an absent player's call swapped", ed.name == "Vex last week"
+	and ed.plan.rows[1].player ~= full("Juniper") and ed.swaps[1] ~= nil and ed.status:GetText():find("1 call changed", 1, true),
+	ed.status:GetText())
+li = lineOf("Hollow Wail (1)")
+check("  the swapped line is marked, its tip says who it was for", ed.lines[li].call:GetText():find("|cFFF2C14E", 1, true)
+	and ed.lines[li].tip and ed.lines[li].tip[2]:find("Juniper", 1, true))
+check("  last week's saved plan isn't changed until Save", db.plans["Vex last week"].rows[1].player == full("Juniper"))
+
+---------------------------------------------------------------- take turns
+ed:Do("turns")
+check("Take turns: the first ability and its spells", ed.mode == "turns" and #ed.items == 4
+	and ed.modeButtons[1]:GetText():find("Hollow Wail", 1, true))
+ed:Do("line", 1); ed:Do("line", 2)
+check("  two spells take turns, numbered", #ed.turnOrder == 2 and ed.lines[1].time:GetText():find("1", 1, true)
+	and ed.footer:GetText() ~= "")
+ed:Do("suggest", 1)
+local wails = 0
+for _, r in ipairs(ed.plan.rows) do if r.timer and r.timer:find("Hollow Wail", 1, true) then wails = wails + 1 end end
+check("  used for every Hollow Wail", ed.mode == "rows" and wails >= 3, wails)
+
+---------------------------------------------------------------- bring in a note
+ed:Do("note")
+check("Bring in a note: the text box and the two kinds", ed.mode == "note" and ed.noteScroll:IsShown()
+	and ed.modeButtons[1]:IsShown() and ed.modeButtons[2]:IsShown())
+ed:Do("notekind", "aa")
+ed.noteBox:SetText("{skull} On pull: Kaelra {spell 990021}\nHollow Wail 2: Liora {spell 990002}\nJuniper {spell 990001}")
+ed:Do("noteread")
+check("  Read it: the calls read and what was left out", #ed.noteRows == 2 and #ed.noteNotes == 1 and #ed.items == 3
+	and ed.footer:GetText():find("2 calls read, 1 left out", 1, true), ed.footer:GetText())
+check("  Read from the addon: off without the addon", not ed.modeButtons[3]:IsEnabled())
+ed:Do("suggest", 1)
+check("  Replace the plan", ed.mode == "rows" and #ed.plan.rows == 2 and ed.status:GetText():find("Angry Assignments", 1, true))
+VMRT = { Note = { Text1 = "{time:1:45}Liora {spell:990002}" } }
+ed:Do("note")
+ed:Do("notekind", "mrt")
+check("  MRT: the addon's note is there to read", ed.noteBox:GetText() == VMRT.Note.Text1 and ed.modeButtons[3]:IsEnabled())
+ed:Do("notelive")
+ed:Do("suggest", 2)
+check("  Add to the plan", #ed.plan.rows == 3 and ed.plan.rows[3].at == 105)
+VMRT = nil
+
+---------------------------------------------------------------- the timeline hook, other bosses, keeping work
+check("no timeline button without the timeline view", not ed.timelineBtn:IsShown())
+local opened
+CC.OpenPlanTimeline = function(_, plan) opened = plan end
+ed:Refresh()
+ed:Do("timeline")
+check("the timeline button calls CC:OpenPlanTimeline with the plan", ed.timelineBtn:IsShown() and opened == ed.plan)
+CC.OpenPlanTimeline = nil
+local rowsNow = #ed.plan.rows
+CC.optionsFrame:Hide(); CC.optionsFrame:Show()
+CC.planEditor:Reload()
+check("switching away and back keeps the plan being made", #ed.plan.rows == rowsNow and ed:Boss().id == BOSS)
+ed:Do("boss", 1)
+check("a killed boss with no plan: a new plan named for it", ed:Boss().id == 3001 and ed.name == nil
+	and ed.nameBox:GetText() == "Garrosk" and #ed.slots == 1)
+ed:Do("boss", 4)
+check("No boss: its plans, the calls at their time", ed:Boss().none and ed.name == "Loose" and #ed.items == 2
+	and ed.lines[2].time:GetText() == "0:30", #ed.items)
+ed:Do("new")
+check("New plan: empty, its own name", ed.name == nil and #ed.plan.rows == 0 and ed.nameBox:GetText() == "Raid plan")
+ed:Do("boss", 2)
+ed.nameBox:SetText("Vex HC")
+ed:Do("delete")
+check("Delete: gone, and no longer active", db.plans["Vex HC"] == nil and db.activePlans[CC:PlanKey(BOSS, HC)] == nil)
+
+CC.InstanceBosses, CC.BossAbilities, CC.nextBoss = nil, nil, nil
+check("no Lua errors", #ERRORS == 0, ERRORS[1])
+OUT(string.format("RESULT planeditor %s %s: checks %d, fails %d, lua errors %d", HARNESS_TOCFILE, FLAVOR, checks, fails, #ERRORS))
