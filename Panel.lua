@@ -1382,10 +1382,7 @@ function CC:RefreshOnePanel(now)
         end
         SetBadge(tab.badge, Count(self.deaths))
     end
-    if p:IsShown() then
-        self:LayoutOnePanel()
-        self:RecordPanelDiag()   -- debug
-    end
+    if p:IsShown() then self:LayoutOnePanel() end
     RefreshLooseWindows(self, wanted)   -- put away, the loose parts stay where they were put
 end
 
@@ -1853,84 +1850,3 @@ end)
 hooksecurefunc(CC, "ResetWindow", function(self, w)
     if w and self:WindowHosted(w.key) then self:RefreshOnePanel(true) end
 end)
-
--- debug begin: the walk-fix recorder (24 Nov). The one panel showed an empty box in the game but not in the stub
--- client, so its real state goes into the saved settings (CooldownCollaboratorDB.panelDiag) at most every 2 s,
--- and CDC's own Lua errors into panelDiag.errors; read from the SavedVariables file after a /reload. Remove once
--- the bug is found.
-local diagAt = -100
-local function R(f)
-    if not f then return "nil" end
-    local ok, out = pcall(function()
-        local l, t, w, h = f:GetLeft(), f:GetTop(), f:GetWidth(), f:GetHeight()
-        local function n(v) return v and string.format("%.0f", v) or "-" end
-        return string.format("shown=%s vis=%s l=%s t=%s w=%s h=%s a=%.2f ea=%.2f s=%.2f es=%.2f %s/%s par=%s",
-            tostring(f:IsShown()), tostring(f:IsVisible()), n(l), n(t), n(w), n(h), f:GetAlpha() or -1,
-            f.GetEffectiveAlpha and f:GetEffectiveAlpha() or -1, f:GetScale() or -1, f:GetEffectiveScale() or -1,
-            tostring(f:GetFrameStrata()), tostring(f:GetFrameLevel()),
-            f:GetParent() == CC.onePanel.clip and "clip" or (f:GetParent() == UIParent and "UIParent" or tostring(f:GetParent())))
-    end)
-    return ok and out or ("err " .. tostring(out))
-end
-function CC:RecordPanelDiag()
-    local now = GetTime()
-    if now - diagAt < 2 or not self.db then return end
-    diagAt = now
-    local p = self.onePanel
-    local d = { at = date and date("%H:%M:%S") or now, role = self:PanelRole(), tabs = tostring(self.db.panel.tabs),
-        tab = tostring(self.db.panel.tab), panel = R(p), clip = R(p and p.clip), chain = chainN, windows = {}, heads = {},
-        errors = (type(self.db.panelDiag) == "table" and self.db.panelDiag.errors) or {} }
-    for _, w in ipairs(CC.WINDOWS) do
-        local f = self[w.frame]
-        local kids, shownKids = 0, 0
-        if f then
-            for _, k in ipairs({ f:GetChildren() }) do
-                kids = kids + 1
-                if k:IsShown() then shownKids = shownKids + 1 end
-            end
-        end
-        d.windows[w.key] = string.format("on=%s hosted=%s look=%s kids=%d/%d %s",
-            tostring(self:PanelPartOn(w.key, self:PanelRole())), tostring(self.hostedBy[w.key] ~= nil),
-            tostring(f and f.cdcLook and f.cdcLook.shown), shownKids, kids, R(f))
-    end
-    if self.emptyLabel then d.mainEmpty = R(self.emptyLabel) .. " text=" .. tostring(self.emptyLabel:GetText()) end
-    local rows = 0
-    for _, r in ipairs(self.rows or {}) do if r:IsShown() then rows = rows + 1 end end
-    d.mainRows = rows
-    for key, h in pairs(p and p.heads or {}) do d.heads[key] = R(h) end
-    self.db.panelDiag = d
-    -- the chain, half a second later (a rect WoW hasn't worked out in the same frame reads as nil)
-    C_Timer.After(0.5, function()
-        local list = {}
-        for i = 1, chainN do
-            local e = chain[i]
-            local f = e.f
-            local ok, out = pcall(function()
-                local _, rel, _, ox, oy = f:GetPoint(1)
-                local name = rel == p.clip and "clip" or tostring(rel)
-                for k, h in pairs(p.heads) do if h == f then name = name .. " head " .. k end end
-                return string.format("%d h=%.0f fixed=%s valid=%s restricted=%s secret=%s pts=%d rel=%s ox=%s oy=%s | %s", i, e.h,
-                    tostring(e.fixed), tostring(f.IsRectValid and f:IsRectValid()),
-                    tostring(f.IsAnchoringRestricted and f:IsAnchoringRestricted()),
-                    tostring(f.IsAnchoringSecret and f:IsAnchoringSecret()), f:GetNumPoints() or -1, name,
-                    tostring(ox), tostring(oy), R(f))
-            end)
-            list[i] = ok and out or ("err " .. tostring(out))
-        end
-        d.chainLater = list
-        d.clipLater = R(p.clip)
-    end)
-end
-if type(seterrorhandler) == "function" and type(geterrorhandler) == "function" then
-    local old = geterrorhandler()
-    seterrorhandler(function(msg, ...)
-        if type(msg) == "string" and msg:find("CooldownCollaborator", 1, true) and CC.db then
-            local d = type(CC.db.panelDiag) == "table" and CC.db.panelDiag or {}
-            d.errors = d.errors or {}
-            if #d.errors < 20 then d.errors[#d.errors + 1] = msg end
-            CC.db.panelDiag = d
-        end
-        return old(msg, ...)
-    end)
-end
--- debug end
