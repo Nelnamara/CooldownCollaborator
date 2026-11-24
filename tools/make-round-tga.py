@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make the rounded-window textures in Media/ (Essentials.lua's rounded look and Panel.lua's title buttons).
+"""Make the rounded-window textures in Media/ (the Looks' Rounded frame style, Essentials.lua).
 
 Standard library only. Rerun after a change: python3 tools/make-round-tga.py
 Every file is an uncompressed 32-bit TGA, power-of-two sized, white with the shape in its alpha (the game
@@ -12,11 +12,6 @@ tints it with SetVertexColor), bottom-left origin, as Media/icon.tga.
   round-edge.tga   64x64  the 1 unit ring of the same disc (radius 32 texels = 12 units: a ring 32/12 thick).
   round-sheen.tga  32x128 the faint white sheen's left cap over a window's top 42 units: rounded like the
                           fill's corner, fading from full alpha to none over 112 rows (42 units at 12 = 32).
-  round-disc.tga   32x32  a plain disc: a title button's fill and hover.
-  round-ring.tga   32x32  its ring, 1/6 of the radius thick (a 1 unit edge on a 6 unit corner).
-  gear.tga         32x32  the gear on the settings buttons.
-  grip.tga         32x32  the pull-out handle (the mockup's ⇱: a bar on the top and an arrow up to it).
-  fold.tga         16x16  the fold triangle, pointing down (turned with SetTexCoord when folded).
 """
 import math
 import os
@@ -108,43 +103,6 @@ def main():
         _, cover = sampled(x, y, lambda px, py: py >= 32 or px >= 32 or corner(px, py))
         return 1.0, 1.0, 1.0, cover * (1 - (y + 0.5) / 112)
     write_tga("round-sheen.tga", 32, 128, sheen)
-
-    write_tga("round-disc.tga", 32, 32, white(disc(16, 16, 16)))
-    write_tga("round-ring.tga", 32, 32, white(ring(16, 16, 16 - 16 / 6, 16)))
-
-    # the gear: eight teeth on a ring, a hole in the middle
-    def gear(px, py):
-        dx, dy = px - 16, py - 16
-        d = math.hypot(dx, dy)
-        if d < 4.6:
-            return False
-        ang = math.atan2(dy, dx)
-        # a tooth where the angle sits near one of eight spokes (flat tops, slightly tapered)
-        k = (ang / (2 * math.pi / 8)) % 1.0
-        off = min(k, 1 - k)  # 0 at a spoke, 0.5 between
-        outer = 15.2 if off < 0.17 else (11.4 if off > 0.27 else 15.2 - (off - 0.17) / 0.10 * 3.8)
-        return d <= outer
-    write_tga("gear.tga", 32, 32, white(gear))
-
-    # the grip: ⇱, a bar on top and an arrow pointing up-left to it
-    half = 1.5
-    grip = any_of(
-        segment(5, 5, 27, 5, half),          # the bar
-        segment(26, 27, 9.5, 10.5, half),    # the shaft
-        segment(9, 10, 9, 20, half),         # the head, down
-        segment(9, 10, 19, 10, half),        # the head, across
-    )
-    write_tga("grip.tga", 32, 32, white(grip))
-
-    # the fold triangle, pointing down
-    def tri(px, py):
-        ax, ay, bx, by, cx, cy = 2.5, 4.5, 13.5, 4.5, 8.0, 12.0
-
-        def side(x1, y1, x2, y2):
-            return (x2 - x1) * (py - y1) - (y2 - y1) * (px - x1)
-        s1, s2, s3 = side(ax, ay, bx, by), side(bx, by, cx, cy), side(cx, cy, ax, ay)
-        return (s1 >= 0 and s2 >= 0 and s3 >= 0) or (s1 <= 0 and s2 <= 0 and s3 <= 0)
-    write_tga("fold.tga", 16, 16, white(tri))
 
 
 if __name__ == "__main__":
