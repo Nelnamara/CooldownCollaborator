@@ -1284,6 +1284,8 @@ SlashCmdList["COOLDOWNCOLLABORATOR"] = function(msg)
     elseif cmd == "reset" then
         -- the main panel back in its slot of the joined windows (Options.lua ResetWindow)
         CC:ResetWindow(CC.WINDOWS[1])
+        -- in the one panel: the panel back on the left edge too (Panel.lua)
+        if CC:OnePanelMode() then CC:SetPanelEdge("left") end
         print("|cFF54a3ffCooldownCollaborator|r " .. L["position reset."])
     elseif cmd == "settings" then
         CC:OpenOptions()

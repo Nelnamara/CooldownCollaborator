@@ -278,6 +278,8 @@ function CC:ShowSample(key, seconds)
     end end)
 
     self:RefreshView(method)
+    -- in the one panel (Panel.lua) the panel opens on that part, even solo
+    if self.OnePanelMode and self:OnePanelMode() then self:RefreshOnePanel(true) end
     local token = s
     C_Timer.After(seconds or SAMPLE_SECONDS, function()
         if CC.sample == token then CC:HideSample() end
@@ -293,6 +295,7 @@ function CC:HideSample()
     local frame = self[s.window.frame]
     if frame and not s.wasShown then frame:Hide() end
     self:RefreshView(s.method)
+    if self.OnePanelMode and self:OnePanelMode() then self:RefreshOnePanel(true) end
 end
 
 -- A combat start or a roster change in a real group ends it; a cast heard ends it too (SetRemoteCooldown above).
@@ -309,10 +312,13 @@ end
 -------------------------------------------------------------------------------
 -- The tour: one step for each of the seven windows, in the window list's order. The window shows (the real
 -- one in a group when it is showing, else its sample), gets a gold edge, and a bubble next to it says in
--- one sentence what it is for. The last step offers Lock in place and Open settings. It starts by itself
--- once per account, the first time you are in a group with the windows showing (db.tourDone, not part of
--- a profile), and on demand (Take the tour on Getting Started, /cdc tour). Never in combat: a combat
--- start ends it quietly.
+-- one sentence what it is for. In the one panel (Panel.lua) it walks the panel's parts instead, in the
+-- panel's order (the raid lead parts that are built, then the seven windows; Raid lead and Before the pull
+-- only for a leader or an assist), the panel open on each in turn, then the raid lead board for a leader or
+-- an assist. The last step offers Lock in place and Open settings. It starts by itself once per account, the
+-- first time you are in a group with the windows showing (db.tourDone, not part of a profile), and on demand
+-- (Take the tour on Getting Started, /cdc tour). Never in combat: a combat start ends it quietly. Nothing is
+-- switched on or off: an off part shows for its step only.
 -------------------------------------------------------------------------------
 
 local TOUR_SAMPLE_SECONDS = 600   -- a step's sample stays until the next step or the end
@@ -323,9 +329,29 @@ local function InCombat()
     return (CC.inCombat or (InCombatLockdown and InCombatLockdown())) and true or false
 end
 
+local function InPanel()
+    return CC.OnePanelMode ~= nil and CC:OnePanelMode() and CC.onePanel ~= nil
+end
+
 local function TourSteps()
-    -- all seven, in the window list's order, whether on or off
     local steps = {}
+    if InPanel() then
+        -- the panel's parts in its order: a window part is its CC.WINDOWS entry, a built part { key, label, part }
+        local role = CC:PanelRole()
+        for _, part in ipairs(CC.PANEL_PARTS) do
+            if part.window then
+                local w = CC:WindowEntry(part.window)
+                if w and CC[w.frame] then steps[#steps + 1] = w end
+            elseif type(CC.PART_BUILDERS and CC.PART_BUILDERS[part.key]) == "function" and (not part.leader or role == "lead") then
+                steps[#steps + 1] = { key = part.key, label = CC:PanelPartLabel(part.key), part = true, leader = part.leader }
+            end
+        end
+        if CC.BoardAllowed and CC:BoardAllowed() then
+            steps[#steps + 1] = { key = "board", label = L["Raid lead board"], board = true }
+        end
+        return steps
+    end
+    -- all seven, in the window list's order, whether on or off
     for _, w in ipairs(CC.WINDOWS) do
         if CC[w.frame] then steps[#steps + 1] = w end
     end
@@ -334,8 +360,35 @@ end
 
 -- Is the window up for real: in a group and showing?
 local function ShowsForReal(w)
+    if not w.frame then return false end
     local frame = CC[w.frame]
     return IsInGroup() and not CC.sample and frame and frame:IsShown() and CC:WindowIsOn(w) and true or false
+end
+
+-- Is a step's part or window off (its bubble then says where to switch it on)? The board is never off.
+local function StepOff(w)
+    if w.board then return false end
+    if w.part then return not (w.leader or CC:PanelPartOn(w.key, CC:PanelRole())) end
+    return not CC:WindowIsOn(w)
+end
+
+-- What a step's gold edge goes round: the window or part when it shows, else the panel (or the board).
+local function StepTarget(w)
+    if w.board then return CC.boardFrame end
+    local f
+    if w.part then f = CC.panelBuilt[w.key] or CC.panelNotes[w.key] else f = CC[w.frame] end
+    if not InPanel() or (f and f:IsVisible()) then return f end
+    return CC.onePanel
+end
+
+-- Show a step: the panel open on its part, its sample when it isn't up for real, or the board.
+local function ShowStep(w)
+    CC.panelShowing = (InPanel() and not w.board) and w.key or nil
+    CC.tourBoard = w.board or nil
+    if w.frame and not ShowsForReal(w) then CC:ShowSample(w.key, TOUR_SAMPLE_SECONDS) end
+    if InPanel() then CC:RefreshOnePanel(true) end
+    CC:RefreshView("RefreshBoard")
+    return StepTarget(w)
 end
 
 -- Pick and see (Getting Started): the real window when it is up, else its sample; a sample already showing is replaced.
@@ -467,16 +520,18 @@ function CC:TourStep(i)
     if not w then return self:EndTour() end
     tour.i = i
     self:HideSample()
-    local frame = self[w.frame]
-    if not ShowsForReal(w) then self:ShowSample(w.key, TOUR_SAMPLE_SECONDS) end
+    local frame = ShowStep(w)
+    if not frame then return self:TourStep(i + 1) end
 
     local f = self:BuildTourFrame()
     local total = #tour.steps
     local help = CC.WINDOW_HELP[w.key]
     f.head:SetText(string.format(L["%d of %d \194\183 %s"], i, total, w.label))
     local text = help and help.line or ""
-    local off = not CC:WindowIsOn(w)
-    if off then text = text .. "\n" .. L["It's off now. Switch it on in Settings \226\128\186 Getting Started."] end
+    local off = StepOff(w)
+    local offLine = InPanel() and L["It's off now. Switch it on with the panel's gear."]
+        or L["It's off now. Switch it on in Settings \226\128\186 Getting Started."]
+    if off then text = text .. "\n" .. offLine end
     f.body:SetText(text)
     local last = i == total
     f.next:SetShown(not last)
@@ -484,7 +539,7 @@ function CC:TourStep(i)
     f.settings:SetShown(last)
     -- the bubble is as tall as its sentence (13 pixels a line at 7.4 pixels a character is what the font needs, or more)
     local lines = math.max(1, math.ceil(#(help and help.line or "") * 7.4 / (BUBBLE_W - 24)))
-    if off then lines = lines + math.max(1, math.ceil(#L["It's off now. Switch it on in Settings \226\128\186 Getting Started."] * 7.4 / (BUBBLE_W - 24))) end
+    if off then lines = lines + math.max(1, math.ceil(#offLine * 7.4 / (BUBBLE_W - 24))) end
     f:SetHeight(32 + math.max(f.body:GetStringHeight() or 0, lines * 15) + 12 + 22 + 12)
     f:Show()
     f.edge:SetFrameLevel((frame:GetFrameLevel() or 1) + 5)
@@ -507,7 +562,13 @@ function CC:EndTour()
         f:Hide()
         f.edge:Hide()
     end
+    local showed = self.panelShowing ~= nil or self.tourBoard ~= nil
+    self.panelShowing, self.tourBoard = nil, nil
     self:HideSample()
+    if showed then
+        if InPanel() then self:RefreshOnePanel(true) end
+        self:RefreshView("RefreshBoard")
+    end
 end
 
 -- manual: Take the tour or /cdc tour. Returns true when it started.
@@ -527,11 +588,18 @@ function CC:StartTour(manual)
         if not tour then return end
         if InCombat() then CC:EndTour() return end
         local w = tour.steps[tour.i]
-        local frame = w and CC[w.frame]
-        if not frame then return end
+        if not w then return end
         -- the sample ended (a real event from the group) and the window is not up: draw it again
-        if not frame:IsShown() and not CC.sample then CC:ShowSample(w.key, TOUR_SAMPLE_SECONDS) end
-        if CC.tourFrame and CC.tourFrame:IsShown() then PlaceBubble(CC.tourFrame, frame) end
+        local own = w.frame and CC[w.frame]
+        if own and not own:IsShown() and not CC.sample then
+            CC:ShowSample(w.key, TOUR_SAMPLE_SECONDS)
+            if InPanel() then CC:RefreshOnePanel(true) end
+        end
+        local frame = StepTarget(w)
+        if frame and CC.tourFrame and CC.tourFrame:IsShown() then
+            if InPanel() then PlaceEdge(CC.tourFrame.edge, frame) end
+            PlaceBubble(CC.tourFrame, frame)
+        end
     end)
     self:TourStep(1)
     return true

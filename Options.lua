@@ -184,15 +184,54 @@ CC.WINDOW_HELP = {
             L["The gold band is the earliest time they are all back and one of yours is too; its time is above it."],
         },
     },
+    -- the one panel's raid lead parts and the board (the tour's steps in the one panel, Tour.lua)
+    boss = {
+        line = L["The boss you are on or pull next: its picture, health, tonight's attempts, and its abilities counting down to their next cast."],
+        notes = {
+            L["The abilities come from the Adventure Guide with its tank, healer and deadly marks; point at one for its text."],
+            L["Attempts come from DBM, BigWigs or CDC's own count of tonight; the gear picks which, and what the part shows."],
+            L["After a kill it moves on to the next boss not yet killed."],
+            L["/cdc bosstimes lists the casts learned for the boss."],
+        },
+    },
+    lead = {
+        line = L["For the leader and assists: Battle Rez and Bloodlust, and the plan's next calls, in a few lines."],
+        notes = {},
+    },
+    check = {
+        line = L["For the leader and assists: before the pull, flask, food, rez, lust, the ready check and the plan; in a fight, the dead and the next call."],
+        notes = {},
+    },
+    timeline = {
+        line = L["The raid cooldowns over the next three minutes, with a diamond where the plan calls each one: gold when it will be back, red when it won't."],
+        notes = {},
+    },
+    board = {
+        line = L["The raid lead board on the top edge, for the leader and assists: rez and lust, raid cooldowns, the plan's next calls with Post and Edit, and the dead."],
+        notes = {
+            L["/cdc lead opens it; its tab on the top edge brings it back when put away."],
+        },
+    },
 }
 
+-- In the one panel (Panel.lua) a window is on when its part is in this role's set: the panel's gear and these
+-- controls agree. In the Separate style each window has its own setting, as before.
+local function HeldInPanel(self)
+    return self.OnePanelMode ~= nil and self:OnePanelMode()
+end
+
 function CC:WindowIsOn(w)
+    if HeldInPanel(self) then return self:PanelPartOn(w.key, self:PanelRole()) end
     if not w.onKey then return not self.db.panelClosed end
     return self.db[w.onKey] and true or false
 end
 
 function CC:SetWindowOn(w, on)
     on = on and true or false
+    if HeldInPanel(self) then
+        self:SetPanelPartOn(w.key, on)
+        return
+    end
     if not w.onKey then
         if on then self:OpenPanel() else self:ClosePanel() end
         return
@@ -209,10 +248,16 @@ end
 
 -- Back to where the window starts: the saved position's default, and the frame moves there now. The
 -- Essentials bar, the main panel and the Lane view go back into the joined block, each in its slot (Setups.lua).
+-- A window the one panel holds keeps its place there: only its Separate place is reset, and a part pulled
+-- out of the panel goes back in (Panel.lua lays the panel out again).
 function CC:ResetWindow(w)
     local defaults = self.DEFAULTS or {}
     local x, y = defaults[w.xKey] or 0, defaults[w.yKey] or 0
     self.db[w.xKey], self.db[w.yKey] = x, y
+    if self.WindowHosted and self:WindowHosted(w.key) then
+        if self.looseWindows and self.looseWindows[w.key] then self:PutPartBack(w.key) end
+        return
+    end
     if w.joins then
         self:RejoinWindow(w.key)
         return
@@ -1408,7 +1453,8 @@ function CC:OpenOptions()
         if not picked then return end
         GameTooltip:SetOwner(widget, "ANCHOR_RIGHT")
         GameTooltip:SetText(string.format(L["Reset %s"], picked.label))
-        GameTooltip:AddLine(L["Moves the window back to where it starts."], 1, 1, 1, true)
+        GameTooltip:AddLine(HeldInPanel(CC) and L["Puts it back in its place in the panel; its own window's place is reset too."]
+            or L["Moves the window back to where it starts."], 1, 1, 1, true)
         GameTooltip:Show()
     end)
     resetBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1514,6 +1560,10 @@ function CC:OpenOptions()
     end
 
     startPage.refresh = function()
+        -- in the one panel every window is one of its parts (Panel.lua)
+        intro:SetText(HeldInPanel(CC)
+            and L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Each window is a part of the panel on the left; pick one to see it."]
+            or L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Pick a window to see what it shows."])
         for _, row in ipairs(rows) do
             row.on:SetChecked(CC:WindowIsOn(row.window))
         end
