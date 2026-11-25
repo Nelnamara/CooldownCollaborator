@@ -196,38 +196,68 @@ local function NewText(parent, font, x, y, w)
     return fs
 end
 
+-- A button no narrower than minW (the kit's button fits its text; the editor wants a floor).
 local function SizeToText(b, minW)
-    local fs = b:GetFontString()
-    local tw = (b.GetTextWidth and b:GetTextWidth()) or (fs and fs:GetStringWidth()) or 0
-    b:SetWidth(math.max(minW or 0, math.ceil(tw or 0) + 20))
+    if b.fixedWidth then return end
+    b:SetWidth(math.max(minW or 0, b:GetWidth() or 0))
 end
 
--- A template button whose click goes to ed:Do(button.action, button.arg).
-local function NewButton(ed, parent, text, action)
-    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    b:SetHeight(22)
-    b:SetText(text)
+-- A kit button (CC:NewButton, the mockup's .btn) whose click goes to ed:Do(button.action, button.arg).
+local function NewButton(ed, parent, text, action, width)
+    local b = CC:NewButton(parent, text, width)
     SizeToText(b, 40)
     b.action = action
     b:SetScript("OnClick", function(widget) ed:Do(widget.action, widget.arg) end)
     return b
 end
 
--- A flat text button (a boss, a plan, a line's lock): text, a hover glow and a "picked" band.
-local function NewFlat(ed, parent, w, h, font)
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+
+-- A flat text button (a boss, a plan, a line's lock): text, an ACCENT hover fill (hoverA) and a "picked" band
+-- in ACCENT (selA), as .pe-plan / .pe-row. Both follow the Looks' accent.
+local function NewFlat(ed, parent, w, h, font, hoverA, selA)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(w, h)
     local band = b:CreateTexture(nil, "BACKGROUND")
     band:SetAllPoints()
-    band:SetColorTexture(0.33, 0.64, 1, 0.18)
+    band:SetTexture(WHITE)
+    CC:TintAccent(band, selA or 0.18)
     band:Hide()
     local glow = b:CreateTexture(nil, "HIGHLIGHT")
     glow:SetAllPoints()
-    glow:SetColorTexture(1, 1, 1, 0.08)
+    glow:SetTexture(WHITE)
+    CC:TintAccent(glow, hoverA or 0.10)
     b.band = band
     b.text = NewText(b, font, 3, -2, w - 6)
     b:SetScript("OnClick", function(widget) ed:Do(widget.action, widget.arg) end)
     return b
+end
+
+-- A text field like the mockup's .pe-in: fill black 0.45, a 1-unit ACCENT 0.35 edge, light text. (The kit has no
+-- field of its own, so it is drawn here; its corners are square.) Returns the EditBox; box.field is its frame look.
+local function NewField(parent, w, h, multi)
+    local e = CreateFrame("EditBox", nil, parent)
+    e:SetSize(w, h)
+    local fill = e:CreateTexture(nil, "BACKGROUND")
+    fill:SetAllPoints()
+    fill:SetColorTexture(0, 0, 0, 0.45)
+    e.edges = {}
+    for i, pts in ipairs({
+        { "TOPLEFT", "TOPRIGHT", nil, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 },
+        { "TOPLEFT", "BOTTOMLEFT", 1, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 1, nil } }) do
+        local t = e:CreateTexture(nil, "BORDER")
+        t:SetTexture(WHITE)
+        t:SetPoint(pts[1], e, pts[1], 0, 0)
+        t:SetPoint(pts[2], e, pts[2], 0, 0)
+        if pts[3] then t:SetWidth(pts[3]) else t:SetHeight(pts[4]) end
+        CC:TintAccent(t, 0.35)
+        e.edges[i] = t
+    end
+    e:SetFontObject(GameFontHighlightSmall)
+    e:SetTextColor(0.91, 0.91, 0.91, 1)
+    e:SetTextInsets(5, 5, multi and 3 or 0, 0)
+    e:SetAutoFocus(false)
+    return e
 end
 
 -- Placing a row of buttons from x, left to right.
@@ -242,7 +272,7 @@ local function Row(parent, x, y, buttons)
 end
 
 local function Tip(widget, title, body)
-    widget:SetScript("OnEnter", function(w)
+    widget:HookScript("OnEnter", function(w)
         local t, b = title, body
         if type(w.tip) == "table" then t, b = w.tip[1], w.tip[2] end
         if not t then return end
@@ -251,12 +281,12 @@ local function Tip(widget, title, body)
         if b then GameTooltip:AddLine(b, 1, 1, 1, true) end
         GameTooltip:Show()
     end)
-    widget:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    widget:HookScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
 -- One line of the list: the whole line clicks; lock and clear sit on its right.
 local function NewLine(ed, parent, i, w)
-    local line = NewFlat(ed, parent, w, LINE_H, "GameFontHighlightSmall")
+    local line = NewFlat(ed, parent, w, LINE_H, "GameFontHighlightSmall", 0.07, 0.16)
     line.text:Hide()
     line.time = NewText(line, "GameFontHighlightSmall", 2, -3, 32)
     line.ability = NewText(line, "GameFontHighlightSmall", 36, -3, 124)
@@ -274,7 +304,13 @@ local function NewLine(ed, parent, i, w)
     line.clear = NewFlat(ed, line, 16, LINE_H - 2, "GameFontHighlightSmall")
     line.clear:SetPoint("TOPRIGHT", line, "TOPRIGHT", -2, -1)
     line.clear.action = "clear"
-    line.clear.text:SetText(RED .. "x|r")
+    line.clear.text:SetText(DIM .. "x|r")
+    -- .pe-x: dim, red with a faint red fill on hover
+    line.clear.glow = line.clear:CreateTexture(nil, "HIGHLIGHT")
+    line.clear.glow:SetAllPoints()
+    line.clear.glow:SetColorTexture(1, 0.35, 0.31, 0.12)
+    line.clear:HookScript("OnEnter", function(w) w.text:SetText(RED .. "x|r") end)
+    line.clear:HookScript("OnLeave", function(w) w.text:SetText(DIM .. "x|r") end)
     Tip(line.clear, L["Clear this call"])
     Tip(line.lock)
     Tip(line)
@@ -326,6 +362,7 @@ function CC:BuildPlanEditor(parent, width)
     ed.shareBtn = NewButton(ed, ed, L["Share"], "share")
     Tip(ed.shareBtn, L["Share"], L["Saves the plan and sends it to the group (leader or assist). It becomes the active plan for its boss."])
     for i, b in ipairs({ ed.newBtn, ed.activeBtn, ed.shareBtn }) do
+        b.fixedWidth = LEFT_W
         b:SetWidth(LEFT_W)
         b:SetPoint("TOPLEFT", ed, "TOPLEFT", 0, by - (i - 1) * 24)
     end
@@ -333,10 +370,8 @@ function CC:BuildPlanEditor(parent, width)
     -- main: the plan's name, the tools, the info line
     local nameLbl = NewText(ed, "GameFontHighlight", mainX, -3)
     nameLbl:SetText(L["Plan:"])
-    ed.nameBox = CreateFrame("EditBox", nil, ed, "InputBoxTemplate")
-    ed.nameBox:SetSize(150, 20)
+    ed.nameBox = NewField(ed, 150, 20)
     ed.nameBox:SetPoint("TOPLEFT", ed, "TOPLEFT", mainX + 40, 0)
-    ed.nameBox:SetAutoFocus(false)
     ed.nameBox:SetMaxLetters(64)
     ed.nameBox:SetScript("OnEscapePressed", function(widget) widget:ClearFocus() end)
     ed.nameBox:SetScript("OnEnterPressed", function(widget) widget:ClearFocus(); ed:Do("save") end)
@@ -375,17 +410,31 @@ function CC:BuildPlanEditor(parent, width)
     for i = 1, LINES do ed.lines[i] = NewLine(ed, ed.list, i, mainW) end
 
     -- the note's text box, over the list's first lines in that view
-    ed.noteScroll = CreateFrame("ScrollFrame", nil, ed, "UIPanelScrollFrameTemplate")
+    ed.noteScroll = CC:NewScroll(ed)
     ed.noteScroll:SetSize(mainW - 24, NOTE_LINES * LINE_H - 4)
     ed.noteScroll:SetPoint("TOPLEFT", ed.list, "TOPLEFT", 2, -2)
-    ed.noteBox = CreateFrame("EditBox", nil, ed.noteScroll)
+    ed.noteBox = NewField(ed.noteScroll.child, mainW - 30, NOTE_LINES * LINE_H - 4, true)
     ed.noteBox:SetMultiLine(true)
-    ed.noteBox:SetAutoFocus(false)
-    ed.noteBox:SetFontObject(GameFontHighlightSmall)
-    ed.noteBox:SetWidth(mainW - 30)
+    ed.noteBox:SetPoint("TOPLEFT", ed.noteScroll.child, "TOPLEFT", 0, 0)
+    ed.noteBox:SetPoint("TOPRIGHT", ed.noteScroll.child, "TOPRIGHT", 0, 0)
     ed.noteBox:SetMaxLetters(8000)
     ed.noteBox:SetScript("OnEscapePressed", function(widget) widget:ClearFocus() end)
-    ed.noteScroll:SetScrollChild(ed.noteBox)
+    -- the box grows with its text; the cursor stays in view
+    ed.noteBox:SetScript("OnTextChanged", function(widget)
+        local text = widget:GetText() or ""
+        local _, n = text:gsub("\n", "")
+        local wrap = math.floor(#text / math.max(10, (widget:GetWidth() or 100) / 6))
+        local view = ed.noteScroll:GetHeight() or 1
+        local h = math.max(view, (n + 1 + wrap) * 12 + 8)
+        widget:SetHeight(h)
+        ed.noteScroll:SetContentHeight(h)
+    end)
+    ed.noteBox:SetScript("OnCursorChanged", function(_, _, y, _, ch)
+        local sc = ed.noteScroll
+        local top, view = -(y or 0), sc:GetHeight() or 0
+        if top < sc.offset then sc:SetScroll(top)
+        elseif top + (ch or 12) > sc.offset + view then sc:SetScroll(top + (ch or 12) - view) end
+    end)
     ed.noteScroll:Hide()
 
     -- the picker under the list: the slot, three suggestions with why, more... and Skip
@@ -395,19 +444,16 @@ function CC:BuildPlanEditor(parent, width)
     ed.skipBtn = NewButton(ed, ed, L["Skip"], "skip")
     Row(ed, mainX + mainW - ed.moreBtn:GetWidth() - ed.skipBtn:GetWidth() - 4, pickY, { ed.moreBtn, ed.skipBtn })
     -- a picked call's hook: a time (1:30) or a boss timer's text typed, or one of the learned casts in turn
-    ed.whenBox = CreateFrame("EditBox", nil, ed, "InputBoxTemplate")
-    ed.whenBox:SetSize(64, 20)
+    ed.whenBox = NewField(ed, 64, 20)
     ed.whenBox:SetPoint("TOPLEFT", ed, "TOPLEFT", mainX + 112, pickY)
-    ed.whenBox:SetAutoFocus(false)
     ed.whenBox:SetMaxLetters(100)
     ed.whenBox:SetScript("OnEscapePressed", function(widget) widget:ClearFocus() end)
     ed.whenBox:SetScript("OnEnterPressed", function(widget) widget:ClearFocus(); ed:Do("when") end)
-    ed.prevCast = NewButton(ed, ed, "<", "cast")
+    ed.prevCast = NewButton(ed, ed, "<", "cast", 24)
     ed.prevCast.arg = -1
-    ed.nextCast = NewButton(ed, ed, ">", "cast")
+    ed.nextCast = NewButton(ed, ed, ">", "cast", 24)
     ed.nextCast.arg = 1
     ed.setWhen = NewButton(ed, ed, L["Set"], "when")
-    for _, b in ipairs({ ed.prevCast, ed.nextCast }) do b:SetWidth(24) end
     Tip(ed.prevCast, L["The boss cast before"])
     Tip(ed.nextCast, L["The next boss cast"])
     Tip(ed.setWhen, L["Set"], L["A time into the fight (1:30), or a boss timer's text as the boss mod shows it (Soul Tide (2))."])
@@ -416,8 +462,7 @@ function CC:BuildPlanEditor(parent, width)
     ed.sugY = pickY - 24
     local sw = math.floor((mainW - 8) / 3)
     for i = 1, 3 do
-        local b = NewButton(ed, ed, "", "suggest")
-        b:SetWidth(sw)
+        local b = NewButton(ed, ed, "", "suggest", sw)
         b.arg = i
         b:SetPoint("TOPLEFT", ed, "TOPLEFT", mainX + (i - 1) * (sw + 4), pickY - 24)
         b.why = NewText(ed, "GameFontDisableSmall", mainX + (i - 1) * (sw + 4) + 4, pickY - 48, sw - 8)
