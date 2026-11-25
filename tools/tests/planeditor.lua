@@ -395,6 +395,13 @@ if src then
 end
 check("the editor's buttons are the kit's (a label, no game button parts)", ed.saveBtn.label ~= nil and ed.saveBtn.box ~= nil
 	and ed.noteScroll.thumb ~= nil)
+check("the editor's text boxes are the kit's edit box in its field", ed.nameBox.field and ed.nameBox:GetParent() == ed.nameBox.field
+	and ed.noteBox.field and ed.whenBox.field and ed.nameBox.field.box ~= nil)
+check("the rows' hover and picked fills are the kit's rounded fills (corner 8), the remove mark's red (corner 6)",
+	ed.lines[1].band.shape.pieces.TL:GetTexture() == CC.MEDIA .. "disc-8"
+	and ed.lines[1].glow.shape.pieces.TL:GetTexture() == CC.MEDIA .. "disc-8"
+	and ed.lines[1].clear.glow.shape.pieces.TL:GetTexture() == CC.MEDIA .. "disc-6"
+	and ed.lines[1].clear.glow.shape.pieces.C.__vertex[1] == 1)
 
 CC.InstanceBosses, CC.BossAbilities, CC.nextBoss = nil, nil, nil
 check("no Lua errors", #ERRORS == 0, ERRORS[1])

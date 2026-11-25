@@ -980,7 +980,7 @@ function CC:ShowCopyBox(title, text, onAccept, acceptLabel)
         tinsert(UISpecialFrames, "CCCopyBox")
         f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -14)
-        -- CDC's own controls (Essentials.lua's kit): the text in a `.pe-in` field (CC:NewFieldBox, Options.lua)
+        -- CDC's own controls (Essentials.lua's kit): the text in a `.pe-in` field (CC:NewFieldBox)
         -- that scrolls with the thin bar, and in-part buttons
         f.field = CC:NewFieldBox(f)
         f.field:SetSize(408, 166)

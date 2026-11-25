@@ -263,6 +263,9 @@ check("part: the first learned time out of a fight", part.rows[1].time:GetText()
 	part.rows[1].time:GetText())
 check("part: a short health bar beside the portrait", part.bar:IsShown() and part.bar:GetWidth() <= 230
 	and x(part.bar) == 49 and part.pct:GetText() == "100%", part.bar:GetWidth())
+check("part: the health bar's track rounded (corner 7) inside a rounded black outline", part.bar.track
+	and part.bar.track.shape.pieces.TL:GetTexture() == CC.MEDIA .. "disc-7" and part.bar.track.shape.pieces.C.__vertex[1] == 0.11
+	and part.bar.edge.shape.pieces.TL:GetTexture() == CC.MEDIA .. "disc-8" and part.bar.edge.__anchors[1][4] == -1)
 check("part: the portrait", part.portrait:IsShown() and part.portrait:GetTexture() == 8000 + 2601)
 check("part: DBM's attempts line", (part.attempts:GetText() or ""):find("from DBM", 1, true) ~= nil
 	and part.attempts:GetText():find("6", 1, true) ~= nil, part.attempts:GetText())

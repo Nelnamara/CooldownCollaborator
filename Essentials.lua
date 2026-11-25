@@ -841,7 +841,7 @@ function CC:ApplyLookFonts(frame, force)
 end
 
 -------------------------------------------------------------------------------
--- Restyling, the game's buttons, header bars
+-- Restyling, header bars
 -------------------------------------------------------------------------------
 
 local lookHooks = {}   -- what other files redo when the Looks change (header bars, layouts)
@@ -906,49 +906,6 @@ lookEvents:SetScript("OnEvent", function(_, event)
 end)
 -- lines made after a window was shown (new rows) take the Looks' font within a second
 C_Timer.NewTicker(1, function() if CC.db then CC:ApplyLookFonts() end end)
-
--- A button from the game's red panel button art (every client since vanilla): "Minimize", "Collapse",
--- "Expand", "Bigger", "Smaller" (Interface\Buttons\UI-Panel-<art>Button-Up / -Down), lit with the game's
--- panel button highlight. CC:SetGameButtonArt changes the art later (a toggle). Kept until every lane uses
--- CC:NewTitleButton.
-function CC:SetGameButtonArt(b, art)
-    b.cdcArt = art
-    b:SetNormalTexture("Interface\\Buttons\\UI-Panel-" .. art .. "Button-Up")
-    b:SetPushedTexture("Interface\\Buttons\\UI-Panel-" .. art .. "Button-Down")
-end
-
-function CC:NewGameButton(parent, art, size)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(size or 24, size or 24)
-    self:SetGameButtonArt(b, art)
-    b:SetHighlightTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Highlight", "ADD")
-    return b
-end
-
--- The game's close button (UIPanelCloseButton, every client), sized to fit a title row.
-function CC:NewCloseButton(parent, size)
-    local b = CreateFrame("Button", nil, parent, "UIPanelCloseButton")
-    b:SetSize(size or 24, size or 24)
-    return b
-end
-
--- The game's gear (Interface\WorldMap\GEAR_64GREY, the game's own menu gear) as a button; b.icon is it.
-CC.GEAR_TEX = "Interface\\WorldMap\\GEAR_64GREY"
-function CC:NewGearIconButton(parent, size)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(size or 18, size or 18)
-    b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetAllPoints()
-    b.icon:SetTexture(CC.GEAR_TEX)
-    local hi = b:CreateTexture(nil, "HIGHLIGHT")
-    hi:SetAllPoints()
-    hi:SetTexture(CC.GEAR_TEX)
-    hi:SetBlendMode("ADD")
-    hi:SetAlpha(0.35)
-    b:SetScript("OnMouseDown", function(widget) widget.icon:SetPoint("TOPLEFT", widget, "TOPLEFT", 1, -1) end)
-    b:SetScript("OnMouseUp", function(widget) widget.icon:SetAllPoints() end)
-    return b
-end
 
 -- A section header's bar (Section headers "Gold text on a bar"): an ACCENT 0.18 strip behind it, or hidden.
 function CC:SetHeaderBar(owner, on)
@@ -1484,10 +1441,31 @@ local function BuildDropList()
         wd.catcher:Hide()
         wd.owner = nil
     end)
+    -- Escape closes the list alone, not the window it opened from (that one is in UISpecialFrames): the list
+    -- takes Escape and lets every other key through (DropListKeys)
+    l:SetScript("OnKeyDown", function(wd, key)
+        if key ~= "ESCAPE" then return end
+        if not InCombatLockdown() then
+            wd:SetPropagateKeyboardInput(false)
+            wd.keysPass = false
+        end
+        CloseDropList()
+    end)
     l:Hide()
-    table.insert(UISpecialFrames, "CooldownCollaboratorDropList")   -- Escape closes it
     dropList = l
     CC.dropList = l
+end
+
+-- The list's keys as it opens: every key but Escape goes on to the game. SetPropagateKeyboardInput is restricted
+-- on every client (each one's SimpleFrameAPIDocumentation: HasRestrictions), so it is set only out of combat;
+-- opened in a fight, the list takes keys only if they already pass through (then Escape also reaches the
+-- window under it, as before).
+local function DropListKeys(l)
+    if not InCombatLockdown() then
+        l:SetPropagateKeyboardInput(true)
+        l.keysPass = true
+    end
+    l:EnableKeyboard(l.keysPass and true or false)
 end
 
 local function OpenDropList(d)
@@ -1507,6 +1485,7 @@ local function OpenDropList(d)
     l:ClearAllPoints()
     l:SetPoint("TOPLEFT", d, "BOTTOMLEFT", 0, -2)
     FillDropList()
+    DropListKeys(l)
     l.catcher:Show()
     l:Show()
 end
@@ -1908,6 +1887,102 @@ function CC:NewHeaderLine(parent)
     t:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
     t:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, 0)
     return CC:TintAccent(t, 0.2)
+end
+
+---------------------------------------------------------------- rounded fill
+
+-- A rounded box of one colour (the Media disc nine-slices), for a row's hover, a picked band or a track:
+-- CC:NewRoundFill(parent, layer, sublayer, radius) -> fill. Its pieces are textures on parent's own layer (on
+-- a Button's HIGHLIGHT layer it shows only under the mouse); fill itself is a frame with no art that places
+-- them, so fill:SetPoint / SetAllPoints / ClearAllPoints / SetSize work as on any region. fill:SetColor(r, g,
+-- b, a); fill:TintAccent(alpha) (ACCENT at that alpha, following the Looks); fill:SetShown / Show / Hide /
+-- IsShown show or hide the pieces. The corner fits the box (half its smaller side at most); square in the
+-- Square and Thin styles and under ElvUI, as the kit's other widgets.
+function CC:NewRoundFill(parent, layer, sublayer, radius)
+    local f = CreateFrame("Frame", nil, parent)
+    f:EnableMouse(false)
+    f.radius = radius or 6
+    f.fillC = { 1, 1, 1, 1 }
+    f.on = true
+    f.shape = NewShape(parent, layer or "BACKGROUND", sublayer)
+    function f.Paint(wd) TintShape(wd.shape, BoxRGBA(wd.fillC)) end
+    function f.Restyle(wd)
+        local square = KitSquare()
+        DrawShape(wd.shape, wd, "fill", square and wd.radius or FitRadius(wd, wd.radius), 0, square, nil, wd.on)
+        wd:Paint()
+    end
+    function f.SetColor(wd, r, g, b, a)
+        wd.fillC = { r, g, b, a or 1 }
+        wd:Paint()
+    end
+    function f.TintAccent(wd, alpha)
+        wd.fillC = { accent = alpha or 1 }
+        wd:Paint()
+    end
+    -- (closures over f: these replace the frame's own; the frame stays shown, its pieces show or hide)
+    function f.SetShown(_, on)
+        on = on and true or false
+        if f.on == on then return end
+        f.on = on
+        f:Restyle()
+    end
+    function f.Show() f:SetShown(true) end
+    function f.Hide() f:SetShown(false) end
+    function f.IsShown() return f.on end
+    f:HookScript("OnSizeChanged", function(wd) wd:Restyle() end)
+    return Kit(f)
+end
+
+---------------------------------------------------------------- field and edit box (element 15 `.pe-in`)
+
+-- A field's look alone (`.pe-in`: fill black 0.45, a 1-unit ACCENT 0.35 edge, corner 6), restyled with the
+-- Looks: the kit's dropdown field with its arrow, text and click taken off. Also the copy box's (Setups.lua).
+function CC:NewFieldBox(parent)
+    local box = self:NewDropdown(parent, 100, nil)
+    box:SetScript("OnClick", nil)
+    box:EnableMouse(false)
+    box.arrow:Hide()
+    box.text:Hide()
+    return box
+end
+
+-- A one-line edit box in a `.pe-in` field (light text, 5 in from each side). e.field is the field: place
+-- and size that. CC:SetFieldEnabled(e, on) greys it as the mockup's disabled field (dim text, a white 0.12 edge).
+function CC:NewEditBox(parent, width, height, name)
+    local field = self:NewFieldBox(parent)
+    field:SetSize(width, height or 20)
+    local e = CreateFrame("EditBox", name, field)
+    e:SetPoint("TOPLEFT", field, "TOPLEFT", 5, 0)
+    e:SetPoint("BOTTOMRIGHT", field, "BOTTOMRIGHT", -5, 0)
+    e:SetFontObject(GameFontHighlightSmall)
+    e:SetTextColor(LC.light[1], LC.light[2], LC.light[3], 1)
+    e:SetAutoFocus(false)
+    e:SetScript("OnEscapePressed", function(widget) widget:ClearFocus() end)
+    e.field = field
+    return e
+end
+
+-- On or greyed, for the edit box above or any of the kit's controls: a button, check, dropdown or swatch is enabled
+-- or not (faded when not), an edit box's field dims, a slider stops taking the mouse, a choice row's buttons too.
+function CC:SetFieldEnabled(w, on)
+    on = on and true or false
+    if w.field then
+        w:SetEnabled(on)
+        local c = on and LC.light or LC.dim
+        w:SetTextColor(c[1], c[2], c[3], 1)
+        w.field.box.edgeC = on and { accent = 0.35 } or { 1, 1, 1, 0.12 }
+        w.field:Restyle()
+        return
+    end
+    if w.buttons then
+        for _, b in ipairs(w.buttons) do b:SetEnabled(on) end
+    elseif w.track then
+        w.track:EnableMouse(on)
+        w:EnableMouseWheel(on)
+    elseif w.SetEnabled then
+        w:SetEnabled(on)
+    end
+    w:SetAlpha(on and 1 or 0.45)
 end
 
 -------------------------------------------------------------------------------
@@ -2507,18 +2582,15 @@ function CC:BuildEssentialsBar()
     self.essentialsPools = {}
     self.essentialsShown = {}
 
-    local rezBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    rezBtn:SetSize(50, 16)
-    rezBtn:SetText(L["Rez"])
-    rezBtn:GetFontString():SetFontObject("GameFontHighlightSmall")
+    local rezBtn = self:NewButton(f, L["Rez"], 50)   -- the kit's in-part button; its hover is the kit's, so hooked
     rezBtn:SetScript("OnClick", function() CC:RequestRez() end)
-    rezBtn:SetScript("OnEnter", function(widget)
+    rezBtn:HookScript("OnEnter", function(widget)
         GameTooltip:SetOwner(widget, "ANCHOR_RIGHT")
         GameTooltip:AddLine(L["Target a dead player, then click to announce"])
         GameTooltip:AddLine(L["which Battle Rez provider should rez them."])
         GameTooltip:Show()
     end)
-    rezBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    rezBtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
     rezBtn:Hide()
     self.essentialsRezBtn = rezBtn
 
@@ -3308,14 +3380,10 @@ function CC:BuildBuffMissing()
     f:SetSize(240, 80)
     f:SetFrameStrata("DIALOG")
     f:SetClampedToScreen(true)
-    f:SetBackdrop({
-        bgFile   = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = false, edgeSize = 12,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    f:SetBackdropColor(0.04, 0.04, 0.11, 0.95)
-    f:SetBackdropBorderColor(0.55, 0.55, 0.6, 1)
+    -- a pop-up off the bar: the gear pop-ups' look (pop fill, corner 10), restyled with the Looks
+    local pop = CC.LOOK_POP_FILL
+    self:RoundLook(f, 0.33, 0.64, 1, pop[1], pop[2], pop[3], pop[4])
+    self:SetLookRadius(f, 10)
     f.title = FontString(f, "GameFontNormal", COLORS.white)
     f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 9, -8)
     f.names = FontString(f, "GameFontHighlightSmall", COLORS.white)
@@ -3326,9 +3394,7 @@ function CC:BuildBuffMissing()
     f.unknown:SetPoint("TOPLEFT", f.names, "BOTTOMLEFT", 0, -3)
     f.unknown:SetWidth(222)
     f.unknown:SetWordWrap(true)
-    f.post = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    f.post:SetSize(100, 18)
-    f.post:GetFontString():SetFontObject("GameFontHighlightSmall")
+    f.post = self:NewButton(f, "", 100)
     f.post:SetScript("OnClick", function() CC:PostBuffMissing(f.countKey) end)
     f:Hide()
     table.insert(UISpecialFrames, "CCBuffMissingFrame")   -- Escape closes it
@@ -3373,7 +3439,7 @@ function CC:FillBuffMissing()
     f.post:SetPoint("TOPLEFT", (#count.unknown > 0) and f.unknown or f.names, "BOTTOMLEFT", 0, -6)
     f.post:SetEnabled(#count.missing > 0 and channel ~= nil)
     local textHeight = (f.names:GetStringHeight() or 14) + ((#count.unknown > 0) and ((f.unknown:GetStringHeight() or 14) + 3) or 0)
-    f:SetHeight(8 + 16 + 4 + textHeight + 6 + 18 + 9)
+    f:SetHeight(8 + 16 + 4 + textHeight + 6 + 16 + 9)
     return true
 end
 

@@ -30,7 +30,8 @@ check("upgrade: a new table setting is a copy, not the default's own table",
 	type(db.board) == "table" and db.board ~= CC.DEFAULTS.board and type(db.teams) == "table" and db.teams ~= CC.DEFAULTS.teams)
 check("upgrade: the saved panel keeps its mode", db.panel.mode == "separate", db.panel.mode)
 check("upgrade: the saved panel gains the settings it lacked", db.panel.width == "normal" and db.panel.edge == "left"
-	and type(db.panel.sets) == "table" and type(db.panel.loose) == "table", tostring(db.panel.width))
+	and type(db.panel.sets) == "table" and type(db.panel.loose) == "table" and db.panel.folded == false
+	and db.panel.foldedFrom == nil and db.panel.orb == nil, tostring(db.panel.width))
 check("upgrade: a part folded shut stays shut, the others get their default", db.panel.open.boss == false
 	and db.panel.open.main == true, tostring(db.panel.open.boss))
 check("upgrade: the nested default is never shared", db.panel.open ~= CC.DEFAULTS.panel.open)

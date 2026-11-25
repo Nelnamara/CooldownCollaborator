@@ -1243,13 +1243,16 @@ local function BuildPart(parent)
     bar:SetStatusBarColor(0.91, 0.29, 0.23)
     bar:SetMinMaxValues(0, 100)
     bar:SetValue(100)
-    local edge = bar:CreateTexture(nil, "BACKGROUND", nil, -1)
+    -- the .bhp's track (corner 7) and its 1-unit black outline round it (its box-shadow, so corner 8): the kit's
+    -- rounded fills; the fill itself stays square
+    local edge = CC:NewRoundFill(bar, "BACKGROUND", -1, 8)
     edge:SetPoint("TOPLEFT", bar, "TOPLEFT", -1, 1)
     edge:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 1, -1)
-    edge:SetColorTexture(0, 0, 0, 1)
-    local track = bar:CreateTexture(nil, "BACKGROUND")
+    edge:SetColor(0, 0, 0, 1)
+    local track = CC:NewRoundFill(bar, "BACKGROUND", nil, 7)
     track:SetAllPoints()
-    track:SetColorTexture(0.11, 0.04, 0.04, 1)
+    track:SetColor(0.11, 0.04, 0.04, 1)
+    bar.track, bar.edge = track, edge
     local pct = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     pct:SetPoint("CENTER", bar, "CENTER", 0, 0)
     -- the attempts line

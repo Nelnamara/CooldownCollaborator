@@ -298,6 +298,9 @@ do
 	check("bars: the colours are kept (vertex colour, not a colour texture)", v and near(v[1], 0.35) and near(v[3], 0.43)
 		and r.ready.__vertex and near(r.ready.__vertex[1], 0.25) and near(r.ready.__vertex[4], 0.32))
 	check("bars: the track is the mockup's 11 tall", r.track:GetHeight() == 11, r.track:GetHeight())
+	check("bars: the track is the kit's rounded fill (corner 6, fitted to its 11: 5), white 0.06",
+		r.track.shape and r.track.shape.pieces.C:GetTexture() == CC.MEDIA .. "disc-5"
+		and near(r.track.shape.pieces.C.__vertex[4], 0.06), r.track.shape and r.track.shape.pieces.C:GetTexture())
 	o.bar = "flat"
 	CC.RefreshBars()
 end

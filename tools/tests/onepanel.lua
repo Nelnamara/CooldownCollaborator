@@ -574,12 +574,13 @@ check("look: folding headers: the dim triangle, right folded and down open, 8 un
 	end
 	return true
 end)())
-check("look: a header's top line (ACCENT 0.2) and its hover fill on the highlight layer", heads.dead.line:GetHeight() == 1
-	and heads.dead.hover and #heads.dead.hover.pieces == 9 and heads.dead.hover.pieces[1]:GetTexture() == CC.MEDIA .. "disc-6"
-	and heads.dead.hover.pieces[1]:IsShown() and not heads.dead.hover.square:IsShown())
+check("look: a header's top line (ACCENT 0.2) and its hover fill, the kit's rounded fill (corner 6) clear of the grip",
+	heads.dead.line:GetHeight() == 1 and heads.dead.hover and heads.dead.hover.shape.pieces.C:GetTexture() == CC.MEDIA .. "disc-6"
+	and heads.dead.hover.shape.pieces.TL:IsShown() and heads.dead.hover.__anchors[2][1] == "BOTTOMRIGHT"
+	and heads.dead.hover.__anchors[2][4] == -16)
 CC:SetLook("style", "square")
 Layout()
-check("  square in the square styles", not heads.dead.hover.pieces[1]:IsShown() and heads.dead.hover.square:IsShown())
+check("  square in the square styles", heads.dead.hover.shape.pieces.C:GetTexture() == "Interface\\Buttons\\WHITE8X8")
 CC:SetLook("style", "cdc")
 Layout()
 check("look: the name gold, the summary dim on the right", heads.dead.sum.__textColor[2] == LC.dim[2]

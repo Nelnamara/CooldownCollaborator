@@ -435,8 +435,9 @@ function CC:AlertSoundValue(sound)
     return sound
 end
 
--- ── CDC's own fields: dropdowns and edit boxes ──────────────────────────────
--- Every control here is CDC's (RL6_SPEC element 15; Essentials.lua's kit): no UIDropDownMenu, no game template.
+-- ── CDC's own fields: dropdowns ─────────────────────────────────────────────
+-- Every control here is CDC's (RL6_SPEC element 15; Essentials.lua's kit, which has the edit box and field:
+-- CC:NewEditBox, NewFieldBox, SetFieldEnabled): no UIDropDownMenu, no game template.
 -- A dropdown is the kit's `.pe-sel` field (CC:NewDropdown) opening its CDC-drawn list; it says fallback while
 -- what is picked isn't one of its items. items: a list of { value, label } or a function returning one.
 
@@ -473,56 +474,6 @@ local function NewDropdown(parent, x, y, w, items, get, pick, fallback)
     end
     d:Refresh()
     return d
-end
-
--- A field's look alone (`.pe-in`: fill black 0.45, a 1-unit ACCENT 0.35 edge, corner 6), restyled with the
--- Looks: the kit's dropdown field with its arrow, text and click taken off. Also the copy box's (Setups.lua).
-function CC:NewFieldBox(parent)
-    local box = self:NewDropdown(parent, 100, nil)
-    box:SetScript("OnClick", nil)
-    box:EnableMouse(false)
-    box.arrow:Hide()
-    box.text:Hide()
-    return box
-end
-
--- A one-line edit box in a `.pe-in` field (light text, 5 in from each side). e.field is the field: place
--- and size that. CC:SetFieldEnabled(e, on) greys it as the mockup's disabled field (dim text, a white 0.12 edge).
-function CC:NewEditBox(parent, width, height, name)
-    local field = self:NewFieldBox(parent)
-    field:SetSize(width, height or 20)
-    local e = CreateFrame("EditBox", name, field)
-    e:SetPoint("TOPLEFT", field, "TOPLEFT", 5, 0)
-    e:SetPoint("BOTTOMRIGHT", field, "BOTTOMRIGHT", -5, 0)
-    e:SetFontObject(GameFontHighlightSmall)
-    e:SetTextColor(LIGHT[1], LIGHT[2], LIGHT[3], 1)
-    e:SetAutoFocus(false)
-    e:SetScript("OnEscapePressed", function(widget) widget:ClearFocus() end)
-    e.field = field
-    return e
-end
-
--- On or greyed, for any of the controls above or the kit's: a button, check, dropdown or swatch is enabled
--- or not (faded when not), an edit box's field dims, a slider stops taking the mouse, a choice row's buttons too.
-function CC:SetFieldEnabled(w, on)
-    on = on and true or false
-    if w.field then
-        w:SetEnabled(on)
-        local c = on and LIGHT or DIM
-        w:SetTextColor(c[1], c[2], c[3], 1)
-        w.field.box.edgeC = on and { accent = 0.35 } or { 1, 1, 1, 0.12 }
-        w.field:Restyle()
-        return
-    end
-    if w.buttons then
-        for _, b in ipairs(w.buttons) do b:SetEnabled(on) end
-    elseif w.track then
-        w.track:EnableMouse(on)
-        w:EnableMouseWheel(on)
-    elseif w.SetEnabled then
-        w:SetEnabled(on)
-    end
-    w:SetAlpha(on and 1 or 0.45)
 end
 
 function CC:GetAlert(spellID)

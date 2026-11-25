@@ -45,7 +45,6 @@ local WHEEL_STEP = 40
 local POP_W = 404
 local EDGE = CC.ACCENT_BLUE                      -- the window's own edge colour (the edge shows ACCENT: Essentials.lua)
 local LC = CC.LOOK_COLORS
-local GOLD = LC.gold
 local DIM = LC.dim
 local MEDIA = CC.MEDIA
 local WHITE = "Interface\\Buttons\\WHITE8X8"
@@ -449,72 +448,9 @@ local function FontAt(fs, size)
     return fs
 end
 
--- CDC's square styles (Square, Thin, and ElvUI's): the kit draws square corners there, so does this file.
-local function SquareLook() return CC:LookOptions().style ~= "cdc" or CC:LookSkinned() end
-
--- A header's hover fill (element 7: ACCENT 0.08, corner 6) on its HIGHLIGHT layer, so it shows only under the
--- mouse: the Media disc-6 in nine pieces (the kit's crop: Essentials.lua PlaceShape), or one square piece.
--- (The kit has no rounded fill of its own for a lane to use; the same pieces and crop as its boxes.)
-local HOVER_R = 6
-local HOVER_CROP = { { 0, 0.5 }, { 15 / 32, 17 / 32 }, { 0.5, 1 } }
-local HOVER_SIDES = { { "LEFT", 0, "LEFT", 1 }, { "LEFT", 1, "RIGHT", -1 }, { "RIGHT", -1, "RIGHT", 0 } }
-local HOVER_ROWS = { { "TOP", 0, "TOP", -1 }, { "TOP", -1, "BOTTOM", 1 }, { "BOTTOM", 1, "BOTTOM", 0 } }
-
-local function NewHover(owner, right)
-    local hv = { owner = owner, right = right or 0, pieces = {} }
-    for row = 1, 3 do
-        for col = 1, 3 do
-            local t = owner:CreateTexture(nil, "HIGHLIGHT")
-            t:SetTexture(MEDIA .. "disc-6")
-            t:SetTexCoord(HOVER_CROP[col][1], HOVER_CROP[col][2], HOVER_CROP[row][1], HOVER_CROP[row][2])
-            local h, v = HOVER_SIDES[col], HOVER_ROWS[row]
-            local r = HOVER_R
-            t:SetPoint("TOPLEFT", owner, v[1] .. h[1], h[2] * r + (h[1] == "RIGHT" and -hv.right or 0), v[2] * r)
-            t:SetPoint("BOTTOMRIGHT", owner, v[3] .. h[3], h[4] * r + (h[3] == "RIGHT" and -hv.right or 0), v[4] * r)
-            CC:TintAccent(t, 0.08)
-            hv.pieces[#hv.pieces + 1] = t
-        end
-    end
-    hv.square = owner:CreateTexture(nil, "HIGHLIGHT")
-    hv.square:SetTexture(WHITE)
-    hv.square:SetPoint("TOPLEFT", owner, "TOPLEFT", 0, 0)
-    hv.square:SetPoint("BOTTOMRIGHT", owner, "BOTTOMRIGHT", -hv.right, 0)
-    CC:TintAccent(hv.square, 0.08)
-    return hv
-end
-
--- Round in the CDC style, square in the others (again after a Looks change).
-local function DrawHover(hv)
-    local square = SquareLook()
-    if hv.isSquare == square then return end
-    hv.isSquare = square
-    for _, t in ipairs(hv.pieces) do t:SetShown(not square) end
-    hv.square:SetShown(square)
-end
-
 -- The fold mark (element 7): a dim triangle, right while folded, down while open.
 local function SetArrow(t, open)
     t:SetTexture(MEDIA .. (open and "icon-tri-down" or "icon-tri-right"))
-end
-
--- The settings gear as Board.lua still makes it (the game's gear, set apart). Panel.lua's own gear is the kit's
--- title button; this stays until the board moves to CC:NewTitleButton (then the integrator removes it).
-local function GearEnter(b)
-    b.icon:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
-    ShowTip(b)
-end
-local function GearLeave(b)
-    b.icon:SetVertexColor(1, 1, 1)
-    HideTip()
-end
-
-function CC:NewGearButton(parent, tip, onClick)
-    local b = CC:NewGearIconButton(parent, 18)
-    b.cdcTip = tip
-    b:SetScript("OnEnter", GearEnter)
-    b:SetScript("OnLeave", GearLeave)
-    b:SetScript("OnClick", onClick)
-    return b
 end
 
 local function GripDown(g) g.dragged = false end
@@ -556,8 +492,11 @@ local function NewHead(key)
     h:SetHeight(HEAD_H)
     h:SetFrameLevel(clip:GetFrameLevel() + 30)   -- over the held windows and their own children
     h.line = CC:NewHeaderLine(h)
-    h.hover = NewHover(h, 16)
-    DrawHover(h.hover)
+    -- its hover fill (ACCENT 0.08, corner 6) on the highlight layer, so it shows only under the mouse; not under the grip
+    h.hover = CC:NewRoundFill(h, "HIGHLIGHT", nil, 6)
+    h.hover:SetPoint("TOPLEFT", h, "TOPLEFT", 0, 0)
+    h.hover:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", -16, 0)
+    h.hover:TintAccent(0.08)
     h.arrow = h:CreateTexture(nil, "ARTWORK")
     h.arrow:SetSize(8, 8)
     h.arrow:SetPoint("LEFT", h, "LEFT", 4 + 0.5, 0)
@@ -1218,7 +1157,6 @@ function CC:LayoutOnePanel()
             SetArrow(h.arrow, isOpen)
             self:SetHeaderBar(h, bars)
             h.badge:SetCount(self:PanelPartBadge(key))
-            DrawHover(h.hover)
             h.sum:SetText(isOpen and "" or self:PanelPartSummary(key))
             Add(h, HEAD_H)
             if isOpen then AddBody(key, p.clip, inner) end

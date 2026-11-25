@@ -211,52 +211,29 @@ local function NewButton(ed, parent, text, action, width)
     return b
 end
 
-local WHITE = "Interface\\Buttons\\WHITE8X8"
-
 -- A flat text button (a boss, a plan, a line's lock): text, an ACCENT hover fill (hoverA) and a "picked" band
--- in ACCENT (selA), as .pe-plan / .pe-row. Both follow the Looks' accent.
+-- in ACCENT (selA), as .pe-plan / .pe-row: the kit's rounded fills, corner 8. Both follow the Looks' accent.
 local function NewFlat(ed, parent, w, h, font, hoverA, selA)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(w, h)
-    local band = b:CreateTexture(nil, "BACKGROUND")
+    local band = CC:NewRoundFill(b, "BACKGROUND", nil, 8)
     band:SetAllPoints()
-    band:SetTexture(WHITE)
-    CC:TintAccent(band, selA or 0.18)
+    band:TintAccent(selA or 0.18)
     band:Hide()
-    local glow = b:CreateTexture(nil, "HIGHLIGHT")
+    local glow = CC:NewRoundFill(b, "HIGHLIGHT", nil, 8)
     glow:SetAllPoints()
-    glow:SetTexture(WHITE)
-    CC:TintAccent(glow, hoverA or 0.10)
-    b.band = band
+    glow:TintAccent(hoverA or 0.10)
+    b.band, b.glow = band, glow
     b.text = NewText(b, font, 3, -2, w - 6)
     b:SetScript("OnClick", function(widget) ed:Do(widget.action, widget.arg) end)
     return b
 end
 
--- A text field like the mockup's .pe-in: fill black 0.45, a 1-unit ACCENT 0.35 edge, light text. (The kit has no
--- field of its own, so it is drawn here; its corners are square.) Returns the EditBox; box.field is its frame look.
+-- A text field like the mockup's .pe-in: the kit's edit box (CC:NewEditBox) in its field; e.field is the field
+-- (place, size and show that). A multi-line one keeps 3 units over its first line.
 local function NewField(parent, w, h, multi)
-    local e = CreateFrame("EditBox", nil, parent)
-    e:SetSize(w, h)
-    local fill = e:CreateTexture(nil, "BACKGROUND")
-    fill:SetAllPoints()
-    fill:SetColorTexture(0, 0, 0, 0.45)
-    e.edges = {}
-    for i, pts in ipairs({
-        { "TOPLEFT", "TOPRIGHT", nil, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 },
-        { "TOPLEFT", "BOTTOMLEFT", 1, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 1, nil } }) do
-        local t = e:CreateTexture(nil, "BORDER")
-        t:SetTexture(WHITE)
-        t:SetPoint(pts[1], e, pts[1], 0, 0)
-        t:SetPoint(pts[2], e, pts[2], 0, 0)
-        if pts[3] then t:SetWidth(pts[3]) else t:SetHeight(pts[4]) end
-        CC:TintAccent(t, 0.35)
-        e.edges[i] = t
-    end
-    e:SetFontObject(GameFontHighlightSmall)
-    e:SetTextColor(0.91, 0.91, 0.91, 1)
-    e:SetTextInsets(5, 5, multi and 3 or 0, 0)
-    e:SetAutoFocus(false)
+    local e = CC:NewEditBox(parent, w, h)
+    if multi then e:SetTextInsets(0, 0, 3, 0) end
     return e
 end
 
@@ -305,10 +282,10 @@ local function NewLine(ed, parent, i, w)
     line.clear:SetPoint("TOPRIGHT", line, "TOPRIGHT", -2, -1)
     line.clear.action = "clear"
     line.clear.text:SetText(DIM .. "x|r")
-    -- .pe-x: dim, red with a faint red fill on hover
-    line.clear.glow = line.clear:CreateTexture(nil, "HIGHLIGHT")
-    line.clear.glow:SetAllPoints()
-    line.clear.glow:SetColorTexture(1, 0.35, 0.31, 0.12)
+    -- .pe-x: dim, red with a faint red fill (corner 6) on hover
+    line.clear.glow.radius = 6
+    line.clear.glow:SetColor(1, 0.35, 0.31, 0.12)
+    line.clear.glow:Restyle()
     line.clear:HookScript("OnEnter", function(w) w.text:SetText(RED .. "x|r") end)
     line.clear:HookScript("OnLeave", function(w) w.text:SetText(DIM .. "x|r") end)
     Tip(line.clear, L["Clear this call"])
@@ -371,7 +348,7 @@ function CC:BuildPlanEditor(parent, width)
     local nameLbl = NewText(ed, "GameFontHighlight", mainX, -3)
     nameLbl:SetText(L["Plan:"])
     ed.nameBox = NewField(ed, 150, 20)
-    ed.nameBox:SetPoint("TOPLEFT", ed, "TOPLEFT", mainX + 40, 0)
+    ed.nameBox.field:SetPoint("TOPLEFT", ed, "TOPLEFT", mainX + 40, 0)
     ed.nameBox:SetMaxLetters(64)
     ed.nameBox:SetScript("OnEscapePressed", function(widget) widget:ClearFocus() end)
     ed.nameBox:SetScript("OnEnterPressed", function(widget) widget:ClearFocus(); ed:Do("save") end)
@@ -415,18 +392,18 @@ function CC:BuildPlanEditor(parent, width)
     ed.noteScroll:SetPoint("TOPLEFT", ed.list, "TOPLEFT", 2, -2)
     ed.noteBox = NewField(ed.noteScroll.child, mainW - 30, NOTE_LINES * LINE_H - 4, true)
     ed.noteBox:SetMultiLine(true)
-    ed.noteBox:SetPoint("TOPLEFT", ed.noteScroll.child, "TOPLEFT", 0, 0)
-    ed.noteBox:SetPoint("TOPRIGHT", ed.noteScroll.child, "TOPRIGHT", 0, 0)
+    ed.noteBox.field:SetPoint("TOPLEFT", ed.noteScroll.child, "TOPLEFT", 0, 0)
+    ed.noteBox.field:SetPoint("TOPRIGHT", ed.noteScroll.child, "TOPRIGHT", 0, 0)
     ed.noteBox:SetMaxLetters(8000)
     ed.noteBox:SetScript("OnEscapePressed", function(widget) widget:ClearFocus() end)
     -- the box grows with its text; the cursor stays in view
     ed.noteBox:SetScript("OnTextChanged", function(widget)
         local text = widget:GetText() or ""
         local _, n = text:gsub("\n", "")
-        local wrap = math.floor(#text / math.max(10, (widget:GetWidth() or 100) / 6))
+        local wrap = math.floor(#text / math.max(10, ((widget.field:GetWidth() or 110) - 10) / 6))
         local view = ed.noteScroll:GetHeight() or 1
         local h = math.max(view, (n + 1 + wrap) * 12 + 8)
-        widget:SetHeight(h)
+        widget.field:SetHeight(h)
         ed.noteScroll:SetContentHeight(h)
     end)
     ed.noteBox:SetScript("OnCursorChanged", function(_, _, y, _, ch)
@@ -445,7 +422,7 @@ function CC:BuildPlanEditor(parent, width)
     Row(ed, mainX + mainW - ed.moreBtn:GetWidth() - ed.skipBtn:GetWidth() - 4, pickY, { ed.moreBtn, ed.skipBtn })
     -- a picked call's hook: a time (1:30) or a boss timer's text typed, or one of the learned casts in turn
     ed.whenBox = NewField(ed, 64, 20)
-    ed.whenBox:SetPoint("TOPLEFT", ed, "TOPLEFT", mainX + 112, pickY)
+    ed.whenBox.field:SetPoint("TOPLEFT", ed, "TOPLEFT", mainX + 112, pickY)
     ed.whenBox:SetMaxLetters(100)
     ed.whenBox:SetScript("OnEscapePressed", function(widget) widget:ClearFocus() end)
     ed.whenBox:SetScript("OnEnterPressed", function(widget) widget:ClearFocus(); ed:Do("when") end)
@@ -1233,7 +1210,7 @@ end
 -- The hook controls for a picked call (nil: hidden).
 function Editor:ShowWhen(row)
     local on = row ~= nil
-    for _, w in ipairs({ self.whenBox, self.prevCast, self.nextCast, self.setWhen }) do w:SetShown(on) end
+    for _, w in ipairs({ self.whenBox.field, self.prevCast, self.nextCast, self.setWhen }) do w:SetShown(on) end
     if on and not self.whenBox:HasFocus() then
         self.whenBox:SetText(row.timer or (row.at and CC:LookClock(row.at)) or "")
     end

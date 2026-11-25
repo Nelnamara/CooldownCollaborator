@@ -1024,7 +1024,8 @@ local function FillPop(p)
     for _, cb in ipairs(p.checks) do cb:Refresh() end
     p.sources:Refresh()
     local bp = CC.db.bossPart
-    p.hint:SetText(SOURCE_HINTS[SOURCE_HINTS[bp.attemptsFrom] and bp.attemptsFrom or "dbm"])
+    local from = SOURCE_HINTS[bp.attemptsFrom] and bp.attemptsFrom or "dbm"   -- a saved key, not text
+    p.hint:SetText(SOURCE_HINTS[from])
     p.size:SetValue(CC:BoardScale())
 end
 

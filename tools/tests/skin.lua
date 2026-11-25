@@ -484,8 +484,30 @@ check("dropdown: a pick sets it and closes the list", choice == "arialn" and not
 Click(dd)
 dl.catcher:GetScript("OnMouseDown")(dl.catcher, "LeftButton")
 check("dropdown: a click elsewhere closes it", not dl:IsShown() and choice == "arialn")
-check("dropdown: Escape closes it (a special frame)", _G.CooldownCollaboratorDropList == dl
-	and (function() for _, n in ipairs(UISpecialFrames) do if n == "CooldownCollaboratorDropList" then return true end end end)())
+-- Escape: the list takes it alone (not a special frame, or Escape would close the window under it too); every
+-- other key goes on to the game. SetPropagateKeyboardInput is never called in combat.
+local keys = {}
+dl.SetPropagateKeyboardInput = function(_, v) keys[#keys + 1] = v end
+dl.EnableKeyboard = function(_, v) keys.on = v end
+check("dropdown: not a special frame (Escape closes only the list)", _G.CooldownCollaboratorDropList == dl
+	and not (function() for _, n in ipairs(UISpecialFrames) do if n == "CooldownCollaboratorDropList" then return true end end end)())
+Click(dd)
+check("dropdown: open, it takes keys and lets them through", dl:IsShown() and keys.on == true and keys[#keys] == true)
+dl:GetScript("OnKeyDown")(dl, "W")
+check("dropdown: another key passes and the list stays", dl:IsShown() and keys[#keys] == true)
+dl:GetScript("OnKeyDown")(dl, "ESCAPE")
+check("dropdown: Escape is kept and closes the list", not dl:IsShown() and keys[#keys] == false)
+local realLockdown, nKeys = InCombatLockdown, #keys
+InCombatLockdown = function() return true end
+Click(dd)
+dl:GetScript("OnKeyDown")(dl, "ESCAPE")
+check("dropdown: in combat no keyboard call, no keys taken (Escape last kept them), Escape still closes it",
+	#keys == nKeys and keys.on == false and not dl:IsShown())
+InCombatLockdown = realLockdown
+Click(dd)
+Click(dd)
+check("dropdown: out of combat again it takes keys", keys.on == true and keys[#keys] == true and not dl:IsShown())
+dl.SetPropagateKeyboardInput, dl.EnableKeyboard = nil, nil
 Click(dd)
 Click(dd)
 check("dropdown: a second click on the field closes it", not dl:IsShown())
@@ -652,19 +674,49 @@ _G.ColorPickerFrame = realCPF
 -- header line
 local hl = CC:NewHeaderLine(UIParent)
 check("header line: 1 unit of ACCENT 0.2", hl:GetHeight() == 1 and Same(hl.__vertex, BLUE[1], BLUE[2], BLUE[3], 0.2))
+-- rounded fill: the disc nine-slices on the parent's own layer, placed by a frame with no art
+local rfHost = CreateFrame("Button", nil, UIParent)
+rfHost:SetSize(120, 20)
+local rf = CC:NewRoundFill(rfHost, "HIGHLIGHT", nil, 8)
+rf:SetAllPoints()
+rf:SetColor(1, 0.35, 0.31, 0.12)
+check("rounded fill: the parent's pieces, disc-8, its colour", rf.shape.pieces.TL.__parent == rfHost
+	and rf.shape.pieces.C:GetTexture() == MEDIA .. "disc-8" and Same(rf.shape.pieces.C.__vertex, 1, 0.35, 0.31, 0.12)
+	and rf.__anchors[1][2] == rfHost and rf:IsShown())
+rf:SetSize(40, 6)
+check("rounded fill: the corner fits the box (half its smaller side)", rf.shape.pieces.C:GetTexture() == MEDIA .. "disc-3")
+rf:SetSize(120, 20)
+rf:TintAccent(0.1)
+check("rounded fill: ACCENT at an alpha", Same(rf.shape.pieces.C.__vertex, BLUE[1], BLUE[2], BLUE[3], 0.1))
+rf:Hide()
+check("rounded fill: hidden, its pieces hide", not rf:IsShown() and not rf.shape.pieces.C:IsShown() and not rf.shape.pieces.TL:IsShown())
+rf:SetShown(true)
+check("rounded fill: shown again", rf:IsShown() and rf.shape.pieces.C:IsShown() and rf.shape.pieces.BR:IsShown())
+-- the edit box in its `.pe-in` field, and greying it
+local eb = CC:NewEditBox(UIParent, 80, 20, "CCSkinTestEdit")
+check("edit box: in the kit's field (fill black 0.45, ACCENT 0.35 edge), light text, 5 in", eb.field and eb:GetParent() == eb.field
+	and eb.field:GetWidth() == 80 and Same(eb.field.box.fill.pieces.C.__vertex, 0, 0, 0, 0.45)
+	and Same(eb.field.box.edge.pieces.T.__vertex, BLUE[1], BLUE[2], BLUE[3], 0.35) and eb.__anchors[1][4] == 5
+	and not eb.field.arrow:IsShown() and eb.field:GetScript("OnClick") == nil)
+CC:SetFieldEnabled(eb, false)
+check("edit box: greyed (dim text, a white 0.12 edge)", Same(eb.field.box.edge.pieces.T.__vertex, 1, 1, 1, 0.12)
+	and Same(eb.__textColor, 0.60, 0.63, 0.67))
+CC:SetFieldEnabled(eb, true)
+check("edit box: on again", Same(eb.field.box.edge.pieces.T.__vertex, BLUE[1], BLUE[2], BLUE[3], 0.35))
 -- the kit restyles with the Looks
 CC:SetLook("style", "square")
 check("kit restyle: the Square style squares the kit (WHITE8X8 pieces)", tb.box.fill.pieces.TL:GetTexture() == WHITE
 	and btn.box.fill.pieces.TL:GetTexture() == WHITE and dd.box.edge.pieces.T:GetTexture() == WHITE
-	and bd.box.fill.pieces.TL:GetTexture() == WHITE and lt.cdcLook.square)
+	and bd.box.fill.pieces.TL:GetTexture() == WHITE and lt.cdcLook.square and rf.shape.pieces.TL:GetTexture() == WHITE)
 CC:SetLook("accentRGB", { 0.2, 0.9, 0.3 })
 CC:SetLook("accent", "custom")
 check("kit restyle: a new accent on the kit's edges, fills, lines and thumbs", Same(tb.box.edge.pieces.T.__vertex, 0.2, 0.9, 0.3, 0.45)
 	and Same(s1.box.edge.pieces.T.__vertex, 0.2, 0.9, 0.3, 0.3) and Same(tabs.line.__vertex, 0.2, 0.9, 0.3, 0.35)
 	and Same(sl.thumbBox.fill.pieces.C.__vertex, 0.2, 0.9, 0.3, 1) and Same(hl.__vertex, 0.2, 0.9, 0.3, 0.2)
-	and Same(dd.box.edge.pieces.T.__vertex, 0.2, 0.9, 0.3, 0.35))
+	and Same(dd.box.edge.pieces.T.__vertex, 0.2, 0.9, 0.3, 0.35) and Same(rf.shape.pieces.C.__vertex, 0.2, 0.9, 0.3, 0.1))
 CC:ResetLook()
 check("kit restyle: back to the cdc style's corners", tb.box.fill.pieces.TL:GetTexture() == MEDIA .. "disc-6"
+	and rf.shape.pieces.TL:GetTexture() == MEDIA .. "disc-8"
 	and Same(tb.box.edge.pieces.T.__vertex, BLUE[1], BLUE[2], BLUE[3], 0.45))
 check("kit: no Lua error", #ERRORS == 0, ERRORS[1])
 

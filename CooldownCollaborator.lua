@@ -282,6 +282,7 @@ local DEFAULTS = {
         tab   = false,                -- with tabs: the part key of the tab shown (false: the first)
         closed = false,               -- shut with its close button: stays shut until /cdc or the minimap opens it
         away  = false,                -- put away: only its edge tab shows
+        folded = false,               -- folded to the round icon by its orb (Panel.lua; foldedFrom, and orb once dragged, come then)
         open  = { boss = true, check = true, timeline = true, main = true },  -- [part] = true: unfolded
         sets  = {},                   -- ["lead" or "member"] = { [part] = true or false }; missing: CC.PANEL_SETS
         loose = {},                   -- [part] = { x, y }: a part dragged out of the panel into its own window
