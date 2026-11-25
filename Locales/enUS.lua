@@ -169,6 +169,7 @@ L["Missing %s (%d): "] = true
 L["; %d not known"] = true
 
 -- Lanes.lua
+L["Close"] = true
 L["next hit cleared."] = true
 L["usage: /cdc nexthit <seconds or M:SS>  |  /cdc nexthit off"] = true
 L["next hit in %s: cooldowns back by then get a gold ring on the Lane view."] = true
@@ -831,7 +832,6 @@ L["%d ready alerts added or removed (%d afterwards)"] = true
 L["%d window moved"] = true
 L["%d windows moved"] = true
 L["Nothing changes: this is what you have now."] = true
-L["Close"] = true
 L["Import"] = true
 L["Import a setup: paste it here"] = true
 L["That isn't a CooldownCollaborator setup."] = true
