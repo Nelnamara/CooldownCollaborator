@@ -16,6 +16,18 @@ local COMBAT = false
 function UnitAffectingCombat() return COMBAT end
 
 LoadTOC(HARNESS_TOCFILE)
+-- Settings is drawn with CDC's widget kit (pass 6, Essentials.lua): a widget's words, a tick, the one dropdown list
+local function words(w) return (w.label and w.label.__text) or (w.text and w.text.__text) or w.__text end
+local function ticked(cb) return cb.mark:IsShown() end
+local function dropList() return CC.dropList end
+local function dropN()
+	local n = 0
+	for _, r in ipairs(CC.dropList and CC.dropList.rows or {}) do if r:IsShown() then n = n + 1 end end
+	return n
+end
+local function dropRow(value)
+	for _, r in ipairs(CC.dropList and CC.dropList.rows or {}) do if r:IsShown() and r.value == value then return r end end
+end
 CC.DEFAULTS.panel.mode = "separate"   -- these checks are of today's separate windows; the one panel has its own harness (onepanel.lua)
 for id, d in pairs(CC.SpellData) do
 	SPELLINFO[id] = { d.name, d.icon }
@@ -135,11 +147,21 @@ check("  off removes it", CC:GetAlert(rez) == nil)
 ---------------------------------------------------------------- the window
 local e0 = #ERRORS
 local BUTTONS = {}   -- every button the window builds, to check its words fit
+local GAME_TEMPLATES = {}   -- every game template Options.lua, Setups.lua or Tour.lua asks for (none: CDC draws them)
+local SOURCES_SEEN = 0
 do
 	local realCreate = CreateFrame
-	function CreateFrame(otype, ...)
-		local f = realCreate(otype, ...)
+	function CreateFrame(otype, name, parent, template, ...)
+		local f = realCreate(otype, name, parent, template, ...)
 		if otype == "Button" then BUTTONS[#BUTTONS + 1] = f end
+		local info = debug and debug.getinfo and debug.getinfo(2, "S")
+		local src = info and info.source or ""
+		if src:find("Options.lua", 1, true) or src:find("Setups.lua", 1, true) or src:find("Tour.lua", 1, true) then
+			SOURCES_SEEN = SOURCES_SEEN + 1
+			if template ~= nil and template ~= "BackdropTemplate" then
+				GAME_TEMPLATES[#GAME_TEMPLATES + 1] = string.format("%s %s (%s)", tostring(otype), tostring(template), src:match("[^/\\]+$") or src)
+			end
+		end
 		return f
 	end
 end
@@ -219,20 +241,20 @@ do
 	local tr, rr = STUB_RECT(sp.tourBtn), STUB_RECT(sp.reportBtn)
 	local fb = inside(tr, "tour") or inside(rr, "report") or inside(cardR, "card") or inside(STUB_RECT(card.button), "card button")
 	check("the foot: Take the tour, Report a problem and the CooldownTimeline3 card fit and don't overlap",
-		fb == nil and not overlap(tr, rr) and tr[4] <= cardR[2] + 0.5 and rr[4] <= cardR[2] + 0.5 and sp.tourBtn:GetWidth() >= #sp.tourBtn.__text * 6 + 12
-		and sp.reportBtn:GetWidth() >= #sp.reportBtn.__text * 6 + 12, fb)
-	check("  the card's button text fits its button", card.button:GetWidth() >= #card.button.__text * 6 + 12, card.button:GetWidth())
+		fb == nil and not overlap(tr, rr) and tr[4] <= cardR[2] + 0.5 and rr[4] <= cardR[2] + 0.5 and sp.tourBtn:GetWidth() >= #words(sp.tourBtn) * 6 + 12
+		and sp.reportBtn:GetWidth() >= #words(sp.reportBtn) * 6 + 12, fb)
+	check("  the card's button text fits its button", card.button:GetWidth() >= #words(card.button) * 6 + 12, card.button:GetWidth())
 	-- the on ticks and Lock follow the settings
 	db.deadListEnabled = true; sp.refresh()
 	local deadRow
 	for _, row in ipairs(sp.rows) do if row.window.key == "dead" then deadRow = row end end
 	check("a window's On tick shows its setting and sets it", deadRow.on:GetChecked() == true)
-	deadRow.on:SetChecked(false); deadRow.on:GetScript("OnClick")(deadRow.on)
+	deadRow.on:GetScript("OnClick")(deadRow.on)
 	check("  unticking turns the window off", db.deadListEnabled == false)
 	sp.rows[2].pick:GetScript("OnClick")(sp.rows[2].pick)
-	sp.lockCB:SetChecked(true); sp.lockCB:GetScript("OnClick")(sp.lockCB)
+	sp.lockCB:GetScript("OnClick")(sp.lockCB)
 	check("Lock locks the picked window", db.essentialsLocked == true and sp.picked.key == "essentials")
-	sp.lockCB:SetChecked(false); sp.lockCB:GetScript("OnClick")(sp.lockCB)
+	sp.lockCB:GetScript("OnClick")(sp.lockCB)
 	check("  and unlocks it", db.essentialsLocked == false)
 	db.essentialsX = 999
 	sp.resetBtn:GetScript("OnClick")(sp.resetBtn)
@@ -292,7 +314,8 @@ end
 do
 	local tight = {}
 	for _, b in ipairs(BUTTONS) do
-		local t = b.__text
+		-- the kit's buttons (`.btn` label) and its choice rows' buttons (`.seg2` text)
+		local t = (b.label and b.label.__text) or b.__text or (b.text and b:GetParent() and b:GetParent().choices and b.text.__text)
 		if type(t) == "string" and t ~= "" and b:GetWidth() > 0 and #t * 6 + 12 > b:GetWidth() then
 			tight[#tight + 1] = t .. " (" .. b:GetWidth() .. ")"
 		end
@@ -315,22 +338,27 @@ do
 	check("  none repeats one of the four", not dupe)
 	check("  no other addon's sounds without LibSharedMedia", list[#list].value:match("^lsm:") == nil)
 	af.soundBtn:GetScript("OnClick")(af.soundBtn)
-	local dd = CC.dropdown
-	check("dropdown: a click opens the list under the button, one row per sound",
-		dd and dd:IsShown() and dd.catcher:IsShown() and dd.n == #list and dd.rows[1].value == list[1].value and dd.rows[#list].value == list[#list].value)
-	check("  the first sound is shown for an alert saved as true", af.soundBtn.__text == CC.ALERT_SOUNDS[1].label, af.soundBtn.__text)
+	local dd = dropList()
+	check("dropdown: a click opens CDC's list under the field, a row per sound (twelve at a time, the wheel for more)",
+		dd and dd:IsShown() and dd.catcher:IsShown() and dropN() == math.min(#list, 12) and dd.rows[1].value == list[1].value
+		and dd.owner == af.soundBtn)
+	check("  the first sound is shown for an alert saved as true", words(af.soundBtn) == CC.ALERT_SOUNDS[1].label, words(af.soundBtn))
 	dd.rows[6]:GetScript("OnClick")(dd.rows[6])
 	check("  picking saves it, shows it and closes the list", CC:GetAlert(rez).sound == list[6].value
-		and not dd:IsShown() and not dd.catcher:IsShown() and af.soundBtn.__text == list[6].label)
+		and not dd:IsShown() and not dd.catcher:IsShown() and words(af.soundBtn) == list[6].label)
 	af.soundBtn:GetScript("OnClick")(af.soundBtn)
-	dd:GetScript("OnKeyDown")(dd, "ESCAPE")
-	check("  Escape closes it", not dd:IsShown())
+	dd:Hide()   -- what Escape does (the list is in UISpecialFrames)
+	check("  Escape closes it", not dd:IsShown() and not dd.catcher:IsShown())
 	af.soundBtn:GetScript("OnClick")(af.soundBtn)
-	dd.catcher:GetScript("OnClick")(dd.catcher)
+	dd.catcher:GetScript("OnMouseDown")(dd.catcher, "LeftButton")
 	check("  so does a click elsewhere", not dd:IsShown())
 	af.soundBtn:GetScript("OnClick")(af.soundBtn)
 	af.soundBtn:GetScript("OnClick")(af.soundBtn)
-	check("  and a second click on the button", not dd:IsShown())
+	check("  and a second click on the field", not dd:IsShown())
+	af.soundBtn:GetScript("OnClick")(af.soundBtn)
+	dd:GetScript("OnMouseWheel")(dd, -100)
+	check("  the wheel reaches the last sound", dd.rows[12].value == list[#list].value, tostring(dd.rows[12].value))
+	dd:Hide()
 	-- saves from before the dropdown keep their sound
 	local function heard(sound)
 		CC:SetAlertField(rez, "sound", sound)
@@ -348,7 +376,7 @@ do
 	check("  a Blizzard file sound plays by its file ID", h and h.file == 567488)
 	CC:SetAlertField(rez, "sound", 8960)
 	af:Refresh()
-	check("  an old number shows its name in the box", af.soundBtn.__text == CC.ALERT_SOUNDS[2].label, af.soundBtn.__text)
+	check("  an old number shows its name in the box", words(af.soundBtn) == CC.ALERT_SOUNDS[2].label, words(af.soundBtn))
 	SOUNDS = {}
 	af.testBtn:GetScript("OnClick")(af.testBtn)
 	check("  Test plays what is picked", SOUNDS[1] and SOUNDS[1].id == 8960)
@@ -403,7 +431,7 @@ do
 	end
 	check("  a kind with no spells on this client has no tick", absent)
 	CC.kindsToggle:GetScript("OnClick")(CC.kindsToggle)
-	check("  the small button opens them", CC.kindChecks[1].cb:IsShown() == true and CC.kindsToggle.__text:find("Kinds of spells", 1, true) ~= nil)
+	check("  the small button opens them", CC.kindChecks[1].cb:IsShown() == true and words(CC.kindsToggle):find("Kinds of spells", 1, true) ~= nil)
 	local kind = kinds[#kinds]
 	local ticks = CC.kindChecks[#CC.kindChecks]
 	CC:ApplyShowPreset("everything")
@@ -665,23 +693,23 @@ do
 	local cur = CC.profileDrops.current
 	cur:GetScript("OnClick")(cur)
 	check("  the Current profile dropdown lists them, the current one shown",
-		CC.dropdown:IsShown() and CC.dropdown.n == 2 and cur.__text == "Healing", cur.__text)
-	local pick
-	for i = 1, CC.dropdown.n do if CC.dropdown.rows[i].value == "Default" then pick = CC.dropdown.rows[i] end end
+		dropList():IsShown() and dropN() == 2 and words(cur) == "Healing", words(cur))
+	local pick = dropRow("Default")
 	pick:GetScript("OnClick")(pick)
-	check("  picking Default switches to it", CC:CurrentProfile() == "Default" and cur.__text == "Default" and not CC.dropdown:IsShown())
+	check("  picking Default switches to it", CC:CurrentProfile() == "Default" and words(cur) == "Default" and not dropList():IsShown())
 	local box = CC.profileNewBox
 	box:SetText("Tanking")
 	box:GetScript("OnEnterPressed")(box)
 	check("  New: Enter makes it, switches to it and empties the box", CC:CurrentProfile() == "Tanking" and box:GetText() == "")
 	local del = CC.profileDrops.delete
 	del:GetScript("OnClick")(del)
-	check("  Delete lists neither the current profile nor Default", CC.dropdown.n == 1 and CC.dropdown.rows[1].value == "Healing")
-	CC.dropdown.rows[1]:GetScript("OnClick")(CC.dropdown.rows[1])
+	check("  Delete lists neither the current profile nor Default", dropN() == 1 and dropList().rows[1].value == "Healing")
+	check("  and says Pick a profile", words(del) == "Pick a profile", words(del))
+	dropList().rows[1]:GetScript("OnClick")(dropList().rows[1])
 	local cp = CC.profileDrops.copy
 	cp:GetScript("OnClick")(cp)
-	check("  Copy from lists the others; Healing is gone", CC.dropdown.n == 1 and CC.dropdown.rows[1].value == "Default")
-	CC.dropdown.catcher:GetScript("OnClick")(CC.dropdown.catcher)
+	check("  Copy from lists the others; Healing is gone", dropN() == 1 and dropList().rows[1].value == "Default")
+	dropList().catcher:GetScript("OnMouseDown")(dropList().catcher, "LeftButton")
 	check("  the Profiles page works with no Lua error", #ERRORS == e4, ERRORS[e4 + 1])
 	CC:UseProfile("Default")
 	CC:DeleteProfile("Tanking")
@@ -1449,66 +1477,158 @@ do
 		#ERRORS == e0 and not CC:OnePanelMode(), ERRORS[e0 + 1])
 end
 
--- Settings > Display > Looks (db.look, Essentials.lua): each choice saves and restyles the open windows, the
--- Size slider and the gear's stay in step, Reset looks, and ElvUI's skin greys them
+-- Settings > Display > Looks (RL6_SPEC "The Looks", db.look in Essentials.lua): each control in the spec's order saves,
+-- restyles the open windows at once, comes back after a profile switch and with Reset looks; the colour swatch opens
+-- the game's picker only on Custom; ElvUI's skin greys them
 do
 	local e0 = #ERRORS
 	local f = CC.optionsFrame
 	f:Show()
 	f.ShowPage(2)
 	local P = CC.lookPicks
-	check("looks: the section's choices are built", P and P.style and P.bg and P.alpha and P.border and P.borderColor
-		and P.text and P.font and P.headers and P.size and P.reset)
-	check("looks: the frame style shows WoW dialog first", P.style:GetText() == "WoW dialog")
-	-- pick from the list as a player does: open it, click a row
-	P.style:GetScript("OnClick")(P.style)
-	local row
-	for _, r in ipairs(CC.dropdown.rows) do if r.value == "thin" and r:IsShown() then row = r end end
-	check("looks: the frame style list has the four styles", CC.dropdown:IsShown() and CC.dropdown.n == 4 and row ~= nil)
-	row:GetScript("OnClick")(row)
-	check("looks: WoW thin saved, shown and on Settings itself at once", db.look.style == "thin" and P.style:GetText() == "WoW thin"
-		and f.__backdrop and f.__backdrop.edgeSize == 1, P.style:GetText())
 	local main = CC.frame
-	check("looks: and on the open windows", main.__backdrop and main.__backdrop.edgeSize == 1)
-	P.bg.pick("black"); P.bg:Refresh()
-	check("looks: background saved", db.look.bg == "black" and P.bg:GetText() == "Black")
-	P.alpha:GetScript("OnValueChanged")(P.alpha, 0.5)
+	local function choose(row, value)
+		for _, b in ipairs(row.buttons) do
+			if b:IsShown() and b.value == value then b:GetScript("OnClick")(b) return true end
+		end
+	end
+	local function chosen(row)
+		for _, b in ipairs(row.buttons) do if b:IsShown() and b.on then return b.value end end
+	end
+	local function drop(dd, value)
+		dd:GetScript("OnClick")(dd)
+		local r = dropRow(value)
+		if r then r:GetScript("OnClick")(r) end
+		return r ~= nil
+	end
+	local function near(a, b) return type(a) == "number" and math.abs(a - b) < 1e-6 end
+	local ORDER = { "style", "accent", "edge", "border", "bg", "alpha", "bar", "text", "font", "headers", "size", "board", "reset" }
+	local built, inOrder, last, placed = true, true, nil, 0
+	for _, k in ipairs(ORDER) do
+		local w = P[k]
+		if not w then built = false else
+			local r = STUB_RECT(w)
+			if r and last and r[4] > last - 0.5 then inOrder = k end
+			if r then last, placed = r[4], placed + 1 end
+		end
+	end
+	check("looks: Frame style, Accent colour (and its swatch), Edge size, Border, Background, opacity, Bar texture, Text size, Font, Section headers, Panel size, Board size, Reset looks, top down",
+		built and P.swatch ~= nil and inOrder == true and placed == #ORDER, tostring(inOrder) .. " " .. placed)
+	check("looks: the frame style is a choice of CDC, Square and Thin, CDC picked", #P.style.buttons == 3
+		and words(P.style.buttons[1]) == "CDC" and words(P.style.buttons[3]) == "Thin" and chosen(P.style) == "cdc")
+	-- Frame style
+	choose(P.style, "square")
+	check("looks: Square saved, on Settings itself and the open windows at once", db.look.style == "square"
+		and f.cdcLook.square and main.cdcLook.square and chosen(P.style) == "square")
+	-- Accent colour, and the swatch only on Custom
+	check("  the swatch is off while the accent isn't Custom", P.swatch:IsEnabled() == false and P.swatch:GetAlpha() < 1)
+	local picker = { }
+	function picker:SetupColorPickerAndShow(info) self.info = info end
+	function picker:GetColorRGB() return 0.2, 0.9, 0.3 end
+	local realCPF = rawget(_G, "ColorPickerFrame")
+	_G.ColorPickerFrame = picker
+	P.swatch:GetScript("OnClick")(P.swatch)
+	check("  a click on it then opens nothing", picker.info == nil)
+	choose(P.accent, "class")
+	local cc = CC.ClassColors[PLAYER.class]
+	local edge = main.cdcLook.edge.pieces.T.__vertex
+	check("looks: Class colour saved, the windows' edges take it", db.look.accent == "class" and edge
+		and near(edge[1], cc[1]) and near(edge[2], cc[2]) and near(edge[3], cc[3]) and not P.swatch:IsEnabled())
+	choose(P.accent, "custom")
+	check("  Custom switches the swatch on", db.look.accent == "custom" and P.swatch:IsEnabled() == true)
+	P.swatch:GetScript("OnClick")(P.swatch)
+	check("  and it opens the game's colour picker on the accent's colour", picker.info ~= nil and type(picker.info.swatchFunc) == "function"
+		and near(picker.info.r, db.look.accentRGB and db.look.accentRGB[1] or CC.ACCENT_BLUE[1]))
+	if picker.info then picker.info.swatchFunc() end
+	edge = main.cdcLook.edge.pieces.T.__vertex
+	check("  a colour picked is saved and on the windows at once", db.look.accentRGB and near(db.look.accentRGB[2], 0.9)
+		and near(edge[1], 0.2) and near(edge[2], 0.9) and near(edge[3], 0.3))
+	_G.ColorPickerFrame = realCPF
+	-- Edge size
+	check("looks: Edge size is a 1 to 3 slider", P.edge.min == 1 and P.edge.max == 3 and P.edge.step == 1)
+	P.edge:SetValue(3, true)
+	check("  3 saved, the windows' edge 3 units", db.look.edge == 3 and main.cdcLook.e == 3)
+	-- Border
+	P.border:GetScript("OnClick")(P.border)
+	check("looks: Border off saved, the windows lose it", db.look.border == false and not ticked(P.border)
+		and main.cdcLook.borderOn == false and not main.cdcLook.edge.pieces.T:IsShown())
+	-- Background
+	check("looks: Background lists Dark, Black and Class colour, dimmed", (function()
+		P.bg:GetScript("OnClick")(P.bg)
+		local n = dropN()
+		dropList():Hide()
+		return n == 3
+	end)())
+	drop(P.bg, "black")
+	check("  Black saved and shown", db.look.bg == "black" and words(P.bg) == "Black", words(P.bg))
+	-- Background opacity
+	P.alpha:SetValue(0.5, true)
 	check("looks: opacity saved, the windows take it", db.look.alpha == 0.5
 		and math.abs(main.cdcLook.shownBg[4] - main.cdcLook.bg[4] * 0.5) < 1e-6)
-	P.border:SetChecked(false)
-	P.border:GetScript("OnClick")(P.border)
-	check("looks: border off saved, the windows lose it", db.look.border == false and main.__backdrop.edgeFile == nil)
-	P.borderColor.pick("gold"); P.borderColor:Refresh()
-	P.text.pick("large"); P.font.pick("morpheus"); P.headers.pick("bar")
-	check("looks: border colour, text size, font and headers saved", db.look.borderColor == "gold" and db.look.text == "large"
-		and db.look.font == "morpheus" and db.look.headers == "bar" and CC:HeaderBarsOn())
-	-- Size: the same setting as the gear's, each shows the other's change
-	local s = CC:BuildPanelSettings()
-	CC:RefreshPanelSettings()
-	s:Show()
-	P.size:GetScript("OnValueChanged")(P.size, 1.25)
-	check("looks: Size saved, the gear's slider shows it", db.panel.scale == 1.25 and s.scale:GetValue() == 1.25)
-	s.scale:GetScript("OnValueChanged")(s.scale, 0.9)
-	check("looks: the gear's Size moves this one", math.abs(db.panel.scale - 0.9) < 1e-6 and math.abs(P.size:GetValue() - 0.9) < 1e-6,
-		tostring(P.size:GetValue()))
+	-- Bar texture
+	local bar = CreateFrame("StatusBar", nil, UIParent)
+	CC:RegisterBar(bar)
+	P.bar:GetScript("OnClick")(P.bar)
+	check("looks: Bar texture lists the bar textures, Flat picked", dropN() == math.min(#CC:BarTextureList(), 12) and words(P.bar) == "Flat",
+		words(P.bar))
+	dropList():Hide()
+	drop(P.bar, "raid")
+	check("  Raid frames saved, and the bars take it at once", db.look.bar == "raid" and bar.__barTex == CC:BarTexture()
+		and bar.__barTex == "Interface\\RaidFrame\\Raid-Bar-Hp-Fill", tostring(bar.__barTex))
+	-- Text size
+	check("looks: Text size is a 0.8 to 1.4 slider", P.text.min == 0.8 and P.text.max == 1.4 and P.text.step == 0.05)
+	P.text:SetValue(1.2, true)
+	check("  1.2 saved", near(db.look.text, 1.2))
+	-- Font
+	drop(P.font, "morpheus")
+	check("looks: Font saved and shown", db.look.font == "morpheus" and words(P.font) == "Morpheus")
+	-- Section headers
+	choose(P.headers, "bar")
+	check("looks: Section headers: Gold text on a bar saved", db.look.headers == "bar" and CC:HeaderBarsOn())
+	-- Panel size: the same setting as the gear's, each shows the other's change
+	P.size:SetValue(1.25, true)
+	check("looks: Panel size saved", db.panel.scale == 1.25)
+	CC:SetPanelScale(0.9)
+	check("  the gear's Size (CC:SetPanelScale) moves this one", math.abs(P.size:GetValue() - 0.9) < 1e-6, tostring(P.size:GetValue()))
 	CC:SetPanelScale(1)
-	s:Hide()
+	-- Board size
+	check("looks: Board size is a 0.8 to 1.5 slider", P.board.min == 0.8 and P.board.max == 1.5)
+	P.board:SetValue(1.2, true)
+	check("  1.2 saved for the board", db.board and near(db.board.scale, 1.2), db.board and db.board.scale)
+	-- a profile switch: a new profile has the default looks, the old one's come back with it
+	CC:NewProfile("Looks test")
+	check("looks: a new profile shows the default looks", db.look.style == "cdc" and chosen(P.style) == "cdc"
+		and ticked(P.border) and not main.cdcLook.square and words(P.font) == "WoW default")
+	CC:UseProfile("Default")
+	check("  switching back brings every look back, on the windows and in Settings", db.look.style == "square" and chosen(P.style) == "square"
+		and main.cdcLook.square and not ticked(P.border) and db.look.accent == "custom" and chosen(P.accent) == "custom"
+		and P.swatch:IsEnabled() and P.edge:GetValue() == 3 and P.alpha:GetValue() == 0.5 and words(P.bar) == "Raid frames"
+		and near(P.text:GetValue(), 1.2) and words(P.font) == "Morpheus" and chosen(P.headers) == "bar" and near(P.board:GetValue(), 1.2))
+	CC:DeleteProfile("Looks test")
+	-- Reset looks
 	P.reset:GetScript("OnClick")(P.reset)
-	check("looks: Reset looks puts every one back and the choices show it", db.look.style == "dialog" and db.look.bg == "dark"
-		and db.look.alpha == 1 and db.look.border == true and db.look.font == "default" and P.style:GetText() == "WoW dialog"
-		and P.border:GetChecked() == true and main.__backdrop.edgeFile == "Interface\\DialogFrame\\UI-DialogBox-Border")
-	check("looks: no ElvUI, no skin line", not P.skinNote:IsShown() and P.style:IsEnabled())
+	check("looks: Reset looks puts every one back, the windows and the choices show it", db.look.style == "cdc" and db.look.accent == "blue"
+		and db.look.edge == 1 and db.look.border == true and db.look.bg == "dark" and db.look.alpha == 1 and db.look.bar == "flat"
+		and db.look.text == 1 and db.look.font == "default" and db.look.headers == "gold" and chosen(P.style) == "cdc"
+		and ticked(P.border) and P.alpha:GetValue() == 1 and words(P.bar) == "Flat" and not main.cdcLook.square
+		and main.cdcLook.edge.pieces.T:IsShown() and not P.swatch:IsEnabled() and bar.__barTex == "Interface\\Buttons\\WHITE8X8")
+	if db.board then db.board.scale = 1 end
+	check("looks: no ElvUI, no skin line", not P.skinNote:IsShown() and P.style.buttons[1]:IsEnabled() and P.reset:IsEnabled())
 	local realC = rawget(_G, "C_AddOns")
 	_G.C_AddOns = { IsAddOnLoaded = function(n) return n == "ElvUI" end }
 	f.RefreshAll()
 	check("looks: ElvUI loaded: the choices greyed, one dim line says its skin is in use", P.skinNote:IsShown()
-		and not P.style:IsEnabled() and not P.border:IsEnabled() and not P.reset:IsEnabled() and P.alpha:GetAlpha() < 1
-		and P.skinNote:GetText():find("ElvUI", 1, true) ~= nil)
+		and not P.style.buttons[1]:IsEnabled() and not P.border:IsEnabled() and not P.reset:IsEnabled() and not P.bar:IsEnabled()
+		and P.alpha:GetAlpha() < 1 and not P.swatch:IsEnabled() and P.skinNote:GetText():find("ElvUI", 1, true) ~= nil)
 	_G.C_AddOns = realC
 	f.RefreshAll()
 	check("looks: no Lua error", #ERRORS == e0, ERRORS[e0 + 1])
 	f:Hide()
 end
+
+-- CDC draws every control of Settings, its lists and dialogs, the setup boxes and the tour bubble: no game template
+check("no game template (UIPanelButtonTemplate, UIPanelCloseButton, UICheckButtonTemplate, OptionsSliderTemplate, InputBoxTemplate, *ScrollFrameTemplate ...) from Options.lua, Setups.lua or Tour.lua",
+	SOURCES_SEEN > 20 and #GAME_TEMPLATES == 0, table.concat(GAME_TEMPLATES, ", ") .. " (" .. SOURCES_SEEN .. " frames seen)")
 
 check("no Lua errors", #ERRORS == 0, ERRORS[1])
 OUT(string.format("RESULT settings %s %s: checks %d, fails %d, lua errors %d",

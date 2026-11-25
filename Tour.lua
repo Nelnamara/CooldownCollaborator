@@ -399,11 +399,6 @@ function CC:ShowWindowNow(w)
     return self:ShowSample(w.key)
 end
 
-local function FitButton(b, minW)
-    local tw = b.GetTextWidth and b:GetTextWidth() or 0
-    b:SetSize(math.max(minW or 0, math.ceil(tw or 0) + 24), 22)
-end
-
 function CC:BuildTourFrame()
     if self.tourFrame then return self.tourFrame end
     local f = CreateFrame("Frame", "CCTourFrame", UIParent, CC.BackdropTemplate)
@@ -412,6 +407,7 @@ function CC:BuildTourFrame()
     f:SetClampedToScreen(true)
     f.cdcKeepEdge = true   -- the bubble keeps its gold edge in every frame style (Essentials.lua's Looks)
     CC:RoundLook(f, GOLD[1], GOLD[2], GOLD[3], 0.05, 0.05, 0.08, 0.97)   -- the chosen look (Essentials.lua)
+    CC:SetLookRadius(f, 10)   -- a pop-up's corner (RL6_SPEC element 14)
     f:EnableMouse(true)
     -- Escape closes it, as it closes Settings
     tinsert(UISpecialFrames, "CCTourFrame")
@@ -428,27 +424,22 @@ function CC:BuildTourFrame()
     f.body:SetWidth(BUBBLE_W - 24)
     f.body:SetJustifyH("LEFT")
 
-    f.close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-    f.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -2)
+    -- CDC's own controls (Essentials.lua's kit): the close title button and in-part buttons sized to their words
+    f.close = CC:NewTitleButton(f, "close", L["Close"])
+    f.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -6)
     f.close:SetScript("OnClick", function() CC:EndTour() end)
 
-    f.next = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    f.next:SetText(L["Next"])
-    FitButton(f.next, 70)
+    f.next = CC:NewButton(f, L["Next"])
     f.next:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, 10)
     f.next:SetScript("OnClick", function() CC:TourNext() end)
 
-    f.settings = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    f.settings:SetText(L["Open settings"])
-    FitButton(f.settings, 96)
+    f.settings = CC:NewButton(f, L["Open settings"])
     f.settings:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, 10)
     f.settings:SetScript("OnClick", function()
         CC:EndTour()
         if not (CC.optionsFrame and CC.optionsFrame:IsShown()) then CC:OpenOptions() end
     end)
-    f.lock = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    f.lock:SetText(L["Lock in place"])
-    FitButton(f.lock, 96)
+    f.lock = CC:NewButton(f, L["Lock in place"])
     f.lock:SetPoint("RIGHT", f.settings, "LEFT", -6, 0)
     f.lock:SetScript("OnClick", function()
         CC:SetWindowsLocked(true)

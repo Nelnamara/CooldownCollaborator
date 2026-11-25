@@ -6,7 +6,6 @@ local L = CC.L
 
 local FRAME_W = 560
 local FRAME_H = 640
-local TAB_H   = 26
 
 local CLASS_ORDER = {
     "WARRIOR", "PALADIN", "PRIEST", "DEATHKNIGHT",
@@ -243,7 +242,7 @@ end
 function CC:SetOneWindowLocked(w, locked)
     self.db[w.lockKey] = locked and true or false
     if w.lockUpdate and self[w.lockUpdate] then self[w.lockUpdate](self) end
-    if self.lockCheck then self.lockCheck:SetChecked(self:AreWindowsLocked()) end
+    if self.lockCheck then self.lockCheck:Refresh() end
 end
 
 -- Back to where the window starts: the saved position's default, and the frame moves there now. The
@@ -284,7 +283,7 @@ function CC:SetWindowsLocked(locked)
     self:UpdateLock()
     self:UpdateEssentialsLock()
     self:UpdateLaneLock()
-    if self.lockCheck then self.lockCheck:SetChecked(locked) end
+    if self.lockCheck then self.lockCheck:Refresh() end
     if self.startPage and self.startPage.refresh then self.startPage.refresh() end
 end
 
@@ -436,140 +435,94 @@ function CC:AlertSoundValue(sound)
     return sound
 end
 
--- ── A dropdown from the addon's own frames ───────────────────────────────────
--- A button showing the picked value and an arrow; a click opens one list under it (it scrolls when
--- long); picking, Escape or a click elsewhere closes it. No UIDropDownMenu or Menu API, so it is the
--- same on every client. items: a list of { value, label } or a function returning one.
+-- ── CDC's own fields: dropdowns and edit boxes ──────────────────────────────
+-- Every control here is CDC's (RL6_SPEC element 15; Essentials.lua's kit): no UIDropDownMenu, no game template.
+-- A dropdown is the kit's `.pe-sel` field (CC:NewDropdown) opening its CDC-drawn list; it says fallback while
+-- what is picked isn't one of its items. items: a list of { value, label } or a function returning one.
 
-local DROP_ROW, DROP_MAX = 18, 10
+local LIGHT, DIM = CC.LOOK_COLORS.light, CC.LOOK_COLORS.dim
 
-local function CloseDropdown()
-    local f = CC.dropdown
-    if f then f:Hide(); f.catcher:Hide() end
-end
-
-local function BuildDropdownList()
-    local f = CreateFrame("Frame", "CCDropdownList", UIParent, CC.BackdropTemplate)
-    f:SetFrameStrata("FULLSCREEN_DIALOG")
-    f:SetClampedToScreen(true)
-    f:EnableMouse(true)
-    CC:RoundLook(f, 0.33, 0.64, 1, 0.04, 0.04, 0.07, 1)   -- the chosen look (Essentials.lua)
-    -- a click anywhere else closes it
-    local catcher = CreateFrame("Button", nil, UIParent)
-    catcher:SetAllPoints(UIParent)
-    catcher:SetFrameStrata("FULLSCREEN_DIALOG")
-    catcher:RegisterForClicks("AnyUp")
-    catcher:SetScript("OnClick", CloseDropdown)
-    catcher:Hide()
-    f.catcher = catcher
-    f:SetFrameLevel(catcher:GetFrameLevel() + 2)
-    f:HookScript("OnShow", function() catcher:Show() end)
-    f:HookScript("OnHide", function() catcher:Hide() end)
-    -- Escape closes the list and nothing else (a window named in UISpecialFrames would close with it)
-    f:EnableKeyboard(true)
-    f:SetScript("OnKeyDown", function(widget, key)
-        if widget.SetPropagateKeyboardInput then widget:SetPropagateKeyboardInput(key ~= "ESCAPE") end
-        if key == "ESCAPE" then CloseDropdown() end
-    end)
-    f.scroll = CreateFrame("ScrollFrame", "CCDropdownScroll", f, "UIPanelScrollFrameTemplate")
-    f.scroll:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -4)
-    f.content = CreateFrame("Frame", nil, f.scroll)
-    f.scroll:SetScrollChild(f.content)
-    f.rows = {}
-    f:Hide()
-    return f
-end
-
-local function OpenDropdown(owner)
-    local f = CC.dropdown
-    if not f then f = BuildDropdownList(); CC.dropdown = f end
-    local items = owner:Items()
-    local picked = owner.get()
-    local n = #items
-    if n == 0 then return end
-    local visible = math.min(n, DROP_MAX)
-    local scrolls = n > DROP_MAX
-    local textW = 0
-    for i, it in ipairs(items) do
-        local row = f.rows[i]
-        if not row then
-            row = CreateFrame("Button", nil, f.content)
-            row:SetHeight(DROP_ROW)
-            local hl = row:CreateTexture(nil, "HIGHLIGHT")
-            hl:SetAllPoints()
-            hl:SetColorTexture(1, 1, 1, 0.15)
-            row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            row.text:SetPoint("LEFT", row, "LEFT", 6, 0)
-            row.text:SetJustifyH("LEFT")
-            row:SetScript("OnClick", function(widget)
-                local o = f.owner
-                CloseDropdown()
-                if o then o.pick(widget.value); o:Refresh() end
-            end)
-            f.rows[i] = row
-        end
-        row.value = it.value
-        row.text:SetText(it.label)
-        local picked_ = picked ~= nil and it.value == picked
-        row.text:SetTextColor(picked_ and 1 or 0.9, picked_ and 0.82 or 0.9, picked_ and 0 or 0.9)
-        textW = math.max(textW, row.text:GetStringWidth() or 0)
+local function DropItems(items)
+    if type(items) == "function" then
+        local ok, list = pcall(items)
+        items = ok and list or nil
     end
-    for i = n + 1, #f.rows do f.rows[i]:Hide() end
-    local rowW = math.max(owner:GetWidth(), math.ceil(textW) + 16)
-    f.content:SetSize(rowW, n * DROP_ROW)
-    f.scroll:SetSize(rowW, visible * DROP_ROW)
-    for i = 1, n do
-        local row = f.rows[i]
-        row:SetWidth(rowW)
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", f.content, "TOPLEFT", 0, -(i - 1) * DROP_ROW)
-        row:Show()
-    end
-    f:SetSize(rowW + 8 + (scrolls and 22 or 0), visible * DROP_ROW + 8)
-    f:ClearAllPoints()
-    f:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, 2)
-    f.owner = owner
-    f.n = n
-    f.catcher:Show()
-    f:Show()
-    f:Raise()
-    -- the picked one in view
-    local at = 0
-    for i, it in ipairs(items) do if picked ~= nil and it.value == picked then at = i end end
-    f.scroll:SetVerticalScroll(scrolls and math.max(0, math.min((at - 1) * DROP_ROW, (n - visible) * DROP_ROW)) or 0)
+    return type(items) == "table" and items or {}
 end
 
--- Returns the button; button:Refresh() redraws its text; button:SetEnabled(false) greys it.
+-- Returns the field; dd:Refresh() redraws its text.
 local function NewDropdown(parent, x, y, w, items, get, pick, fallback)
-    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    b:SetSize(w, 22)
-    b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
-    local arrow = b:CreateTexture(nil, "OVERLAY")
-    arrow:SetSize(16, 16)
-    arrow:SetPoint("RIGHT", b, "RIGHT", -4, -1)
-    arrow:SetTexture("Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Up")
-    arrow:SetTexCoord(0.2, 0.8, 0.2, 0.8)
-    local fs = b:GetFontString()
-    if fs then
-        fs:ClearAllPoints()
-        fs:SetPoint("LEFT", b, "LEFT", 10, 0)
-        fs:SetPoint("RIGHT", b, "RIGHT", -22, 0)
-        fs:SetJustifyH("LEFT")
-    end
-    b.get, b.pick = get, pick
-    function b:Items() return type(items) == "function" and items() or items end
-    function b:Refresh()
-        local v, label = self.get(), nil
-        for _, it in ipairs(self:Items()) do
-            if v ~= nil and it.value == v then label = it.label break end
+    local d = CC:NewDropdown(parent, w, items, get, pick)
+    d:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+    d.fallback = fallback
+    local base = d.Refresh
+    -- the kit's Refresh, then the fallback words (on purpose: this wraps the kit's own method)
+    ---@diagnostic disable-next-line: duplicate-set-field
+    function d.Refresh(wd)
+        base(wd)
+        local v, found = wd.get and wd.get(), false
+        if v ~= nil then
+            for _, it in ipairs(DropItems(wd.items)) do
+                local value = it.value
+                if value == nil then value = it.key end
+                if value == nil then value = it[1] end
+                if value == v then found = true break end
+            end
         end
-        self:SetText(label or fallback or "")
+        if not found then wd.text:SetText(wd.fallback or "") end
     end
-    b:SetScript("OnClick", function(widget)
-        if CC.dropdown and CC.dropdown:IsShown() then CloseDropdown() else OpenDropdown(widget) end
-    end)
-    b:Refresh()
-    return b
+    d:Refresh()
+    return d
+end
+
+-- A field's look alone (`.pe-in`: fill black 0.45, a 1-unit ACCENT 0.35 edge, corner 6), restyled with the
+-- Looks: the kit's dropdown field with its arrow, text and click taken off. Also the copy box's (Setups.lua).
+function CC:NewFieldBox(parent)
+    local box = self:NewDropdown(parent, 100, nil)
+    box:SetScript("OnClick", nil)
+    box:EnableMouse(false)
+    box.arrow:Hide()
+    box.text:Hide()
+    return box
+end
+
+-- A one-line edit box in a `.pe-in` field (light text, 5 in from each side). e.field is the field: place
+-- and size that. CC:SetFieldEnabled(e, on) greys it as the mockup's disabled field (dim text, a white 0.12 edge).
+function CC:NewEditBox(parent, width, height, name)
+    local field = self:NewFieldBox(parent)
+    field:SetSize(width, height or 20)
+    local e = CreateFrame("EditBox", name, field)
+    e:SetPoint("TOPLEFT", field, "TOPLEFT", 5, 0)
+    e:SetPoint("BOTTOMRIGHT", field, "BOTTOMRIGHT", -5, 0)
+    e:SetFontObject(GameFontHighlightSmall)
+    e:SetTextColor(LIGHT[1], LIGHT[2], LIGHT[3], 1)
+    e:SetAutoFocus(false)
+    e:SetScript("OnEscapePressed", function(widget) widget:ClearFocus() end)
+    e.field = field
+    return e
+end
+
+-- On or greyed, for any of the controls above or the kit's: a button, check, dropdown or swatch is enabled
+-- or not (faded when not), an edit box's field dims, a slider stops taking the mouse, a choice row's buttons too.
+function CC:SetFieldEnabled(w, on)
+    on = on and true or false
+    if w.field then
+        w:SetEnabled(on)
+        local c = on and LIGHT or DIM
+        w:SetTextColor(c[1], c[2], c[3], 1)
+        w.field.box.edgeC = on and { accent = 0.35 } or { 1, 1, 1, 0.12 }
+        w.field:Restyle()
+        return
+    end
+    if w.buttons then
+        for _, b in ipairs(w.buttons) do b:SetEnabled(on) end
+    elseif w.track then
+        w.track:EnableMouse(on)
+        w:EnableMouseWheel(on)
+    elseif w.SetEnabled then
+        w:SetEnabled(on)
+    end
+    w:SetAlpha(on and 1 or 0.45)
 end
 
 function CC:GetAlert(spellID)
@@ -653,71 +606,69 @@ function CC:OpenAlertOptions(spellID, anchor)
         f:SetFrameStrata("DIALOG")
         f:SetClampedToScreen(true)
         CC:RoundLook(f, 0.33, 0.64, 1, 0.06, 0.06, 0.1, 1)   -- the chosen look (Essentials.lua)
+        CC:SetLookRadius(f, 10)   -- a pop-up's corner (RL6_SPEC element 14)
         tinsert(UISpecialFrames, "CCAlertOptions")
-        local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-        close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -2)
+        local close = CC:NewTitleButton(f, "close", L["Close"])
+        close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -6)
         close:SetScript("OnClick", function() f:Hide() end)
 
         f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -14)
-        f.title:SetWidth(210)
+        f.title:SetWidth(200)
         f.title:SetJustifyH("LEFT")
 
-        local function Check(y, text, onClick)
-            local cb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-            cb:SetSize(22, 22)
-            cb:SetPoint("TOPLEFT", f, "TOPLEFT", 12, y)
-            local lbl = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            lbl:SetPoint("LEFT", cb, "RIGHT", 2, 0)
-            lbl:SetText(text)
-            cb:SetScript("OnClick", function(widget) onClick(widget:GetChecked() and true or false) end)
+        local function Sid() return f.spellID end
+        local function Cfg() return CC:GetAlert(Sid()) end
+        local function Check(y, text, get, set)
+            local cb = CC:NewCheck(f, text, get, set)
+            cb:SetPoint("TOPLEFT", f, "TOPLEFT", 16, y)
             return cb
         end
-        local function Sid() return f.spellID end
 
-        f.enable = Check(-40, L["Alert when it is ready"], function(on)
+        f.enable = Check(-44, L["Alert when it is ready"], function() return Cfg() ~= nil end, function(on)
             CC:SetAlertEnabled(Sid(), on)
             f:Refresh()
         end)
-        f.sound = Check(-68, L["Play a sound"], function(on)
-            local cfg = CC:GetAlert(Sid())
+        f.sound = Check(-72, L["Play a sound"], function()
+            local cfg = Cfg()
+            return cfg and cfg.sound and true or false
+        end, function(on)
+            local cfg = Cfg()
             if cfg then cfg.sound = on and (cfg.lastSound or true) or false end
             f:Refresh()
         end)
-        f.soundBtn = NewDropdown(f, 40, -96, 140,
+        f.soundBtn = NewDropdown(f, 34, -96, 140,
             function() return CC:AlertSoundList() end,
             function()
-                local cfg = CC:GetAlert(Sid())
+                local cfg = Cfg()
                 return cfg and cfg.sound and CC:AlertSoundValue(cfg.sound) or nil
             end,
             function(value)
-                local cfg = CC:GetAlert(Sid())
+                local cfg = Cfg()
                 if cfg and cfg.sound then cfg.sound = value end
             end, L["Custom sound"])
-        f.testBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        f.testBtn:SetText(L["Test"])
-        f.testBtn:SetSize(50, 22)
-        f.testBtn:SetPoint("LEFT", f.soundBtn, "RIGHT", 4, 0)
+        f.testBtn = CC:NewButton(f, L["Test"])
+        f.testBtn:SetPoint("LEFT", f.soundBtn, "RIGHT", 6, 0)
         f.testBtn:SetScript("OnClick", function()
-            local cfg = CC:GetAlert(Sid())
+            local cfg = Cfg()
             if cfg and cfg.sound then CC:PlayAlertSound(cfg.sound) end
         end)
-        f.flash = Check(-124, L["Flash its row"], function(on)
-            CC:SetAlertField(Sid(), "flash", on)
-        end)
-        f.mid = Check(-152, L["Show its icon in the middle of the screen"], function(on)
-            CC:SetAlertField(Sid(), "midscreen", on)
-        end)
-        local warnLbl = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        warnLbl:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -190)
+        f.flash = Check(-128, L["Flash its row"], function()
+            local cfg = Cfg()
+            return cfg ~= nil and cfg.flash ~= false
+        end, function(on) CC:SetAlertField(Sid(), "flash", on) end)
+        f.mid = Check(-156, L["Show its icon in the middle of the screen"], function()
+            local cfg = Cfg()
+            return cfg ~= nil and cfg.midscreen == true
+        end, function(on) CC:SetAlertField(Sid(), "midscreen", on) end)
+        local warnLbl = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        warnLbl:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -194)
         warnLbl:SetText(L["Warn this many seconds before:"])
-        f.warn = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-        f.warn:SetSize(40, 20)
-        f.warn:SetPoint("LEFT", warnLbl, "RIGHT", 10, 0)
-        f.warn:SetAutoFocus(false)
+        f.warn = CC:NewEditBox(f, 40, 20)
+        f.warn.field:SetPoint("LEFT", warnLbl, "RIGHT", 10, 0)
+        f.warn:SetJustifyH("CENTER")
         f.warn:SetNumeric(true)
         f.warn:SetMaxLetters(3)
-        f.warn:SetScript("OnEscapePressed", function(widget) widget:ClearFocus() end)
         f.warn:SetScript("OnEnterPressed", function(widget) widget:ClearFocus() end)
         f.warn:SetScript("OnTextChanged", function(widget, userInput)
             if userInput then CC:SetAlertField(Sid(), "warn", tonumber(widget:GetText()) or 0) end
@@ -727,16 +678,13 @@ function CC:OpenAlertOptions(spellID, anchor)
             local cfg = CC:GetAlert(self.spellID) or {}
             local on = CC:GetAlert(self.spellID) ~= nil
             local hasSound = on and cfg.sound and true or false
-            self.enable:SetChecked(on)
-            self.sound:SetChecked(hasSound)
+            for _, cb in ipairs({ self.enable, self.sound, self.flash, self.mid }) do cb:Refresh() end
             self.soundBtn:Refresh()
-            if not hasSound then self.soundBtn:SetText(L["No sound"]) end
-            self.soundBtn:SetEnabled(hasSound)
-            self.testBtn:SetEnabled(hasSound)
-            self.flash:SetChecked(on and cfg.flash ~= false)
-            self.mid:SetChecked(on and cfg.midscreen == true)
+            if not hasSound then self.soundBtn.text:SetText(L["No sound"]) end
+            CC:SetFieldEnabled(self.soundBtn, hasSound)
+            CC:SetFieldEnabled(self.testBtn, hasSound)
             self.warn:SetText(tostring(tonumber(cfg.warn) or 0))
-            for _, w in ipairs({ self.sound, self.flash, self.mid, self.warn }) do w:SetEnabled(on) end
+            for _, w in ipairs({ self.sound, self.flash, self.mid, self.warn }) do CC:SetFieldEnabled(w, on) end
         end
         self.alertFrame = f
     end
@@ -782,24 +730,22 @@ local function DefaultRow(content, y, sid, data)
     local m, s = math.floor(data.duration/60), data.duration % 60
     dur:SetText(s == 0 and (m.."m") or (m > 0 and (m.."m "..s.."s") or (s.."s")))
 
-    local cb = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
-    cb:SetSize(20, 20)
-    cb:SetPoint("RIGHT", row, "RIGHT", -4, 0)
-    cb:SetChecked(not (CC.db.disabledSpells and CC.db.disabledSpells[sid]))
-    NewBell(row, sid, cb, -24)
-
     local function Dim()
         local a = (CC.db.disabledSpells and CC.db.disabledSpells[sid]) and 0.35 or 1.0
         ico:SetAlpha(a); nm:SetAlpha(a); dur:SetAlpha(a)
     end
-    cb:SetScript("OnClick", function(widget)
-        if widget:GetChecked() then CC.db.disabledSpells[sid] = nil
-        else CC.db.disabledSpells[sid] = true end
-        CC.db.showPreset = "custom"
-        CC:RefreshRows()
-        Dim()
-        if CC.RefreshPresetButtons then CC:RefreshPresetButtons() end
-    end)
+    local cb = CC:NewCheck(row, "", function() return not (CC.db.disabledSpells and CC.db.disabledSpells[sid]) end,
+        function(on)
+            if on then CC.db.disabledSpells[sid] = nil
+            else CC.db.disabledSpells[sid] = true end
+            CC.db.showPreset = "custom"
+            CC:RefreshRows()
+            Dim()
+            if CC.RefreshPresetButtons then CC:RefreshPresetButtons() end
+        end)
+    cb:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+    row.tick = cb
+    NewBell(row, sid, cb, -24)
     Dim()
 end
 
@@ -857,7 +803,7 @@ function CC:RefreshDefaultSpellList()
         end
     end
 
-    content:SetHeight(math.max(y, 20))
+    if content.SetPageHeight then content.SetPageHeight(math.max(y, 20)) else content:SetHeight(math.max(y, 20)) end
 end
 
 -- ── Custom Spells tab ────────────────────────────────────────────────────────
@@ -902,10 +848,8 @@ function CC:RefreshSpellList()
         lbl:SetText(string.format("|cFFCCCCCC%s|r  |cFF888888%ds|r",
             data.name or fallbackName, data.duration or 0))
 
-        local rmv = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-        rmv:SetSize(56, 18)
+        local rmv = CC:NewButton(row, L["Remove"])
         rmv:SetPoint("LEFT", lbl, "RIGHT", 8, 0)
-        rmv:SetText(L["Remove"])
         rmv:SetScript("OnClick", onRemove)
         if alertID then NewBell(row, alertID, rmv, 22) end
         y = y + ROW
@@ -939,7 +883,7 @@ function CC:RefreshSpellList()
             MakeRow(e.data, e.idStr, function() CC:RemoveConsumableBuff(sid, true) end)
         end
     end
-    content:SetHeight(math.max(y, 20))
+    if content.SetPageHeight then content.SetPageHeight(math.max(y, 20)) else content:SetHeight(math.max(y, 20)) end
 end
 
 -- ── CooldownTimeline3 ────────────────────────────────────────────────────────
@@ -1177,114 +1121,98 @@ function CC:OpenOptions()
     f:SetFrameStrata("HIGH")
     f:SetMovable(true)
     f:SetClampedToScreen(true)
-    CC:RoundLook(f, 0.33, 0.64, 1, 0.06, 0.06, 0.1, 1)   -- the chosen look (Essentials.lua)
-    -- its own fill is solid (alpha 1, times the Looks' opacity); the pages have a solid fill of their own too
+    local fill = CC.LOOK_WINDOW_FILL
+    CC:RoundLook(f, 0.33, 0.64, 1, fill[1], fill[2], fill[3], 1)   -- the window style (Essentials.lua)
+    -- its own fill is solid (alpha 1, times the Looks' opacity)
     -- Escape key closes it
     tinsert(UISpecialFrames, "CCOptionsFrame")
 
-    -- Title bar (drag handle)
+    -- Title row (RL6_SPEC element 3; drag handle): the full name in gold, the version dim, the close title button
     local titleBar = CreateFrame("Frame", nil, f)
-    titleBar:SetSize(FRAME_W - 16, 30)
-    titleBar:SetPoint("TOP", f, "TOP", 0, -8)
+    titleBar:SetSize(FRAME_W - 50, 24)
+    titleBar:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -6)
     titleBar:EnableMouse(true)
     titleBar:SetScript("OnMouseDown", function() f:StartMoving() end)
     titleBar:SetScript("OnMouseUp",   function() f:StopMovingOrSizing() end)
 
-    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOP", f, "TOP", 0, -14)
-    title:SetText("|cFF54a3ffCooldownCollaborator|r  |cFF888888" .. CC.version .. "|r")
+    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -10)
+    title:SetText("CooldownCollaborator")
+    local ver = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ver:SetPoint("LEFT", title, "RIGHT", 6, 0)
+    ver:SetTextColor(DIM[1], DIM[2], DIM[3], 1)
+    ver:SetText(CC.version)
+    f.title = title
 
-    -- Close button
-    local closeBtn = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-    closeBtn:SetPoint("TOPRIGHT", f, "TOPRIGHT", -4, -4)
+    local closeBtn = CC:NewTitleButton(f, "close", L["Close"])
+    closeBtn:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -6)
     closeBtn:SetScript("OnClick", function() f:Hide() end)
+    f.closeBtn = closeBtn
 
     -- ── Widgets ───────────────────────────────────────────────────────────
+    -- Every control is from Essentials.lua's kit (RL6_SPEC element 15): checks `.box`, buttons `.btn`, choice
+    -- rows `.seg2`, the `.pe-sel` dropdowns, sliders, the thin scroll and the text tabs. No game template.
 
     -- Every control that shows a saved setting registers how to read it again, so reopening the
     -- window or switching profile shows what is set now (CC:RefreshOptions).
     local refreshers = {}
-    local refreshing = false
     local function Track(fn) refreshers[#refreshers + 1] = fn; return fn end
     function f.RefreshAll()
-        refreshing = true
         for _, fn in ipairs(refreshers) do xpcall(fn, geterrorhandler()) end
-        refreshing = false
         if CC.RefreshBridgeOption then CC:RefreshBridgeOption() end
         if CC.RefreshTeamTicks then CC:RefreshTeamTicks() end
         if CC.RefreshRezSkipList then CC:RefreshRezSkipList() end
         if CC.startPage and CC.startPage.refresh then CC.startPage.refresh() end
     end
 
+    -- A tooltip on a kit widget (HookScript: the kit's own hover stays).
+    local function Tip(widget, head, text)
+        widget:HookScript("OnEnter", function(wd)
+            GameTooltip:SetOwner(wd, "ANCHOR_RIGHT")
+            GameTooltip:SetText(head)
+            GameTooltip:AddLine(text, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        widget:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+
+    -- A tick and its label; returns the check and its label. cb:GetChecked() reads the setting (other files' checks
+    -- ask it), and a click sets the other way, whoever calls it.
     local function NewCheck(parent, x, y, text, get, set, tip)
-        local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-        cb:SetSize(22, 22)
-        cb:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
-        cb:SetChecked(get())
-        Track(function() cb:SetChecked(get()) end)
-        cb:SetScript("OnClick", function(widget) set(widget:GetChecked() and true or false) end)
-        local lbl = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lbl:SetPoint("LEFT", cb, "RIGHT", 2, 0)
-        lbl:SetText(text)
-        if tip then
-            cb:SetScript("OnEnter", function(widget)
-                GameTooltip:SetOwner(widget, "ANCHOR_RIGHT")
-                GameTooltip:SetText(text)
-                GameTooltip:AddLine(tip, 1, 1, 1, true)
-                GameTooltip:Show()
-            end)
-            cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        end
-        return cb, lbl
+        local cb = CC:NewCheck(parent, text, function() return get() and true or false end, set)
+        cb:SetPoint("TOPLEFT", parent, "TOPLEFT", x + 4, y - 4)
+        cb:SetScript("OnClick", function()
+            set(not (get() and true or false))
+            cb:Refresh()
+        end)
+        function cb.GetChecked() return get() and true or false end
+        Track(function() cb:Refresh() end)
+        if tip then Tip(cb, text, tip) end
+        return cb, cb.label
     end
 
-    -- A button sized to its words: today's width where a caller passes one is the least it gets.
-    local BUTTON_PAD = 24
-    local function FitWidth(b, minW)
-        local tw = b.GetTextWidth and b:GetTextWidth() or 0
-        if not tw or tw == 0 then
-            local fs = b.GetFontString and b:GetFontString()
-            tw = fs and fs:GetStringWidth() or 0
-        end
-        return math.max(minW or 0, math.ceil(tw) + BUTTON_PAD)
-    end
-
-    local function NewButton(parent, x, y, w, text, onClick)
-        local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-        b:SetText(text)
-        b:SetSize(FitWidth(b, w), 22)
-        b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+    -- An in-part button (`.btn`) sized to its words.
+    local function NewButton(parent, x, y, _, text, onClick)
+        local b = CC:NewButton(parent, text)
+        b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y - 3)
         b.px = x
         b:SetScript("OnClick", onClick)
         return b
     end
 
-    -- A row of buttons, the chosen one greyed; a button that would pass the page's width starts a new
-    -- line. Returns a function that redraws it, the buttons and the row's real height.
-    local function NewChoice(parent, x, y, options, width, get, pick)
-        local buttons = {}
-        local function Redraw()
-            for _, b in ipairs(buttons) do b:SetEnabled(b.value ~= get()) end
-        end
-        local limit = (parent:GetWidth() or 0) - 8
-        local cx, cy = x, y
-        for i, opt in ipairs(options) do
-            local b = NewButton(parent, cx, cy, width, opt.label, function()
-                pick(opt.value); Redraw()
-            end)
-            if cx > x and limit > 0 and cx + b:GetWidth() > limit then
-                cx, cy = x, cy - 26
-                b:ClearAllPoints()
-                b:SetPoint("TOPLEFT", parent, "TOPLEFT", cx, cy)
-                b.px = cx
-            end
-            cx = cx + b:GetWidth() + 4
-            b.value = opt.value
-            buttons[i] = b
-        end
-        Redraw()
+    -- A choice row (`.seg2`): equal buttons, the chosen one gold on ACCENT. Each button is w wide (the row is cut to
+    -- the page's width). Returns a function that redraws it, the row and its height.
+    local function NewChoice(parent, x, y, options, w, get, pick)
+        local n = #options
+        local width = n * w + 3 * (n - 1)
+        local limit = (parent:GetWidth() or 0) - x - 8
+        if limit > 0 and width > limit then width = limit end
+        local row = CC:NewChoiceRow(parent, width, options, get, function(v) pick(v) end)
+        row:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y - 3)
+        row.px = x
+        local function Redraw() row:Refresh() end
         Track(Redraw)
-        return Redraw, buttons, (y - cy) + 22
+        return Redraw, row, 22
     end
 
     local function NewHeader(parent, y, text)
@@ -1292,9 +1220,10 @@ function CC:OpenOptions()
         h:SetPoint("TOPLEFT", parent, "TOPLEFT", 4, y)
         h:SetText(text)
         local line = parent:CreateTexture(nil, "ARTWORK")
+        line:SetTexture("Interface\\Buttons\\WHITE8X8")
         line:SetSize(FRAME_W - 70, 1)
         line:SetPoint("TOPLEFT", parent, "TOPLEFT", 4, y - 16)
-        line:SetColorTexture(0.3, 0.3, 0.4, 0.6)
+        CC:TintAccent(line, 0.2)   -- the fold header's line (RL6_SPEC element 7)
         return h
     end
 
@@ -1307,57 +1236,56 @@ function CC:OpenOptions()
         return n
     end
 
+    -- A one-line edit box (`.pe-in`) at x, y.
+    local function NewEdit(parent, x, yy, w, text, name)
+        local e = CC:NewEditBox(parent, w, 20, name)
+        e.field:SetPoint("TOPLEFT", parent, "TOPLEFT", x, yy)
+        e:SetMaxLetters(120)
+        if text then e:SetText(text) end
+        return e
+    end
+
     -- ── Tabs and pages ────────────────────────────────────────────────────
+    -- The tabs are element 9's: one row of text tabs that wraps, the chosen one gold on ACCENT.
 
-    local TAB_Y = -44
+    local TAB_Y = -30
     local tabNames = { L["Getting Started"], L["Display"], L["Lists"], L["Spells"], L["Plans"], L["Profiles"] }
-    local tabs, pages = {}, {}
+    local pages = {}
+    local tabStrip = CC:NewTextTabs(f)
+    tabStrip.grip:Hide()
+    local tabList = {}
+    for i, name in ipairs(tabNames) do tabList[i] = { i, name } end
+    tabStrip:SetTabs(tabList)
+    tabStrip:SetPoint("TOPLEFT", f, "TOPLEFT", 10, TAB_Y)
+    local tabsH = tabStrip:Layout(FRAME_W - 20)
+    f.tabs = tabStrip
 
-    local contentArea = CreateFrame("Frame", nil, f, CC.BackdropTemplate)
-    contentArea:SetSize(FRAME_W - 32, FRAME_H - (-TAB_Y) - TAB_H - 22)
-    contentArea:SetPoint("TOPLEFT", f, "TOPLEFT", 16, TAB_Y - TAB_H - 4)
-    contentArea:SetBackdrop({
-        bgFile  = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 16, edgeSize = 8,
-        insets = { left = 2, right = 2, top = 2, bottom = 2 },
-    })
-    contentArea:SetBackdropColor(0.04, 0.04, 0.07, 1)
-    contentArea:SetBackdropBorderColor(0.25, 0.25, 0.35, 0.8)
-    local contentSolid = contentArea:CreateTexture(nil, "BACKGROUND", nil, -8)
-    contentSolid:SetPoint("TOPLEFT", contentArea, "TOPLEFT", 2, -2)
-    contentSolid:SetPoint("BOTTOMRIGHT", contentArea, "BOTTOMRIGHT", -2, 2)
-    contentSolid:SetColorTexture(0.04, 0.04, 0.07, 1)
+    local contentArea = CreateFrame("Frame", nil, f)
+    contentArea:SetSize(FRAME_W - 32, FRAME_H + TAB_Y - tabsH - 22)
+    contentArea:SetPoint("TOPLEFT", f, "TOPLEFT", 16, TAB_Y - tabsH - 8)
     local CAW = contentArea:GetWidth() - 8
     local CAH = contentArea:GetHeight() - 8
 
     local function ShowPage(index)
-        for i, p in ipairs(pages) do
-            p:SetShown(i == index)
-            tabs[i]:SetEnabled(i ~= index)
-        end
+        for i, p in ipairs(pages) do p:SetShown(i == index) end
+        tabStrip:Select(index)
         f.page = index
         if index == 5 and CC.RefreshTeamTicks then CC:RefreshTeamTicks() end
         if index == 1 and CC.startPage then CC.startPage.refresh() end
     end
     f.ShowPage = ShowPage   -- another file opens a tab by its number (the board's Edit plan: 5, Plans)
-    for i, name in ipairs(tabNames) do
-        local t = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        t:SetSize(i == 1 and 112 or 80, TAB_H)
-        t:SetText(name)
-        t:SetPoint("TOPLEFT", f, "TOPLEFT", 16 + (i == 1 and 0 or 114 + (i - 2) * 82), TAB_Y)
-        t:SetScript("OnClick", function() ShowPage(i) end)
-        tabs[i] = t
-    end
+    tabStrip:SetOnSelect(function(key) ShowPage(key) end)
 
+    -- A page; a scrolling one is the kit's scroll (the thin bar) and its content is the scroll's child, whose
+    -- height content.SetPageHeight(h) sets.
     local function NewPage(scrolling)
         if scrolling then
-            local scroll = CreateFrame("ScrollFrame", nil, contentArea, "UIPanelScrollFrameTemplate")
-            scroll:SetSize(CAW - 16, CAH)
+            local scroll = CC:NewScroll(contentArea)
+            scroll:SetSize(CAW, CAH)
             scroll:SetPoint("TOPLEFT", contentArea, "TOPLEFT", 4, -4)
-            local content = CreateFrame("Frame", nil, scroll)
-            content:SetWidth(CAW - 32)
-            scroll:SetScrollChild(content)
+            local content = scroll.child
+            content:SetWidth(CAW - 8)
+            content.SetPageHeight = function(h) scroll:SetContentHeight(h) end
             return scroll, content
         end
         local p = CreateFrame("Frame", nil, contentArea)
@@ -1394,15 +1322,9 @@ function CC:OpenOptions()
     for i, w in ipairs(CC.WINDOWS) do
         local row = {}
         local y = TOP_Y - (i - 1) * 28
-        row.on = CreateFrame("CheckButton", nil, startPage, "UICheckButtonTemplate")
-        row.on:SetSize(22, 22)
-        row.on:SetPoint("TOPLEFT", startPage, "TOPLEFT", LIST_X, y)
-        row.on:SetScript("OnClick", function(widget) CC:SetWindowOn(w, widget:GetChecked() and true or false) end)
-        row.pick = CreateFrame("Button", nil, startPage, "UIPanelButtonTemplate")
-        row.pick:SetText(w.label)
-        row.pick:SetSize(FitWidth(row.pick, 110), 22)
-        row.pick:SetPoint("TOPLEFT", startPage, "TOPLEFT", LIST_X + 26, y)
-        row.pick:SetScript("OnClick", function() RenderPick(w); CC:ShowWindowNow(w) end)   -- pick and see
+        row.on = NewCheck(startPage, LIST_X, y, "", function() return CC:WindowIsOn(w) end,
+            function(v) CC:SetWindowOn(w, v) end)
+        row.pick = NewButton(startPage, LIST_X + 22, y, nil, w.label, function() RenderPick(w); CC:ShowWindowNow(w) end)   -- pick and see
         row.window = w
         rows[i] = row
     end
@@ -1420,19 +1342,12 @@ function CC:OpenOptions()
         n:SetJustifyH("LEFT")
         noteFS[i] = n
     end
-    local lockCB = CreateFrame("CheckButton", nil, startPage, "UICheckButtonTemplate")
-    lockCB:SetSize(22, 22)
-    local lockLbl = startPage:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    lockLbl:SetPoint("LEFT", lockCB, "RIGHT", 2, 0)
-    lockLbl:SetText(L["Lock"])
-    lockCB:SetScript("OnClick", function(widget)
-        if picked then CC:SetOneWindowLocked(picked, widget:GetChecked() and true or false) end
-    end)
-    local resetBtn = CreateFrame("Button", nil, startPage, "UIPanelButtonTemplate")
-    resetBtn:SetText(L["Reset"])
-    resetBtn:SetSize(FitWidth(resetBtn, 60), 22)
+    local lockCB = CC:NewCheck(startPage, L["Lock"], function() return picked and CC.db[picked.lockKey] and true or false end,
+        function(v) if picked then CC:SetOneWindowLocked(picked, v) end end)
+    function lockCB.GetChecked() return lockCB.get() end
+    local resetBtn = CC:NewButton(startPage, L["Reset"])
     resetBtn:SetScript("OnClick", function() if picked then CC:ResetWindow(picked) end end)
-    resetBtn:SetScript("OnEnter", function(widget)
+    resetBtn:HookScript("OnEnter", function(widget)
         if not picked then return end
         GameTooltip:SetOwner(widget, "ANCHOR_RIGHT")
         GameTooltip:SetText(string.format(L["Reset %s"], picked.label))
@@ -1440,18 +1355,10 @@ function CC:OpenOptions()
             or L["Moves the window back to where it starts."], 1, 1, 1, true)
         GameTooltip:Show()
     end)
-    resetBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    local showBtn = CreateFrame("Button", nil, startPage, "UIPanelButtonTemplate")
-    showBtn:SetText(L["Show it now"])
-    showBtn:SetSize(FitWidth(showBtn, 90), 22)
+    resetBtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    local showBtn = CC:NewButton(startPage, L["Show it now"])
     showBtn:SetScript("OnClick", function() if picked then CC:ShowWindowNow(picked) end end)
-    showBtn:SetScript("OnEnter", function(widget)
-        GameTooltip:SetOwner(widget, "ANCHOR_RIGHT")
-        GameTooltip:SetText(L["Show it now"])
-        GameTooltip:AddLine(L["Shows the window with made-up players for 20 seconds, even on your own. Nothing is sent to your group."], 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    showBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    Tip(showBtn, L["Show it now"], L["Shows the window with made-up players for 20 seconds, even on your own. Nothing is sent to your group."])
 
     RenderPick = function(w)
         picked = w
@@ -1478,26 +1385,22 @@ function CC:OpenOptions()
         end
         y = y - 6
         lockCB:ClearAllPoints()
-        lockCB:SetPoint("TOPLEFT", startPage, "TOPLEFT", RIGHT_X, y)
+        lockCB:SetPoint("TOPLEFT", startPage, "TOPLEFT", RIGHT_X, y - 3)
         resetBtn:ClearAllPoints()
-        resetBtn:SetPoint("TOPLEFT", startPage, "TOPLEFT", RIGHT_X + 80, y)
+        resetBtn:SetPoint("TOPLEFT", startPage, "TOPLEFT", RIGHT_X + 80, y - 3)
         showBtn:ClearAllPoints()
         showBtn:SetPoint("LEFT", resetBtn, "RIGHT", 6, 0)
         startPage.rightBottom = y - 22
-        lockCB:SetChecked(CC.db and CC.db[w.lockKey] and true or false)
+        lockCB:Refresh()
         for _, row in ipairs(rows) do row.pick:SetEnabled(row.window ~= w) end
     end
 
     -- the foot: the CooldownTimeline3 card, then Take the tour and Report a problem
-    local FOOT_H = 22
-    local tourBtn = CreateFrame("Button", nil, startPage, "UIPanelButtonTemplate")
-    tourBtn:SetText(L["Take the tour"])
-    tourBtn:SetSize(FitWidth(tourBtn, 110), FOOT_H)
+    local FOOT_H = 16
+    local tourBtn = CC:NewButton(startPage, L["Take the tour"])
     tourBtn:SetPoint("BOTTOMLEFT", startPage, "BOTTOMLEFT", 4, 6)
     tourBtn:SetScript("OnClick", function() CC:StartTour(true) end)
-    local reportBtn = CreateFrame("Button", nil, startPage, "UIPanelButtonTemplate")
-    reportBtn:SetText(L["Report a problem"])
-    reportBtn:SetSize(FitWidth(reportBtn, 130), FOOT_H)
+    local reportBtn = CC:NewButton(startPage, L["Report a problem"])
     reportBtn:SetPoint("LEFT", tourBtn, "RIGHT", 8, 0)
     reportBtn:SetScript("OnClick", function() CC:ShowReport() end)
     startPage.tourBtn, startPage.reportBtn = tourBtn, reportBtn
@@ -1507,14 +1410,8 @@ function CC:OpenOptions()
         local card = CreateFrame("Frame", nil, startPage, CC.BackdropTemplate)
         card:SetSize(CAW - 12, CARD_H)
         card:SetPoint("BOTTOMLEFT", startPage, "BOTTOMLEFT", 2, 6 + FOOT_H + 8)
-        card:SetBackdrop({
-            bgFile  = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            tile = true, tileSize = 16, edgeSize = 8,
-            insets = { left = 2, right = 2, top = 2, bottom = 2 },
-        })
-        card:SetBackdropColor(0.08, 0.08, 0.14, 0.9)
-        card:SetBackdropBorderColor(0.35, 0.35, 0.55, 0.9)
+        CC:RoundLook(card, 0.33, 0.64, 1, 0.08, 0.08, 0.14, 0.9)   -- the pop style (Essentials.lua)
+        CC:SetLookRadius(card, 6)
         local head = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         head:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -10)
         head:SetText("CooldownTimeline3")
@@ -1522,9 +1419,7 @@ function CC:OpenOptions()
         text:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
         text:SetWidth(CAW - 12 - 20)
         text:SetJustifyH("LEFT")
-        local btn = CreateFrame("Button", nil, card, "UIPanelButtonTemplate")
-        btn:SetText(L["Open Group cooldowns settings"])
-        btn:SetSize(FitWidth(btn, 190), 22)
+        local btn = CC:NewButton(card, L["Open Group cooldowns settings"])
         btn:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 10, 10)
         btn:SetScript("OnClick", function() CC:OpenCDTL3GroupSettings() end)
         local where = card:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -1547,10 +1442,8 @@ function CC:OpenOptions()
         intro:SetText(HeldInPanel(CC)
             and L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Each window is a part of the panel on the left; pick one to see it. Settings > Display (or /cdc separate) gives each window its own place."]
             or L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Pick a window to see what it shows. Settings > Display (or /cdc panel) puts them in one panel."])
-        for _, row in ipairs(rows) do
-            row.on:SetChecked(CC:WindowIsOn(row.window))
-        end
-        if picked then lockCB:SetChecked(CC.db[picked.lockKey] and true or false) end
+        for _, row in ipairs(rows) do row.on:Refresh() end
+        lockCB:Refresh()
         startPage.cdtl3Card.Refresh()
     end
     startPage.rows, startPage.noteFS, startPage.nameFS, startPage.lineFS = rows, noteFS, nameFS, lineFS
@@ -1566,122 +1459,148 @@ function CC:OpenOptions()
     pages[2] = dispScroll
     local y = -2
 
-    local function NewSlider(label, lo, hi, step, lowText, highText, get, set, format)
-        local sl = d:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        sl:SetPoint("TOPLEFT", d, "TOPLEFT", 4, y)
-        sl:SetText(label)
-        local slider = CreateFrame("Slider", nil, d, "OptionsSliderTemplate")
-        slider:SetSize(200, 16)
-        slider:SetPoint("TOPLEFT", d, "TOPLEFT", 150, y - 2)
-        slider:SetMinMaxValues(lo, hi)
-        slider:SetValueStep(step)
-        slider:SetObeyStepOnDrag(true)
-        slider:SetValue(get())
-        slider.Text:SetText("")
-        slider.Low:SetText(lowText)
-        slider.High:SetText(highText)
-        local val = d:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        val:SetPoint("LEFT", slider, "RIGHT", 6, 0)
-        val:SetText(format(get()))
-        slider:SetScript("OnValueChanged", function(_, v)
-            if refreshing then val:SetText(format(v)) return end
-            set(v)
-            val:SetText(format(v))
-        end)
-        Track(function() slider:SetValue(get()); val:SetText(format(get())) end)
-        slider.label, slider.valueText = sl, val
-        y = y - 30
+    -- A slider (element 14): its label and value on top, the thin track, min and max under it; 44 a row.
+    local SLIDER_W = 346
+    local function NewSlider(label, lo, hi, step, get, set, format, parent)
+        parent = parent or d
+        local slider = CC:NewSlider(parent, SLIDER_W, label, lo, hi, step, get, function(v) set(v) end, format)
+        slider:SetPoint("TOPLEFT", parent, "TOPLEFT", 4, y)
+        Track(function() slider:Refresh() end)
+        y = y - 44
         return slider
     end
+    local function Percent(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end
 
-    -- Looks (db.look, Essentials.lua): the frame style, background, border, font, headers and size of every CDC
-    -- window and dialog; a change restyles every open one at once. ElvUI loaded: its skin, these are off.
+    -- Looks (db.look, Essentials.lua), RL6_SPEC "The Looks" in its order: the frame style, accent, edge, border,
+    -- background, opacity, bar texture, text size, font, headers and the panel's and board's size; a change
+    -- restyles every open window at once (CC:SetLook). ElvUI loaded: its skin, these are greyed.
     NewHeader(d, y, L["Looks"]); y = y - 24
     local lookParts = {}   -- every Looks control and its label, greyed while ElvUI's skin is in use
-    local function LookPick(label, key, items)
+    local LOOK_X, LOOK_W = 150, 340
+    local function LookLabel(label)
         local lbl = d:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         lbl:SetPoint("TOPLEFT", d, "TOPLEFT", 4, y - 4)
         lbl:SetText(label)
-        local dd = NewDropdown(d, 150, y, 200, items, function() return CC:LookOptions()[key] end,
+        return lbl
+    end
+    -- a row of choices for one Looks key
+    local function LookChoice(label, key, items, w)
+        local lbl = LookLabel(label)
+        local _, row = NewChoice(d, LOOK_X, y, items, w or math.floor((LOOK_W - 3 * (#items - 1)) / #items),
+            function() return CC:LookOptions()[key] end, function(v) CC:SetLook(key, v) end)
+        lookParts[#lookParts + 1] = { row, lbl }
+        y = y - 26
+        return row
+    end
+    local function LookDrop(label, key, items)
+        local lbl = LookLabel(label)
+        local dd = NewDropdown(d, LOOK_X, y, 200, items, function() return CC:LookOptions()[key] end,
             function(v) CC:SetLook(key, v) end)
         Track(function() dd:Refresh() end)
         lookParts[#lookParts + 1] = { dd, lbl }
         y = y - 26
         return dd
     end
+    local function LookSlider(label, lo, hi, step, get, set, format)
+        local sl = NewSlider(label, lo, hi, step, get, set, format)
+        lookParts[#lookParts + 1] = { sl, sl.label }
+        return sl
+    end
     CC.lookPicks = {}
-    CC.lookPicks.style = LookPick(L["Frame style:"], "style", {
-        { value = "dialog", label = L["WoW dialog"] }, { value = "tooltip", label = L["WoW tooltip"] },
-        { value = "thin", label = L["WoW thin"] }, { value = "round", label = L["Rounded"] } })
-    CC.lookPicks.bg = LookPick(L["Background:"], "bg", {
+    local P = CC.lookPicks
+    P.style = LookChoice(L["Frame style:"], "style", {
+        { value = "cdc", label = L["CDC"] }, { value = "square", label = L["Square"] }, { value = "thin", label = L["Thin"] } })
+    P.accent = LookChoice(L["Accent colour:"], "accent", {
+        { value = "blue", label = L["CDC blue"] }, { value = "class", label = L["Class colour"] },
+        { value = "custom", label = L["Custom"] } }, 100)
+    -- the custom colour: the game's colour picker, open only while Custom is picked
+    P.swatch = CC:NewColorSwatch(d, function()
+        local c = CC:LookOptions().accentRGB
+        return c[1], c[2], c[3]
+    end, function(r, g, b) CC:SetLook("accentRGB", { r, g, b }) end)
+    P.swatch:SetPoint("LEFT", P.accent, "RIGHT", 8, 0)
+    do
+        local open = P.swatch:GetScript("OnClick")
+        P.swatch:SetScript("OnClick", function(widget, ...)
+            if CC:LookOptions().accent ~= "custom" or CC:LookSkinned() then return end
+            open(widget, ...)
+        end)
+    end
+    Tip(P.swatch, L["Custom"], L["Opens the colour picker. Pick Custom first."])
+    lookParts[#lookParts + 1] = { P.swatch, custom = true }
+    y = y - 2
+    P.edge = LookSlider(L["Edge size:"], CC.LOOK_EDGE_RANGE[1], CC.LOOK_EDGE_RANGE[2], CC.LOOK_EDGE_RANGE[3],
+        function() return CC:LookOptions().edge end, function(v) CC:SetLook("edge", v) end,
+        function(v) return tostring(math.floor(v + 0.5)) end)
+    local cbBorder, lBorder = NewCheck(d, 4, y, L["Border"], function() return CC:LookOptions().border end,
+        function(v) CC:SetLook("border", v) end)
+    P.border = cbBorder
+    lookParts[#lookParts + 1] = { cbBorder, lBorder }
+    y = y - 26
+    P.bg = LookDrop(L["Background:"], "bg", {
         { value = "dark", label = L["Dark"] }, { value = "black", label = L["Black"] },
         { value = "class", label = L["Class colour, dimmed"] } })
     y = y - 2
-    CC.lookPicks.alpha = NewSlider(L["Background opacity:"], 0.3, 1, 0.05, "30%", "100%",
-        function() return CC:LookOptions().alpha end, function(v) CC:SetLook("alpha", v) end,
-        function(v) return string.format("%.0f%%", v * 100) end)
-    lookParts[#lookParts + 1] = { CC.lookPicks.alpha, CC.lookPicks.alpha.label, slider = true }
-    local cbBorder, lBorder = NewCheck(d, 4, y, L["Border"], function() return CC:LookOptions().border end,
-        function(v) CC:SetLook("border", v) end)
-    CC.lookPicks.border = cbBorder
-    lookParts[#lookParts + 1] = { cbBorder, lBorder }
-    local edgePick = NewDropdown(d, 150, y, 200, {
-        { value = "style", label = L["The style's own"] }, { value = "class", label = L["Class colour"] },
-        { value = "blue", label = L["CDC blue"] }, { value = "gold", label = L["Gold"] } },
-        function() return CC:LookOptions().borderColor end, function(v) CC:SetLook("borderColor", v) end)
-    Track(function() edgePick:Refresh() end)
-    CC.lookPicks.borderColor = edgePick
-    lookParts[#lookParts + 1] = { edgePick }
-    y = y - 28
-    CC.lookPicks.text = LookPick(L["Text size:"], "text", {
-        { value = "small", label = L["Small"] }, { value = "normal", label = L["Normal"] },
-        { value = "large", label = L["Large"] } })
-    CC.lookPicks.font = LookPick(L["Font:"], "font", {
+    P.alpha = LookSlider(L["Background opacity:"], 0.3, 1, 0.05,
+        function() return CC:LookOptions().alpha end, function(v) CC:SetLook("alpha", v) end, Percent)
+    P.bar = LookDrop(L["Bar texture:"], "bar", function() return CC:BarTextureList() end)
+    y = y - 2
+    P.text = LookSlider(L["Text size:"], CC.LOOK_TEXT_RANGE[1], CC.LOOK_TEXT_RANGE[2], CC.LOOK_TEXT_RANGE[3],
+        function() return CC:LookOptions().text end, function(v) CC:SetLook("text", v) end, Percent)
+    P.font = LookDrop(L["Font:"], "font", {
         { value = "default", label = L["WoW default"] }, { value = "friz", label = L["Friz Quadrata"] },
         { value = "arialn", label = L["Arial Narrow"] }, { value = "morpheus", label = L["Morpheus"] },
         { value = "skurri", label = L["Skurri"] } })
-    CC.lookPicks.headers = LookPick(L["Section headers:"], "headers", {
+    P.headers = LookChoice(L["Section headers:"], "headers", {
         { value = "gold", label = L["Gold text"] }, { value = "bar", label = L["Gold text on a bar"] } })
     y = y - 2
     -- the panel's Size: the same setting as the gear's Size slider (db.panel.scale), each shows the other's change
-    local sizeSlider = NewSlider(L["Panel size:"], 0.8, 1.5, 0.05, "80%", "150%",
-        function() return CC:PanelScale() end, function(v) CC:SetPanelScale(v) end,
-        function(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end)
-    CC.lookPicks.size = sizeSlider
-    CC.lookScaleSync = function()
-        if refreshing then return end
-        refreshing = true
-        sizeSlider:SetValue(CC:PanelScale())
-        sizeSlider.valueText:SetText(string.format("%d%%", math.floor(CC:PanelScale() * 100 + 0.5)))
-        refreshing = false
+    P.size = LookSlider(L["Panel size:"], 0.8, 1.5, 0.05,
+        function() return CC:PanelScale() end, function(v) CC:SetPanelScale(v) end, Percent)
+    CC.lookScaleSync = function() P.size:SetValue(CC:PanelScale()) end
+    -- the board's size (db.board.scale, Board.lua's CC:SetBoardScale; saved straight to the setting on a copy
+    -- without it, so the board takes it when it comes)
+    local function BoardScale()
+        local b = CC.db.board
+        return type(b) == "table" and tonumber(b.scale) or 1
     end
-    local resetLooks = NewButton(d, 4, y, 120, L["Reset looks"], function()
+    P.board = LookSlider(L["Board size:"], 0.8, 1.5, 0.05, BoardScale, function(v)
+        if type(CC.SetBoardScale) == "function" then
+            CC:SetBoardScale(v)
+        else
+            CC.db.board = type(CC.db.board) == "table" and CC.db.board or {}
+            CC.db.board.scale = v
+        end
+    end, Percent)
+    CC.lookBoardScaleSync = function() P.board:SetValue(BoardScale()) end
+    P.reset = NewButton(d, 4, y, nil, L["Reset looks"], function()
         CC:ResetLook()
         f.RefreshAll()
     end)
-    CC.lookPicks.reset = resetLooks
-    lookParts[#lookParts + 1] = { resetLooks }
+    lookParts[#lookParts + 1] = { P.reset }
     y = y - 28
     local skinNote = NewNote(d, 4, y, CAW - 40, L["ElvUI's skin is in use: these looks are off while ElvUI is loaded."])
-    skinNote:SetTextColor(0.55, 0.55, 0.55)
-    CC.lookPicks.skinNote = skinNote
-    -- ElvUI loaded: every Looks choice greyed and the one dim line; else the line takes no room
-    Track(function()
+    skinNote:SetTextColor(DIM[1], DIM[2], DIM[3])
+    P.skinNote = skinNote
+    -- ElvUI loaded: every Looks choice greyed and the one dim line; else the line takes no room. The swatch is
+    -- on only while Custom is picked.
+    local function GreyLooks()
         local skinned = CC:LookSkinned()
+        local custom = CC:LookOptions().accent == "custom"
         for _, part in ipairs(lookParts) do
             local w, lbl = part[1], part[2]
-            if part.slider then
-                w:EnableMouse(not skinned)
-                w:SetAlpha(skinned and 0.45 or 1)
-            elseif w.SetEnabled then
-                w:SetEnabled(not skinned)
-            end
+            CC:SetFieldEnabled(w, not skinned and (not part.custom or custom))
             if lbl then
-                if skinned then lbl:SetTextColor(0.5, 0.5, 0.5) else lbl:SetTextColor(1, 1, 1) end
+                local c = skinned and DIM or LIGHT
+                lbl:SetTextColor(c[1], c[2], c[3])
             end
         end
+        if not skinned then P.swatch:Refresh() end
         skinNote:SetShown(skinned)
-    end)
+    end
+    Track(GreyLooks)
+    CC:OnLookChanged(function() if CC.optionsFrame == f then GreyLooks() end end)
+    GreyLooks()
     y = y - (CC:LookSkinned() and 20 or 4)
 
     -- Layout: the one panel or separate windows. In Separate there is no panel and so no gear, so this is the
@@ -1729,7 +1648,7 @@ function CC:OpenOptions()
         local avail = CC:BridgeAvailable()
         cbBridge:SetShown(avail)
         lBridge:SetShown(avail)
-        cbBridge:SetChecked(CC.db.showOnCDTL3 ~= false)
+        cbBridge:Refresh()
     end
     CC:RefreshBridgeOption()
     y = y - 30
@@ -1744,7 +1663,7 @@ function CC:OpenOptions()
         { label = L["Guild master and officers"], value = "officers" },
         { label = L["Any rank"], value = "any" },
         { label = L["Nobody"], value = "nobody" },
-    }, 150, function() return CC.db.setupFrom or "officers" end, function(v) CC.db.setupFrom = v end)
+    }, 166, function() return CC.db.setupFrom or "officers" end, function(v) CC.db.setupFrom = v end)
     y = y - rowH - 8
 
     local lbl = d:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -1766,11 +1685,11 @@ function CC:OpenOptions()
         function(v) CC.db.minDuration = v; CC:RefreshRows() end)
     y = y - rowH - 10
 
-    NewSlider(L["Panel opacity:"], 0.2, 1.0, 0.05, "20%", "100%",
+    NewSlider(L["Panel opacity:"], 0.2, 1.0, 0.05,
         function() return CC.db.alpha or 0.9 end,
         function(v) CC.db.alpha = v; if CC.frame then CC.frame:SetAlpha(v) end end,
         function(v) return string.format("%.0f%%", v * 100) end)
-    NewSlider(L["Panel scale:"], 0.5, 2.0, 0.1, "0.5x", "2.0x",
+    NewSlider(L["Panel scale:"], 0.5, 2.0, 0.1,
         function() return CC.db.scale or 1.0 end,
         function(v) CC.db.scale = v; if CC.frame then CC.frame:SetScale(v) end end,
         function(v) return string.format("%.1fx", v) end)
@@ -1791,7 +1710,7 @@ function CC:OpenOptions()
         function(v) CC.db.lighterMode = v end,
         L["Refreshes the panel and the Essentials bar every second instead of every half second, and the Lane view every half second instead of every fifth. /cdc debug shows the rates."])
     y = y - 30
-    d:SetHeight(-y + 10)
+    d.SetPageHeight(-y + 10)
 
     -- ══ Page 3: Bars & Lists ══════════════════════════════════════════════
 
@@ -1815,31 +1734,10 @@ function CC:OpenOptions()
     end
     y = y - math.ceil(#CC:BuffCountKeys() / 2) * 24 - 6
     do
-        local aimLbl = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        aimLbl:SetPoint("TOPLEFT", b, "TOPLEFT", 4, y)
-        aimLbl:SetText(L["Green from this many players:"])
-        local slider = CreateFrame("Slider", nil, b, "OptionsSliderTemplate")
-        slider:SetSize(180, 16)
-        slider:SetPoint("TOPLEFT", b, "TOPLEFT", 220, y - 2)
-        slider:SetMinMaxValues(0, 40)
-        slider:SetValueStep(1)
-        slider:SetObeyStepOnDrag(true)
-        slider.Text:SetText("")
-        slider.Low:SetText(L["whole group"])
-        slider.High:SetText("40")
-        local val = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        val:SetPoint("LEFT", slider, "RIGHT", 6, 0)
-        local function Say(v) val:SetText(v > 0 and tostring(v) or L["whole group"]) end
-        local aim = tonumber(CC.db.essentialsBuffAim) or 0
-        slider:SetValue(aim)
-        Say(aim)
-        slider:SetScript("OnValueChanged", function(_, v)
-            v = math.floor(v + 0.5)
-            if not refreshing then CC.db.essentialsBuffAim = v end
-            Say(v)
-        end)
-        Track(function() slider:SetValue(tonumber(CC.db.essentialsBuffAim) or 0) end)
-        y = y - 34
+        NewSlider(L["Green from this many players:"], 0, 40, 1,
+            function() return tonumber(CC.db.essentialsBuffAim) or 0 end,
+            function(v) CC.db.essentialsBuffAim = math.floor(v + 0.5) end,
+            function(v) return v > 0 and tostring(v) or L["whole group"] end, b)
     end
 
     -- A list of spells with ticks, two to a line; returns the next y.
@@ -1847,12 +1745,9 @@ function CC:OpenOptions()
         for i, id in ipairs(list) do
             local data = CC.SpellData[id]
             local col, rowN = (i - 1) % 2, math.floor((i - 1) / 2)
-            local cb, lb = NewCheck(b, 4 + col * 240, y - rowN * 22, data.name or tostring(id),
+            local _, lb = NewCheck(b, 4 + col * 240, y - rowN * 22, data.name or tostring(id),
                 function() return isOn(id) end, function(v) setOn(id, v) end)
-            cb:SetSize(20, 20)
-            lb:SetFontObject(GameFontHighlightSmall)
             lb:SetWidth(190)
-            lb:SetJustifyH("LEFT")
         end
         y = y - math.ceil(#list / 2) * 22 - 6
     end
@@ -1873,12 +1768,8 @@ function CC:OpenOptions()
     NewNote(b, 4, y, CAW - 40,
         L["Last choice: asked only when nobody else can. Never: not asked at all. The rez call and the dead list both follow it."])
     y = y - 30
-    local skipInput = CreateFrame("EditBox", nil, b, "InputBoxTemplate")
-    skipInput:SetSize(150, 22)
-    skipInput:SetPoint("TOPLEFT", b, "TOPLEFT", 10, y)
-    skipInput:SetAutoFocus(false)
+    local skipInput = NewEdit(b, 10, y, 150, "")
     skipInput:SetMaxLetters(60)
-    skipInput:SetScript("OnEscapePressed", function(widget) widget:ClearFocus() end)
     local function SkipName()
         local text = skipInput:GetText()
         if (not text or text == "") and UnitExists("target") then
@@ -1909,13 +1800,10 @@ function CC:OpenOptions()
                 r:SetSize(CAW - 40, 22)
                 r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
                 r.text:SetPoint("LEFT", r, "LEFT", 6, 0)
-                r.mode = CreateFrame("Button", nil, r, "UIPanelButtonTemplate")
-                r.mode:SetSize(90, 18)
+                r.mode = CC:NewButton(r, L["Last choice"], 90)
                 r.mode:SetPoint("LEFT", r, "LEFT", 220, 0)
-                r.rm = CreateFrame("Button", nil, r, "UIPanelButtonTemplate")
-                r.rm:SetSize(56, 18)
+                r.rm = CC:NewButton(r, L["Remove"])
                 r.rm:SetPoint("LEFT", r.mode, "RIGHT", 4, 0)
-                r.rm:SetText(L["Remove"])
                 skipRows[i] = r
             end
             r:SetPoint("TOPLEFT", b, "TOPLEFT", 4, skipTop - (i - 1) * 22)
@@ -1928,7 +1816,7 @@ function CC:OpenOptions()
             r.rm:SetScript("OnClick", function() CC:SetRezSkip(name, nil) end)
             r:Show()
         end
-        b:SetHeight(-skipTop + #names * 22 + 14)
+        b.SetPageHeight(-skipTop + #names * 22 + 14)
     end
     CC:RefreshRezSkipList()
 
@@ -1952,13 +1840,10 @@ function CC:OpenOptions()
         local card = CreateFrame("Button", nil, spellPage, CC.BackdropTemplate)
         card:SetSize(ROLE_W - 4, ROLE_H - 4)
         card:SetPoint("TOPLEFT", spellPage, "TOPLEFT", 4 + col * ROLE_W, -44 - row * ROLE_H)
-        card:SetBackdrop({
-            bgFile   = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            tile = true, tileSize = 16, edgeSize = 12,
-            insets = { left = 3, right = 3, top = 3, bottom = 3 },
-        })
-        card:SetBackdropColor(0.08, 0.08, 0.14, 0.9)
+        -- the pop style with its own edge colour: gold on the picked one (cdcKeepEdge, Essentials.lua)
+        card.cdcKeepEdge = true
+        CC:RoundLook(card, 0.35, 0.35, 0.5, 0.08, 0.08, 0.14, 0.9)
+        CC:SetLookRadius(card, 6)
         local nm = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         nm:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -6)
         nm:SetText(info.label)
@@ -1994,36 +1879,38 @@ function CC:OpenOptions()
         local cb, lb = NewCheck(spellPage, 14 + col * 240, KINDS_Y - 28 - rowN * 22, KIND_LABEL[kind],
             function() return CC:KindIsShown(kind) end, function(v) CC:SetKindShown(kind, v) end,
             L["Switches every default spell of this kind on or off. The role becomes My own."])
-        cb:SetSize(20, 20)
-        cb:Hide(); lb:Hide()
+        cb:Hide()
         kindChecks[#kindChecks + 1] = { cb = cb, lb = lb, kind = kind }
     end
     local function ShowKinds(open)
         kindsOpen = open
-        for _, k in ipairs(kindChecks) do k.cb:SetShown(open); k.lb:SetShown(open) end
+        for _, k in ipairs(kindChecks) do k.cb:SetShown(open) end
         kindsBtn:SetText((open and "- " or "+ ") .. L["Kinds of spells"])
-        kindsBtn:SetWidth(FitWidth(kindsBtn, 120))
         if LayoutSpellPage then LayoutSpellPage() end
     end
     kindsBtn = NewButton(spellPage, 4, KINDS_Y, 120, "+ " .. L["Kinds of spells"], function() ShowKinds(not kindsOpen) end)
     CC.kindsToggle = kindsBtn
     CC.kindChecks = kindChecks
-    kindsBtn:SetHeight(20)
 
     function CC:RefreshPresetButtons()
         RedrawRoles()
-        for _, k in ipairs(kindChecks) do k.cb:SetChecked(CC:KindIsShown(k.kind)) end
+        for _, k in ipairs(kindChecks) do k.cb:Refresh() end
     end
     Track(function() CC:RefreshPresetButtons() end)
 
     -- sub-tabs and grouping (placed by LayoutSpellPage, under the kinds when they are open)
     local SUB_Y = KINDS_Y - 28
-    local tabDefault = NewButton(spellPage, 4, SUB_Y, 110, L["Default Spells"], function() end)
-    local tabCustom  = NewButton(spellPage, 118, SUB_Y, 110, L["Custom Spells"], function() end)
+    -- Default Spells / Custom Spells: text tabs (element 9) with no grip
+    local spellTabs = CC:NewTextTabs(spellPage)
+    spellTabs.grip:Hide()
+    spellTabs:SetTabs({ { "default", L["Default Spells"] }, { "custom", L["Custom Spells"] } })
+    spellTabs:Layout(250)
+    spellTabs:SetPoint("TOPLEFT", spellPage, "TOPLEFT", 4, SUB_Y)
+    CC.spellTabs = spellTabs
     local groupLbl = spellPage:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     groupLbl:SetPoint("TOPLEFT", spellPage, "TOPLEFT", 270, SUB_Y - 5)
     groupLbl:SetText(L["Group by:"])
-    local redrawGroup, groupButtons = NewChoice(spellPage, 330, SUB_Y, {
+    local redrawGroup, groupRow = NewChoice(spellPage, 330, SUB_Y, {
         { label = L["Class"], value = "class" }, { label = L["Kind"], value = "kind" },
     }, 80, function() return CC.db.spellGroupBy or "class" end,
         function(v) CC.db.spellGroupBy = v; CC:RefreshDefaultSpellList() end)
@@ -2033,13 +1920,13 @@ function CC:OpenOptions()
 
     -- ── Default spells panel ──
 
-    local defPanel = CreateFrame("ScrollFrame", "CCDefScroll", spellPage, "UIPanelScrollFrameTemplate")
-    defPanel:SetSize(CAW - 24, LIST_H)
+    local defPanel = CC:NewScroll(spellPage)
+    defPanel:SetSize(CAW - 8, LIST_H)
     defPanel:SetPoint("TOPLEFT", spellPage, "TOPLEFT", 4, LIST_Y)
 
-    local defContent = CreateFrame("Frame", nil, defPanel)
-    defContent:SetWidth(CAW - 40)
-    defPanel:SetScrollChild(defContent)
+    local defContent = defPanel.child
+    defContent:SetWidth(CAW - 24)
+    defContent.SetPageHeight = function(h) defPanel:SetContentHeight(h) end
 
     self.defaultSpellContent = defContent
 
@@ -2057,35 +1944,28 @@ function CC:OpenOptions()
     hint:SetJustifyH("LEFT")
     hint:SetWidth(CAW - 24)
 
-    local spellInput = CreateFrame("EditBox", "CCSpellInput", custPanel, "InputBoxTemplate")
-    spellInput:SetSize(180, 22)
-    spellInput:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", 2, -10)
-    spellInput:SetAutoFocus(false)
+    local spellInput = CC:NewEditBox(custPanel, 180, 20, "CCSpellInput")
+    spellInput.field:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", 2, -10)
     spellInput:SetNumeric(false)
     spellInput:SetMaxLetters(128)
-    spellInput:SetScript("OnEscapePressed", function(widget) widget:ClearFocus() end)
 
     local preview = custPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    preview:SetPoint("LEFT", spellInput, "RIGHT", 8, 0)
+    preview:SetPoint("LEFT", spellInput.field, "RIGHT", 8, 0)
     preview:SetWidth(160)
     preview:SetTextColor(0.5, 0.85, 1)
 
     local durLbl = custPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    durLbl:SetPoint("TOPLEFT", spellInput, "BOTTOMLEFT", 0, -10)
+    durLbl:SetPoint("TOPLEFT", spellInput.field, "BOTTOMLEFT", 0, -10)
     durLbl:SetText(L["Duration (sec):"])
 
-    local durInput = CreateFrame("EditBox", "CCDurInput", custPanel, "InputBoxTemplate")
-    durInput:SetSize(60, 22)
-    durInput:SetPoint("LEFT", durLbl, "RIGHT", 6, 0)
-    durInput:SetAutoFocus(false)
+    local durInput = CC:NewEditBox(custPanel, 60, 20, "CCDurInput")
+    durInput.field:SetPoint("LEFT", durLbl, "RIGHT", 6, 0)
+    durInput:SetJustifyH("CENTER")
     durInput:SetNumeric(true)
     durInput:SetMaxLetters(5)
-    durInput:SetScript("OnEscapePressed", function(widget) widget:ClearFocus() end)
 
-    local addBtn = CreateFrame("Button", nil, custPanel, "UIPanelButtonTemplate")
-    addBtn:SetSize(80, 22)
-    addBtn:SetPoint("LEFT", durInput, "RIGHT", 8, 0)
-    addBtn:SetText(L["Add Spell"])
+    local addBtn = CC:NewButton(custPanel, L["Add Spell"])
+    addBtn:SetPoint("LEFT", durInput.field, "RIGHT", 8, 0)
 
     local pendingID = nil
 
@@ -2147,49 +2027,44 @@ function CC:OpenOptions()
     listHdr:SetPoint("TOPLEFT", durLbl, "BOTTOMLEFT", 0, -18)
     listHdr:SetText(L["Custom tracked spells:"])
 
-    local listScroll2 = CreateFrame("ScrollFrame", "CCCustScroll", custPanel, "UIPanelScrollFrameTemplate")
-    listScroll2:SetSize(CAW - 24, LIST_H - 130)
+    local listScroll2 = CC:NewScroll(custPanel)
+    listScroll2:SetSize(CAW - 8, LIST_H - 130)
     listScroll2:SetPoint("TOPLEFT", listHdr, "BOTTOMLEFT", 0, -6)
 
-    local listContent = CreateFrame("Frame", nil, listScroll2)
-    listContent:SetWidth(CAW - 40)
-    listScroll2:SetScrollChild(listContent)
+    local listContent = listScroll2.child
+    listContent:SetWidth(CAW - 24)
+    listContent.SetPageHeight = function(h) listScroll2:SetContentHeight(h) end
     self.spellListContent = listContent
 
     -- ── Spell sub-tab switching ──
 
     local function ShowDefault()
         defPanel:Show(); custPanel:Hide()
-        tabDefault:SetEnabled(false); tabCustom:SetEnabled(true)
-        for _, gb in ipairs(groupButtons) do gb:Show() end
+        spellTabs:Select("default")
+        groupRow:Show()
         groupLbl:Show()
     end
     local function ShowCustom()
         defPanel:Hide(); custPanel:Show()
-        tabDefault:SetEnabled(true); tabCustom:SetEnabled(false)
-        for _, gb in ipairs(groupButtons) do gb:Hide() end
+        spellTabs:Select("custom")
+        groupRow:Hide()
         groupLbl:Hide()
         CC:RefreshSpellList()
     end
     LayoutSpellPage = function()
         local subY = SUB_Y - (kindsOpen and (math.ceil(#kindChecks / 2) * 22 + 6) or 0)
-        tabDefault:ClearAllPoints(); tabDefault:SetPoint("TOPLEFT", spellPage, "TOPLEFT", 4, subY)
-        tabCustom:ClearAllPoints();  tabCustom:SetPoint("TOPLEFT", spellPage, "TOPLEFT", 118, subY)
-        groupLbl:ClearAllPoints();   groupLbl:SetPoint("TOPLEFT", spellPage, "TOPLEFT", 270, subY - 5)
-        for _, gb in ipairs(groupButtons) do
-            gb:ClearAllPoints()
-            gb:SetPoint("TOPLEFT", spellPage, "TOPLEFT", gb.px, subY)
-        end
+        spellTabs:ClearAllPoints(); spellTabs:SetPoint("TOPLEFT", spellPage, "TOPLEFT", 4, subY)
+        groupLbl:ClearAllPoints();  groupLbl:SetPoint("TOPLEFT", spellPage, "TOPLEFT", 270, subY - 5)
+        groupRow:ClearAllPoints();  groupRow:SetPoint("TOPLEFT", spellPage, "TOPLEFT", groupRow.px, subY - 3)
         local listY = subY - 28
         local listH = CAH - (-listY) - 4
         defPanel:ClearAllPoints();  defPanel:SetPoint("TOPLEFT", spellPage, "TOPLEFT", 4, listY)
         custPanel:ClearAllPoints(); custPanel:SetPoint("TOPLEFT", spellPage, "TOPLEFT", 4, listY)
-        defPanel:SetSize(CAW - 24, listH)
+        defPanel:SetSize(CAW - 8, listH)
         custPanel:SetSize(CAW - 8, listH)
-        listScroll2:SetSize(CAW - 24, listH - 130)
+        listScroll2:SetSize(CAW - 8, listH - 130)
     end
-    tabDefault:SetScript("OnClick", ShowDefault)
-    tabCustom:SetScript("OnClick",  ShowCustom)
+    spellTabs:SetOnSelect(function(key) if key == "custom" then ShowCustom() else ShowDefault() end end)
     redrawGroup()
 
     -- ══ Page 5: Plans, rotations and teams ════════════════════════════════
@@ -2197,17 +2072,6 @@ function CC:OpenOptions()
     local planScroll, pl = NewPage(true)
     pages[5] = planScroll
     y = -2
-
-    local function NewEdit(parent, x, yy, w, text)
-        local e = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
-        e:SetSize(w, 20)
-        e:SetPoint("TOPLEFT", parent, "TOPLEFT", x, yy)
-        e:SetAutoFocus(false)
-        e:SetMaxLetters(120)
-        e:SetScript("OnEscapePressed", function(widget) widget:ClearFocus() end)
-        if text then e:SetText(text) end
-        return e
-    end
 
     NewHeader(pl, y, L["Raid cooldown plan"]); y = y - 24
     -- the plan editor (PlanEditor.lua): the bosses, their plans, one line per boss cast
@@ -2281,12 +2145,10 @@ function CC:OpenOptions()
     CC.teamTicks, CC.teamTickHolder = teamTicks, tickHolder   -- (the tests look at them)
     for i = 1, 20 do
         local col, rowN = (i - 1) % 2, math.floor((i - 1) / 2)
-        local cb = CreateFrame("CheckButton", nil, pl, "UICheckButtonTemplate")
-        cb:SetSize(20, 20)
-        cb:SetPoint("TOPLEFT", pl, "TOPLEFT", 4 + col * 240, y - rowN * 20)
-        cb.label = pl:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        cb.label:SetPoint("LEFT", cb, "RIGHT", 0, 0)
-        cb:SetScript("OnClick", function(widget) if widget.who then teamTicked[widget.who] = widget:GetChecked() and true or nil end end)
+        local cb
+        cb = CC:NewCheck(pl, "", function() return cb ~= nil and cb.who ~= nil and teamTicked[cb.who] == true end,
+            function(v) if cb and cb.who then teamTicked[cb.who] = v and true or nil end end)
+        cb:SetPoint("TOPLEFT", pl, "TOPLEFT", 8 + col * 240, y - rowN * 20 - 3)
         teamTicks[i] = cb
     end
     -- the group's names (every one, scrolled with the mouse wheel past the first 20)
@@ -2306,9 +2168,8 @@ function CC:OpenOptions()
             local name = names[tickRow * 2 + i]
             cb.who = name
             cb:SetShown(name ~= nil)
-            cb.label:SetShown(name ~= nil)
-            cb.label:SetText(name and self:ShortName(name) or "")
-            cb:SetChecked(name ~= nil and teamTicked[name] == true)
+            cb:SetText(name and self:ShortName(name) or "")
+            cb:Refresh()
         end
     end
     tickHolder:SetScript("OnMouseWheel", function(_, delta)
@@ -2344,7 +2205,7 @@ function CC:OpenOptions()
     teamList:SetJustifyH("LEFT")
     SayTeams()
     y = y - 60
-    pl:SetHeight(-y + 10)
+    pl.SetPageHeight(-y + 10)
 
     -- ══ Page 6: Profiles, setups and tools ════════════════════════════════
 
@@ -2462,15 +2323,13 @@ function CC:OpenOptions()
         table.sort(list, function(a, c) return CC.SpellData[a].name < CC.SpellData[c].name end)
         for i, id in ipairs(list) do
             local col, rowN = (i - 1) % 2, math.floor((i - 1) / 2)
-            local cb, lb = NewCheck(pr, 4 + col * 240, y - rowN * 22, CC.SpellData[id].name,
+            NewCheck(pr, 4 + col * 240, y - rowN * 22, CC.SpellData[id].name,
                 function() return CC.db.postSpells[id] == true end,
                 function(v) CC.db.postSpells[id] = v or nil end)
-            cb:SetSize(20, 20)
-            lb:SetFontObject(GameFontHighlightSmall)
         end
         y = y - math.ceil(#list / 2) * 22
     end
-    pr:SetHeight(-y + 10)
+    pr.SetPageHeight(-y + 10)
 
     -- Getting Started opens first
     CC:RefreshPresetButtons()
@@ -2498,10 +2357,8 @@ function CC:BuildOptionsPanel()
     note:SetPoint("TOPLEFT", lbl, "BOTTOMLEFT", 0, -8)
     note:SetText(L["Click below to open the full settings window.\nYou can also right-click the minimap button or type /cdc settings."])
 
-    local openBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    openBtn:SetSize(200, 26)
+    local openBtn = CC:NewButton(panel, L["Open CooldownCollaborator Settings"])
     openBtn:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -12)
-    openBtn:SetText(L["Open CooldownCollaborator Settings"])
     openBtn:SetScript("OnClick", function() CC:OpenOptions() end)
 
     -- The Settings panel where the client has it, else the old Interface
