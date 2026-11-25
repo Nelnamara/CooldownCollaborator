@@ -475,10 +475,15 @@ end
 local function GripDown(g) g.dragged = false end
 local function GripDragStart(g)
     g.dragged = true
+    -- the part this drag pulled out: the tab strip's grip moves on to the next tab as soon as this one leaves the
+    -- panel, so the drop must go to the part it started with (or the window stays on the cursor: walk 24 Nov)
+    g.dragKey = g.key
     if g.key then CC:PullPanelPart(g.key, true) end
 end
 local function GripDragStop(g)
-    if g.key then CC:DropLoosePart(g.key) end
+    local key = g.dragKey or g.key
+    g.dragKey = nil
+    if key then CC:DropLoosePart(key) end
 end
 local function GripClick(g)
     if not g.dragged and g.key then CC:PullPanelPart(g.key, false) end
@@ -1093,6 +1098,16 @@ end
 -------------------------------------------------------------------------------
 
 local function LooseDragUpdate(lw)
+    -- the mouse button is up and no drag-stop came (the frame that started it changed or went): let go here
+    if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then
+        for key, w in pairs(CC.looseWindows) do
+            if w == lw then CC:DropLoosePart(key) return end
+        end
+        lw.dragging = nil
+        lw:StopMovingOrSizing()
+        lw:SetScript("OnUpdate", nil)
+        return
+    end
     CC:ShowPanelGlow(CC:OnePanelMode() and CC:NearPanel(lw))
 end
 

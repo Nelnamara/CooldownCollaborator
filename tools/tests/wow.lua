@@ -554,6 +554,8 @@ STUB_IN_GUILD, STUB_SHIFT, STUB_CTRL = false, false, false
 function IsInGuild() return STUB_IN_GUILD end
 function IsShiftKeyDown() return STUB_SHIFT end
 function IsControlKeyDown() return STUB_CTRL end
+-- STUB_MOUSE_UP: the left mouse button has been let go (IsMouseButtonDown, every client); held otherwise
+function IsMouseButtonDown(button) return not STUB_MOUSE_UP end
 -- sounds played: { id = SoundKit ID } or { file = path }
 SOUNDS = {}
 function PlaySound(id, channel) SOUNDS[#SOUNDS + 1] = { id = id, channel = channel }; return true end

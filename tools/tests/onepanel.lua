@@ -209,6 +209,30 @@ check("tabs: a tab click shows that part only", db.panel.tab == "essentials" and
 check("tabs: drawn from the game's tab art, the chosen one active", tabs.essentials.on and not tabs.main.on
 	and tabs.essentials.art[2]:GetTexture() == "Interface\\OptionsFrame\\UI-OptionsFrame-ActiveTab"
 	and tabs.main.art[1]:GetTexture() == "Interface\\OptionsFrame\\UI-OptionsFrame-InActiveTab" and tabs.main:GetHeight() == 22)
+-- walk 24 Nov: the strip's grip drags the tab shown out; the grip moves on to the next tab at once, and the drop
+-- still reaches the part it pulled out (it stayed stuck to the cursor)
+local sg = p.stripGrip
+sg:GetScript("OnMouseDown")(sg)
+sg:GetScript("OnDragStart")(sg)
+RunTimers()
+local lwE = CC.looseWindows.essentials
+check("tabs: the strip's grip pulls the shown tab out, following the cursor", lwE ~= nil and lwE.dragging == true
+	and sg.key ~= "essentials", sg.key)
+sg:GetScript("OnDragStop")(sg)
+check("  and its drop lets go of that part, though the grip now names another tab", lwE.dragging == nil
+	and lwE:GetScript("OnUpdate") == nil)
+CC:PutAllPartsBack()
+RunTimers()
+-- and a pulled-out part whose drag-stop never comes lets go once the mouse button is up
+CC:PullPanelPart("essentials", true)
+local lwE2 = CC.looseWindows.essentials
+STUB_MOUSE_UP = true
+lwE2:GetScript("OnUpdate")(lwE2)
+STUB_MOUSE_UP = nil
+check("tabs: with the mouse button up, a following part lets go by itself", lwE2.dragging == nil
+	and lwE2:GetScript("OnUpdate") == nil)
+CC:PutAllPartsBack()
+RunTimers()
 CC:SetPanelTabs(false)
 CC:SetLook("headers", "bar")
 check("looks: headers on a bar: the game's header strip behind each folding header", heads.main.cdcHeadBar
