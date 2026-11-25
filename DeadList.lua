@@ -150,11 +150,8 @@ local function NewRow(f, i)
     name:SetWordWrap(false)
     row.name = name
 
-    local call = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-    call:SetSize(50, 16)
+    local call = CC:NewButton(row, L["Call"], 50)
     call:SetPoint("RIGHT", row, "RIGHT", -4, 0)
-    call:SetText(L["Call"])
-    call:GetFontString():SetFontObject("GameFontHighlightSmall")
     call:SetScript("OnClick", function(widget)
         if widget.target then CC:CallRez(widget.target) end
     end)

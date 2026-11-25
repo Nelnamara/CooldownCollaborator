@@ -260,13 +260,10 @@ function CC:BuildManaStrip()
     f.tiles = {}
     for i = 1, 8 do f.tiles[i] = NewTile(f, MANA_TILE, 2) end
 
-    local ask = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    ask:SetSize(50, 16)
+    local ask = CC:NewButton(f, L["Ask"], 50)
     ask:SetPoint("BOTTOM", f, "BOTTOM", 0, 6)
-    ask:SetText(L["Ask"])
-    ask:GetFontString():SetFontObject("GameFontHighlightSmall")
     ask:SetScript("OnClick", function() CC:AskForMana() end)
-    ask:SetScript("OnEnter", function(widget)
+    ask:HookScript("OnEnter", function(widget)
         GameTooltip:SetOwner(widget, "ANCHOR_RIGHT")
         local who
         for _, tile in ipairs(CC:ManaTiles()) do
@@ -281,7 +278,7 @@ function CC:BuildManaStrip()
         end
         GameTooltip:Show()
     end)
-    ask:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ask:HookScript("OnLeave", function() GameTooltip:Hide() end)
     f.ask = ask
 
     self.manaFrame = f

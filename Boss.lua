@@ -1011,6 +1011,7 @@ function Part.Update(part)
     -- the health: boss1's own values straight into the bar (hidden ones too), the % only from a plain read
     if part.bar:IsShown() then
         local pct
+        part.bar:SetStatusBarColor(0.91, 0.29, 0.23)   -- a texture change can drop the fill's colour
         if fighting then
             if not pcall(FeedBar, part.bar) then
                 part.bar:SetMinMaxValues(0, 100)
@@ -1238,7 +1239,7 @@ local function BuildPart(parent)
     ring:AddMaskTexture(ringMask)
     -- the short health bar
     local bar = CreateFrame("StatusBar", nil, part)
-    bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    CC:RegisterBar(bar)   -- the Looks' bar texture (the fill's colour is set again on every refresh)
     bar:SetStatusBarColor(0.91, 0.29, 0.23)
     bar:SetMinMaxValues(0, 100)
     bar:SetValue(100)

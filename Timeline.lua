@@ -12,6 +12,7 @@ local SPAN = 180            -- the track: three minutes
 local LABEL_W = 112         -- icon and owner name, left of the track
 local PAD = 6
 local ROW_H = 16
+local TRACK_H = 11          -- the mockup's .track
 local ICON = 13
 local MAX_ROWS, MAX_MARKS = 16, 6
 local HEAD_H, AXIS_H, LEGEND_H = 14, 12, 26
@@ -112,10 +113,11 @@ local function NewRow(part)
     r.name:SetJustifyH("LEFT")
     r.track = part:CreateTexture(nil, "BACKGROUND")
     r.track:SetColorTexture(1, 1, 1, 0.06)
-    r.cool = part:CreateTexture(nil, "BORDER")
-    r.cool:SetColorTexture(COOL[1], COOL[2], COOL[3], 1)
-    r.ready = part:CreateTexture(nil, "BORDER")
-    r.ready:SetColorTexture(READY[1], READY[2], READY[3], 0.32)
+    -- the fills take the Looks' bar texture; their colour is a vertex colour (SetColorTexture would drop the texture)
+    r.cool = CC:RegisterBar(part:CreateTexture(nil, "BORDER"))
+    r.cool:SetVertexColor(COOL[1], COOL[2], COOL[3], 1)
+    r.ready = CC:RegisterBar(part:CreateTexture(nil, "BORDER"))
+    r.ready:SetVertexColor(READY[1], READY[2], READY[3], 0.32)
     r.marks = {}
     for i = 1, MAX_MARKS do
         local m = part:CreateTexture(nil, "OVERLAY")
@@ -149,17 +151,19 @@ local function Fill(part, r, e, i, offset, trackW, inFight)
     if e.gone then r.name:SetTextColor(0.5, 0.5, 0.5) else r.name:SetTextColor(c[1], c[2], c[3]) end
     r.name:Show()
     r.track:ClearAllPoints()
-    r.track:SetPoint("TOPLEFT", part, "TOPLEFT", x0, -(y + 3))
-    r.track:SetSize(trackW, ROW_H - 6)
+    r.track:SetPoint("TOPLEFT", part, "TOPLEFT", x0, -(y + 2.5))
+    r.track:SetSize(trackW, TRACK_H)
     r.track:Show()
     local w = math.min(e.remaining, SPAN) / SPAN * trackW
     r.cool:ClearAllPoints()
-    r.cool:SetPoint("TOPLEFT", part, "TOPLEFT", x0, -(y + 4))
-    r.cool:SetSize(math.max(0.01, w), ROW_H - 8)
+    r.cool:SetVertexColor(COOL[1], COOL[2], COOL[3], 1)
+    r.cool:SetPoint("TOPLEFT", part, "TOPLEFT", x0, -(y + 3.5))
+    r.cool:SetSize(math.max(0.01, w), TRACK_H - 2)
     r.cool:SetShown(w > 0)
     r.ready:ClearAllPoints()
-    r.ready:SetPoint("TOPLEFT", part, "TOPLEFT", x0 + w, -(y + 4))
-    r.ready:SetSize(math.max(0.01, trackW - w), ROW_H - 8)
+    r.ready:SetVertexColor(READY[1], READY[2], READY[3], 0.32)
+    r.ready:SetPoint("TOPLEFT", part, "TOPLEFT", x0 + w, -(y + 3.5))
+    r.ready:SetSize(math.max(0.01, trackW - w), TRACK_H - 2)
     r.ready:SetShown(w < trackW)
     -- the game's own view of a use coming up in this fight (Plan.lua) also turns a diamond red
     local gameLate = inFight and not e.gone and e.ncalls > 0 and (CC:PlannedSpellLate(e.name, e.spellID))

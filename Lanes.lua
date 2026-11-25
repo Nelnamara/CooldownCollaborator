@@ -63,10 +63,10 @@ function CC:AddLookTitle(f, text)
     return title
 end
 
--- the game's close button (UIPanelCloseButton, Essentials.lua's CC:NewCloseButton), in the window's corner
+-- the CDC title button (Essentials.lua's CC:NewTitleButton, the close glyph), in the window's corner
 function CC:AddLookClose(f, onClick)
-    local b = self:NewCloseButton(f, 20)
-    b:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
+    local b = self:NewTitleButton(f, "close", L["Close"])
+    b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -5)
     -- a window only showing a sample (Tour.lua) just ends the sample: its real On stays as it was
     b:SetScript("OnClick", function()
         if CC:SampleIsOn(f) then CC:HideSample() else onClick() end
