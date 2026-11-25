@@ -289,6 +289,12 @@ check("empty, two others run it: how many and who, and that nothing was used yet
 	CC.emptyLabel.__text == "3 of 5 here run CooldownCollaborator (M1, M2 and you). Nothing has been used yet; cooldowns show once someone uses one.",
 	CC.emptyLabel.__text)
 check("the title counts who runs it", CC.runsText.__text == "3 of 5", CC.runsText.__text)
+-- pass 6: the title row is CDC's own (RL6_SPEC elements 3, 4, 12): the full name, the dim count, the kit's buttons
+check("title row: the full name in gold, the count dim after it", CC.titleText.__text == "CooldownCollaborator"
+	and CC.runsText.__anchors[1][2] == CC.titleText and CC.runsText.__textColor[2] == CC.LOOK_COLORS.dim[2])
+check("title row: close and the gear are the kit's 18 x 18 title buttons, Post an in-part button", CC.closeButton.iconKey == "close"
+	and CC.closeButton:GetWidth() == 18 and CC.panelGearButton.iconKey == "gear" and CC.panelGearButton:GetHeight() == 18
+	and CC.postButton:GetText() == "Post" and CC.postButton:GetHeight() == 16 and CC.postButton.box ~= nil)
 Use(1, G, 20)
 Use(2, byClass[M(2).class][1], 25)
 Use(3, byClass[M(3).class][1], 30)
@@ -469,6 +475,9 @@ local tabs = {}
 for _, t in ipairs(CC.tabs) do if t.__shown then tabs[#tabs + 1] = t end end
 check("team tabs: All, then one per saved team", #tabs == 2 and tabs[1].text.__text == "All" and tabs[2].text.__text == "Tuesday"
 	and tabs[1].current)
+check("  the kit's text tabs: the chosen one gold on an ACCENT fill, the others dim, one row", CC.tabStrip:IsShown()
+	and tabs[1].on and tabs[1].text.__textColor[2] == CC.LOOK_COLORS.gold[2] and tabs[2].text.__textColor[2] == CC.LOOK_COLORS.dim[2]
+	and CC.tabStrip.rows == 1 and tabs[1]:GetParent() == CC.tabStrip and not CC.tabStrip.grip:IsShown())
 tabs[2].__scripts.OnClick(tabs[2])
 L = Lines()
 local names = {}
@@ -480,7 +489,7 @@ tabs[1].__scripts.OnClick(tabs[1])
 check("  All shows everyone again", Count(Lines(), "run") == 5)
 CC.db.teams = {}
 Refresh()
-check("  no teams, no tabs", not CC.tabs[1].__shown)
+check("  no teams, no tabs", not CC.tabs[1].__shown and not CC.tabStrip:IsShown())
 CC.db.guildSync = false
 CC.db.panelTab = "guild"
 Refresh()

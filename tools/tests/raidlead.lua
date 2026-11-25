@@ -391,23 +391,22 @@ end
 local e1 = #ERRORS
 CC:TogglePanelSettings()
 local s = CC.panelSettings
-check("gear: the boss part's four options and the three attempt sources", s:IsShown() and #s.bossBoxes == 4 and #s.sources == 3)
+check("gear: the boss part's four options and the three attempt sources (the kit's checks and choice row)", s:IsShown()
+	and #s.bossBoxes == 4 and #s.sources.choices == 3)
 local box
 for _, cb in ipairs(s.bossBoxes) do if cb.key == "portrait" then box = cb end end
-check("gear: the boxes show db.bossPart", box and box:GetChecked() == true)
+check("gear: the boxes show db.bossPart", box and box.mark:IsShown())
 local h0 = CC.panelBuilt.boss:GetHeight()
-box:SetChecked(false)
 box:GetScript("OnClick")(box)
 RunTimers()
 check("gear: Boss portrait off is saved and the boss part loses its picture", db.bossPart.portrait == false
 	and not CC.panelBuilt.boss.portrait:IsShown() and not CC.boardFrame.boss.portrait:IsShown())
 check("  the panel still lays out cleanly", PanelProblem() == nil, PanelProblem())
-box:SetChecked(true)
 box:GetScript("OnClick")(box)
 local cdc
-for _, b in ipairs(s.sources) do if b.key == "cdc" then cdc = b end end
+for _, b in ipairs(s.sources.buttons) do if b.value == "cdc" then cdc = b end end
 cdc:GetScript("OnClick")(cdc)
-check("gear: an attempts source is saved, lit and explained", db.bossPart.attemptsFrom == "cdc"
+check("gear: an attempts source is saved, lit and explained", db.bossPart.attemptsFrom == "cdc" and cdc.on
 	and s.sourceHint:GetText() == CC.BOSS_ATTEMPT_HINTS.cdc and db.bossPart.portrait == true, s.sourceHint:GetText())
 check("  the board's gear shows the same", (function()
 	CC:ToggleBoardPop()
