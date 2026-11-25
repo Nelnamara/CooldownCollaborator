@@ -160,6 +160,7 @@ local function child(self, key, otype)
 	return c
 end
 Methods.GetName = function(s) return s.__name end
+Methods.GetObjectType = function(s) return s.__otype end   -- every client: the widget's type
 Methods.GetParent = function(s) return s.__parent end
 Methods.SetParent = function(s, p) s.__parent = p end
 -- OnShow / OnHide (and their HookScript hooks) run when the frame's own shown state changes while its
@@ -388,6 +389,9 @@ Methods.SetColorTexture = function(s, r, g, b, a) s.__color = { r, g, b, a } end
 Methods.SetVertexColor = function(s, r, g, b, a) s.__vertex = { r, g, b, a } end
 Methods.SetDesaturated = function(s, v) s.__desat = v and true or false end
 Methods.SetStatusBarColor = function(s, r, g, b, a) s.__barColor = { r, g, b, a } end
+-- StatusBar:SetStatusBarTexture and Texture:SetTexCoord (every client): recorded for the harnesses
+Methods.SetStatusBarTexture = function(s, t) s.__barTex = t end
+Methods.SetTexCoord = function(s, ...) s.__coords = { ... } end
 Methods.SetMinMaxValues = function(s, lo, hi) s.__min, s.__max = lo, hi end
 Methods.SetValue = function(s, v) s.__value = v end
 Methods.GetValue = function(s) return s.__value end

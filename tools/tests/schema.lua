@@ -166,21 +166,38 @@ CC:ApplyProfile({ panel = { mode = "panel" } })
 check("profiles: a profile from before a nested setting gets its default", db.panel.mode == "panel" and db.panel.width == "normal"
 	and db.board.state == "docked" and db.board ~= CC.DEFAULTS.board)
 
----------------------------------------------------------------- the Looks (db.look)
-check("looks: an upgrade gets the Looks, a copy of the defaults", type(db.look) == "table" and db.look ~= CC.DEFAULTS.look
-	and db.look.style == "dialog" and db.look.alpha == 1 and db.look.border == true)
+---------------------------------------------------------------- the Looks (db.look), pass 6
+local D = CC.DEFAULTS
+check("looks: an upgrade gets the Looks, a copy of the defaults", type(db.look) == "table" and db.look ~= D.look
+	and db.look.style == "cdc" and db.look.alpha == 1 and db.look.border == true)
+check("looks: the pass 6 keys in DEFAULTS", D.look.style == "cdc" and D.look.accent == "blue" and D.look.edge == 1
+	and D.look.text == 1 and D.look.bar == "flat" and D.look.headers == "gold" and D.look.font == "default"
+	and D.look.bg == "dark" and D.look.borderColor == nil and type(D.look.accentRGB) == "table"
+	and D.look.accentRGB[1] == 0.33 and D.look.accentRGB[2] == 0.64 and D.look.accentRGB[3] == 1)
+check("looks: the new keys filled on an upgrade, the custom colour a copy", db.look.accent == "blue" and db.look.edge == 1
+	and db.look.text == 1 and db.look.bar == "flat" and type(db.look.accentRGB) == "table" and db.look.accentRGB ~= D.look.accentRGB)
+check("board: its size in DEFAULTS (1) and filled", D.board.scale == 1 and db.board.scale == 1)
+check("panel: folding is the default again, no tabsFirst", D.panel.tabs == false and D.panel.tabsFirst == nil)
 check("looks: in a profile, like the panel", inProfile.look == true)
 db.look.style, db.look.font = "thin", "morpheus"
 local snap = CC:SnapshotProfile()
 check("looks: a profile saved now holds them", snap.look and snap.look.style == "thin" and snap.look.font == "morpheus"
 	and snap.look ~= db.look)
-CC:ApplyProfile({ look = { style = "tooltip" } })
+CC:ApplyProfile({ look = { style = "square" } })
 local p = CC.onePanel
-check("looks: a profile's Looks are applied, the rest filled, the open windows restyled", db.look.style == "tooltip"
-	and db.look.font == "default" and db.look.headers == "gold" and p and p.__backdrop
-	and p.__backdrop.edgeFile == "Interface\\Tooltips\\UI-Tooltip-Border")
+check("looks: a profile's Looks are applied, the rest filled, the open windows restyled", db.look.style == "square"
+	and db.look.font == "default" and db.look.headers == "gold" and db.look.edge == 1 and p and p.cdcLook
+	and p.cdcLook.style == "square")
+-- a profile saved before pass 6: the game's styles, a border colour and a text word; upgraded once, quietly
+CC:ApplyProfile({ look = { style = "tooltip", borderColor = "class", text = "small" } })
+check("looks: an old profile's Looks are upgraded (tooltip -> cdc, class -> class accent, small -> 0.88)",
+	db.look.style == "cdc" and db.look.accent == "class" and db.look.borderColor == nil and db.look.text == 0.88
+	and p.cdcLook.style == "cdc")
+CC:ApplyProfile({ look = { style = "dialog", borderColor = "gold", text = "large" } })
+check("looks: gold -> a custom accent of gold, large -> 1.15", db.look.accent == "custom" and db.look.accentRGB[1] == 1
+	and db.look.accentRGB[2] == 0.82 and db.look.accentRGB[3] == 0 and db.look.text == 1.15)
 CC:ApplyProfile({})
-check("looks: a profile without them is the defaults", db.look.style == "dialog" and db.look ~= CC.DEFAULTS.look)
+check("looks: a profile without them is the defaults", db.look.style == "cdc" and db.look ~= D.look)
 
 check("no Lua errors", #ERRORS == 0, ERRORS[1])
 OUT(string.format("RESULT schema %s %s: checks %d, fails %d, lua errors %d", HARNESS_TOCFILE, FLAVOR, checks, fails, #ERRORS))

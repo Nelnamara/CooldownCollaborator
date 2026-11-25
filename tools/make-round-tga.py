@@ -1,17 +1,26 @@
 #!/usr/bin/env python3
-"""Make the rounded-window textures in Media/ (the Looks' Rounded frame style, Essentials.lua).
+"""Make the rounded-shape textures in Media/ (the Looks' frame styles and the CDC widget kit, Essentials.lua).
 
 Standard library only. Rerun after a change: python3 tools/make-round-tga.py
 Every file is an uncompressed 32-bit TGA, power-of-two sized, white with the shape in its alpha (the game
-tints it with SetVertexColor), bottom-left origin, as Media/icon.tga.
+tints it with SetVertexColor), bottom-left origin, as Media/icon.tga. Essentials.lua cuts each disc and ring in
+nine with SetTexCoord (the corners are its quarters, the sides and middle a strip through its centre), so one
+texture draws a rounded rectangle of any size with that corner. Its tables RING_E and INSET_E list what is made
+here; keep the two in step.
 
-  round-fill.tga   64x64  a disc filling the square: the window's fill, cut in nine with SetTexCoord (the
-                          corners are its quarters, the sides and middle a strip through its centre). One
-                          unit inside the edge it carries the mockup's inset dark line (rgb 0.4: the fill
-                          tint times 0.4, as rgba(0,0,0,.6) over it).
-  round-edge.tga   64x64  the 1 unit ring of the same disc (radius 32 texels = 12 units: a ring 32/12 thick).
-  round-sheen.tga  32x128 the faint white sheen's left cap over a window's top 42 units: rounded like the
-                          fill's corner, fading from full alpha to none over 112 rows (42 units at 12 = 32).
+  disc-<r>.tga        a disc filling the square: the fill of a shape with an r unit corner
+                      (r = 12 windows, 10 gear pop-ups, 9 edge tabs, 8 in-part buttons, 7 badges and tabs,
+                      6 title buttons, choice rows and fields, 5 the slider thumb, 3 check boxes and the
+                      scroll thumb, 2 the slider track)
+  ring-<r>-<e>.tga    the outer e unit ring of the same disc: the edge (e = the Looks' Edge size 1 to 3 on the
+                      window corners 12, 10 and 9; 1 unit on the kit's smaller corners)
+  inset-<r>-<e>.tga   the 1 unit ring just inside an e unit edge (e = 0 with the border off): the mockup's
+                      inset dark line (rgba(0,0,0,.6)), on the window corners only
+  round-sheen.tga     32x128 the faint white sheen's left cap over a window's top 42 units: rounded like the
+                      12 unit corner, fading from full alpha to none over 112 rows (42 units at 12 = 32)
+  btn-fade-8.tga      the 8 unit disc with its alpha fading top to bottom: laid over the in-part button's
+                      bottom colour, tinted its top colour, it draws the button's red gradient
+  bar-soft.tga        16x32 the Looks' "CDC soft" bar texture: white at the top shading to 0.62 at the bottom
 """
 import math
 import os
@@ -20,6 +29,14 @@ import struct
 HERE = os.path.dirname(os.path.abspath(__file__))
 MEDIA = os.path.join(os.path.dirname(HERE), "Media")
 SS = 8  # samples per texel side
+
+RADII = [12, 10, 9, 8, 7, 6, 5, 3, 2]
+RING_E = {12: 3, 10: 3, 9: 3, 8: 1, 7: 1, 6: 1, 5: 1, 3: 1}   # edges 1 .. n units
+INSET_E = {12: 3, 10: 3, 9: 3}                                   # inset lines inside edges 0 .. n units
+
+
+def tex_size(r):
+    return 64 if r >= 9 else (32 if r >= 5 else 16)
 
 
 def write_tga(name, w, h, pixel):
@@ -38,71 +55,58 @@ def write_tga(name, w, h, pixel):
             f.write(row)
 
 
-def sampled(x, y, inside, shade=None):
-    """Coverage of texel (x, y) by inside(px, py), and the mean shade of the covered samples."""
-    hit, tone = 0, 0.0
+def coverage(x, y, inside):
+    hit = 0
     for i in range(SS):
         for j in range(SS):
-            px, py = x + (i + 0.5) / SS, y + (j + 0.5) / SS
-            if inside(px, py):
+            if inside(x + (i + 0.5) / SS, y + (j + 0.5) / SS):
                 hit += 1
-                tone += shade(px, py) if shade else 1.0
-    a = hit / (SS * SS)
-    return (tone / hit if hit else 1.0), a
+    return hit / (SS * SS)
 
 
-def disc(cx, cy, r):
-    return lambda px, py: math.hypot(px - cx, py - cy) <= r
-
-
-def ring(cx, cy, r0, r1):
-    return lambda px, py: r0 <= math.hypot(px - cx, py - cy) <= r1
-
-
-def segment(ax, ay, bx, by, half):
-    def inside(px, py):
-        dx, dy = bx - ax, by - ay
-        t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
-        return math.hypot(px - (ax + t * dx), py - (ay + t * dy)) <= half
-    return inside
-
-
-def any_of(*shapes):
-    return lambda px, py: any(s(px, py) for s in shapes)
-
-
-def white(shape):
+def white(inside, alpha=None):
     def pixel(x, y):
-        _, a = sampled(x, y, shape)
+        a = coverage(x, y, inside)
+        if alpha:
+            a *= alpha(x, y)
         return 1.0, 1.0, 1.0, a
     return pixel
 
 
+def ring(c, r0, r1):
+    return lambda px, py: r0 <= math.hypot(px - c, py - c) <= r1
+
+
 def main():
     os.makedirs(MEDIA, exist_ok=True)
-    unit = 32 / 12  # texels per unit at a 12 unit corner
-
-    # the window fill: a disc, with the inset dark line one unit in
-    def fill_shade(px, py):
-        d = math.hypot(px - 32, py - 32)
-        return 0.4 if 32 - 2 * unit <= d < 32 - unit else 1.0
-
-    def fill(x, y):
-        tone, a = sampled(x, y, disc(32, 32, 32), fill_shade)
-        return tone, tone, tone, a
-    write_tga("round-fill.tga", 64, 64, fill)
-
-    write_tga("round-edge.tga", 64, 64, white(ring(32, 32, 32 - unit, 32)))
+    for r in RADII:
+        s = tex_size(r)
+        c = s / 2
+        unit = s / (2 * r)  # texels per unit
+        write_tga("disc-%d.tga" % r, s, s, white(ring(c, -1, c)))
+        for e in range(1, RING_E.get(r, 0) + 1):
+            write_tga("ring-%d-%d.tga" % (r, e), s, s, white(ring(c, c - e * unit, c)))
+        if r in INSET_E:
+            for e in range(0, INSET_E[r] + 1):
+                write_tga("inset-%d-%d.tga" % (r, e), s, s, white(ring(c, c - (e + 1) * unit, c - e * unit)))
 
     # the sheen's left cap: 32 texels = the 12 unit corner, 112 rows = 42 units, fading top to bottom
-    corner = disc(32, 32, 32)
-
     def sheen(x, y):
         if y >= 112:
             return 1.0, 1.0, 1.0, 0.0
-        _, cover = sampled(x, y, lambda px, py: py >= 32 or px >= 32 or corner(px, py))
+        cover = coverage(x, y, lambda px, py: py >= 32 or px >= 32 or math.hypot(px - 32, py - 32) <= 32)
         return 1.0, 1.0, 1.0, cover * (1 - (y + 0.5) / 112)
     write_tga("round-sheen.tga", 32, 128, sheen)
+
+    # the in-part button's gradient: the 8 unit disc, alpha 1 at the top to 0 at the bottom
+    write_tga("btn-fade-8.tga", 32, 32, white(ring(16, -1, 16), lambda x, y: 1 - (y + 0.5) / 32))
+
+    # the CDC soft bar: a gentle top-lit shade, opaque
+    def soft(x, y):
+        t = (y + 0.5) / 32
+        v = 1.0 - 0.38 * t
+        return v, v, v, 1.0
+    write_tga("bar-soft.tga", 16, 32, soft)
 
 
 if __name__ == "__main__":

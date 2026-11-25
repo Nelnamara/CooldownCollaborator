@@ -118,6 +118,11 @@ L["%s: %s \194\183 %s"] = true
 
 -- Essentials.lua
 L["lust"] = true
+L["Flat"] = true
+L["Blizzard"] = true
+L["Raid frames"] = true
+L["Skill bar"] = true
+L["CDC soft"] = true
 L["no charges %s"] = true
 L["no charges"] = true
 L["Dead: can't use it now."] = true
