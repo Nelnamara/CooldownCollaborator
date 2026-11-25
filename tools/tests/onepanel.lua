@@ -56,9 +56,8 @@ local function Rect(f) return STUB_RECT(f) end
 
 ---------------------------------------------------------------- the panel holds every window
 check("style: a new install starts with the one panel", db.panel.mode == "panel" and CC:OnePanelMode())
--- walk 24 Nov: tabs are the starting style, and a save from before moves to tabs once
-check("style: a new install starts in tabs", db.panel.tabs == true and db.panel.tabsFirst == true)
-db.panel.tabs = false   -- this harness walks the folding sections first, then the tabs
+-- pass 6: folding sections are the start again ("This should be the default NOT tabs")
+check("style: a new install starts with folding sections", db.panel.tabs == false)
 check("panel: built, hidden while solo", p ~= nil and not p:IsShown())
 local held = 0
 for _, w in ipairs(CC.WINDOWS) do
@@ -81,8 +80,8 @@ check("group: the panel shows", p:IsShown())
 local r = Rect(p)
 check("group: docked on the left edge, 30% down", r and math.abs(r[1]) < 0.5 and math.abs((SCREEN_H - r[4]) - math.floor(SCREEN_H * 0.3)) < 1.5,
 	r and string.format("%.0f,%.0f", r[1], SCREEN_H - r[4]))
-check("group: normal width (320 inside)", math.abs(p:GetWidth() - 330) < 0.5, p:GetWidth())
-check("group: the title says Collaborator and how many run it", p.title:GetText() == "Collaborator"
+check("group: normal width (320 inside, 10 each side)", math.abs(p:GetWidth() - 340) < 0.5, p:GetWidth())
+check("group: the title says CooldownCollaborator and how many run it", p.title:GetText() == "CooldownCollaborator"
 	and p.runs:GetText() == CC:RunsCountText() and p.runs:GetText() ~= "", p.runs:GetText())
 
 ---------------------------------------------------------------- folding sections
@@ -119,7 +118,7 @@ local ef = CC.essentialsFrame
 local er = STUB_RECT(ef)
 check("fold: the header under it sits under Essentials' frame", heads.main.__anchors[1][2] == clip
 	and math.abs(STUB_RECT(heads.main)[4] - (er[2] - 2)) <= 1, STUB_RECT(heads.main)[4] - er[2])
-check("fold: the panel is as tall as its contents", math.abs(p:GetHeight() - (26 + math.min(CC.panelContentH, math.floor(SCREEN_H * 0.62) - 31) + 5)) < 1.5,
+check("fold: the panel is as tall as its contents", math.abs(p:GetHeight() - (28 + math.min(CC.panelContentH, math.floor(SCREEN_H * 0.62) - 37) + 9)) < 1.5,
 	string.format("%.1f for %.1f", p:GetHeight(), CC.panelContentH))
 
 ---------------------------------------------------------------- the dead list
@@ -179,9 +178,9 @@ RunTimers()
 
 ---------------------------------------------------------------- width and where it sits
 CC:SetPanelWidth("wide")
-check("width: wide", math.abs(p:GetWidth() - 394) < 0.5 and refreshed == 384, p:GetWidth())
+check("width: wide", math.abs(p:GetWidth() - 404) < 0.5 and refreshed == 384, p:GetWidth())
 CC:SetPanelWidth("narrow")
-check("width: narrow scales a wider window to fit", math.abs(p:GetWidth() - 290) < 0.5
+check("width: narrow scales a wider window to fit", math.abs(p:GetWidth() - 300) < 0.5
 	and math.abs(CC.frame:GetScale() - 280 / CC.frame:GetWidth()) < 0.01, CC.frame:GetScale())
 CC:SetPanelWidth("normal")
 CC:SetPanelEdge("loose")
@@ -206,9 +205,50 @@ tabs.essentials:GetScript("OnClick")(tabs.essentials)
 RunTimers()
 check("tabs: a tab click shows that part only", db.panel.tab == "essentials" and CC.essentialsFrame:IsShown()
 	and not CC.frame:IsShown() and p.stripGrip.key == "essentials")
-check("tabs: drawn from the game's tab art, the chosen one active", tabs.essentials.on and not tabs.main.on
-	and tabs.essentials.art[2]:GetTexture() == "Interface\\OptionsFrame\\UI-OptionsFrame-ActiveTab"
-	and tabs.main.art[1]:GetTexture() == "Interface\\OptionsFrame\\UI-OptionsFrame-InActiveTab" and tabs.main:GetHeight() == 22)
+check("tabs: the kit's text tabs, the chosen one gold, leader tabs pale gold", tabs.essentials.on and not tabs.main.on
+	and tabs.essentials.text.__textColor[2] == CC.LOOK_COLORS.gold[2] and tabs.lead.text.__textColor[2] == CC.LOOK_COLORS.lead[2]
+	and tabs.main.text.__textColor[2] == CC.LOOK_COLORS.dim[2] and tabs.main:GetHeight() == 18 and tabs.main.art == nil)
+-- one row while they fit, more rows only when they don't, the grip at the first row's right end
+local function TabsWidth()
+	local w, n = 0, 0
+	for _, t in pairs(tabs) do if t:IsShown() then w = w + t:GetWidth(); n = n + 1 end end
+	return w + 2 * math.max(0, n - 1)
+end
+-- a raid member with three parts: they fit in one row
+STUB_IS_LEADER = false
+for _, part in ipairs(CC.PANEL_PARTS) do
+	CC:SetPanelPartOn(part.key, part.key == "essentials" or part.key == "main" or part.key == "dead")
+end
+check("tabs: one row while they fit", p.strip.rows == 1 and TabsWidth() + 18 <= 320, string.format("%d rows, %d wide", p.strip.rows, TabsWidth()))
+check("  the grip at its right end", p.stripGrip:IsShown() and p.stripGrip.__anchors[1][1] == "TOPRIGHT" and p.stripGrip.__anchors[1][2] == p.strip)
+CC:ResetPanelSet()
+STUB_IS_LEADER = true
+Layout()
+check("tabs: a leader's many tabs wrap to more rows", p.strip.rows > 1 and TabsWidth() + 18 > 320, string.format("%d rows, %d wide", p.strip.rows, TabsWidth()))
+for _, k in ipairs({ "lanes", "externals", "mana", "burst" }) do CC:SetPanelPartOn(k, true) end
+CC:SetPanelWidth("narrow")
+check("tabs: more rows only when they don't fit", p.strip.rows > 1 and TabsWidth() + 18 > 280, string.format("%d rows, %d wide", p.strip.rows, TabsWidth()))
+check("  every tab inside the strip", (function()
+	local sr = STUB_RECT(p.strip)
+	for _, t in pairs(tabs) do
+		local tr = t:IsShown() and STUB_RECT(t)
+		if tr and (tr[1] < sr[1] - 0.5 or tr[3] > sr[3] + 0.5) then return false end
+	end
+	return true
+end)())
+CC:ResetPanelSet()
+CC:SetPanelWidth("normal")
+-- a dead one's count on the dead list's tab, with room for it
+GROUP[3].dead = true
+CC.inEncounter = true
+CC:RefreshDeadList()
+CC.inEncounter = false
+Layout()
+check("tabs: the dead list's tab carries the count", tabs.dead.cdcBadge and tabs.dead.cdcBadge:IsShown()
+	and tabs.dead.cdcBadge.text:GetText() == "1" and tabs.dead:GetWidth() >= 6 * #CC:PanelPartLabel("dead") + 14 + 14)
+GROUP[3].dead = false
+CC:RefreshDeadList()
+Layout()
 -- walk 24 Nov: the strip's grip drags the tab shown out; the grip moves on to the next tab at once, and the drop
 -- still reaches the part it pulled out (it stayed stuck to the cursor)
 local sg = p.stripGrip
@@ -239,10 +279,15 @@ check("looks: headers on a bar: the game's header strip behind each folding head
 	and heads.main.cdcHeadBar:IsShown() and heads.main.cdcHeadBar:GetTexture() == CC.LOOK_HEADER_BAR)
 CC:SetLook("headers", "gold")
 check("looks: gold text: no bar", not heads.main.cdcHeadBar:IsShown())
-CC:SetLook("style", "round")
-check("looks: the panel takes a new frame style at once", p.__backdrop == nil and p.cdcLook.fill.pieces.C:IsShown())
-CC:SetLook("style", "dialog")
-check("looks: and back to the game's dialog", p.__backdrop and p.__backdrop.edgeFile == "Interface\\DialogFrame\\UI-DialogBox-Border")
+-- docked: no edge and no curve on the left, in every style; the edge tab likewise on its screen side
+for _, st in ipairs(CC.LOOK_STYLES) do
+	CC:SetLook("style", st)
+	local look, tl = p.cdcLook, CC.panelEdgeTab.cdcLook
+	local squareL = st == "cdc" or not look.edge.pieces.L:IsShown()
+	check("looks: " .. st .. ": docked flush on the left, the edge tab flush on the screen's side", look.style == st
+		and look.flush == "left" and squareL and tl.style == st and tl.flush == "left" and p.__backdrop == nil)
+end
+CC:SetLook("style", "cdc")
 check("tabs: back to folding sections", not p.strip:IsShown() and heads.main:IsShown() and CC.frame:IsShown())
 
 ---------------------------------------------------------------- pulling parts out
@@ -253,8 +298,10 @@ check("pull: dragged out by its grip it is its own window", lw and lw:IsShown() 
 	and CC.hostedBy.essentials == lw.body and not heads.essentials:IsShown())
 check("pull: its place is saved", type(db.panel.loose.essentials) == "table" and db.panel.loose.essentials[1] > 300,
 	db.panel.loose.essentials and db.panel.loose.essentials[1])
-check("pull: its title, the put-back button", lw.title:GetText() == "Essentials bar" and lw.back:IsShown())
-check("pull: the window is its contents' size", math.abs(lw:GetWidth() - (CC.essentialsFrame:GetWidth() + 10)) < 0.5)
+check("pull: its title, its summary, the put-back and close title buttons", lw.title:GetText() == "Essentials bar"
+	and lw.sum:GetText() == CC:PanelPartSummary("essentials") and lw.back:IsShown() and lw.back.iconKey == "putback"
+	and lw.close:IsShown() and lw.close.iconKey == "close" and lw.back:GetWidth() == 18)
+check("pull: the window is its contents' size", math.abs(lw:GetWidth() - (CC.essentialsFrame:GetWidth() + 20)) < 0.5)
 local pr, lr = Rect(p), Rect(lw)
 DragWidget(lw, (pr[3] + 6) - lr[1], 0)
 check("pull: dropped near the panel it goes back", CC.looseWindows.essentials == nil and db.panel.loose.essentials == nil
@@ -307,8 +354,7 @@ check("separate: every window is its own again", CC.frame:GetParent() == UIParen
 	and next(CC.hostedBy) == nil)
 check("separate: title bars, close buttons and backdrops are back", CC.titleText:IsShown() and CC.frame.closeBtn:IsShown()
 	and CC.deadFrame.closeButton:IsShown() and CC.frame:GetBackdrop() == CC.ROUND_LOOK and CC.essentialsFrame:GetBackdrop() == CC.ROUND_LOOK
-	and CC.frame.__backdrop and CC.frame.__backdrop.edgeFile == "Interface\\DialogFrame\\UI-DialogBox-Border"
-	and CC.essentialsFrame.__backdrop and not CC.frame.cdcLook.fill.pieces.TL:IsShown())
+	and CC.frame.cdcLook.shown and CC.frame.cdcLook.fill.pieces.TL:IsShown())
 check("separate: the joined block is where it was", db.blockX == blockX and CC.essentialsFrame.__anchors[1][2] == UIParent
 	and CC.frame.__anchors[1][2] == CC.essentialsFrame, CC.frame.__anchors[1] and tostring(CC.frame.__anchors[1][2]))
 check("separate: the main panel shows in the group as today", CC.frame:IsShown() and CC.essentialsFrame:IsShown())
@@ -338,8 +384,8 @@ RunTimers()
 check("close: it stays shut through a roster change", not p:IsShown())
 CC:TogglePanel()
 check("close: /cdc opens it again", p:IsShown() and db.panel.closed == false)
-p.away:GetScript("OnClick")(p.away)
-check("away: put away, the edge tab shows", not p:IsShown() and CC.panelEdgeTab:IsShown() and db.panel.away == true)
+p.close:GetScript("OnClick")(p.close)
+check("away: the close button puts it away, the edge tab shows", not p:IsShown() and CC.panelEdgeTab:IsShown() and db.panel.away == true)
 CC.panelEdgeTab:GetScript("OnClick")(CC.panelEdgeTab)
 -- walk 24 Nov (pass 5): the tab stays while the panel is open, riding on its outer edge, and puts it away
 local et0 = CC.panelEdgeTab
@@ -462,16 +508,19 @@ local s = CC.panelSettings
 local box
 for _, cb in ipairs(s.boxes) do if cb.key == "mana" then box = cb end end
 check("settings: one box per part the player picks (no leader parts)", #s.boxes == 9 and box ~= nil, #s.boxes)
-box:SetChecked(true)
 box:GetScript("OnClick")(box)
-check("settings: a box puts the part in this role's set", db.panel.sets.lead.mana == true and heads.mana:IsShown())
+check("settings: a box (the kit's check) puts the part in this role's set", db.panel.sets.lead.mana == true and heads.mana:IsShown()
+	and box.mark:IsShown())
 check("settings: Back to the leader set", s.reset:GetText() == "Back to the leader set")
 s.reset:GetScript("OnClick")(s.reset)
 check("settings: back to the set", db.panel.sets.lead == nil and not heads.mana:IsShown())
 local wide
-for _, b in ipairs(s.segs) do if b.kind == "width" and b.value == "wide" then wide = b end end
+for _, b in ipairs(s.rows.width.buttons) do if b.value == "wide" then wide = b end end
 wide:GetScript("OnClick")(wide)
-check("settings: Wide", db.panel.width == "wide" and wide:GetFontString().__textColor[1] == 1)
+check("settings: Wide (a kit choice row), lit gold", db.panel.width == "wide" and wide.on and wide.text.__textColor[2] == CC.LOOK_COLORS.gold[2])
+check("settings: the gear pop-up's look: corner 10, the pop fill, the kit's close", s.cdcLook and s.cdcLook.radius == 10
+	and math.abs(s.cdcLook.bg[4] - CC.LOOK_POP_FILL[4]) < 0.001 and s.closeX.iconKey == "close" and s.reset.label ~= nil
+	and s.scale.thumb ~= nil and s.sources.buttons ~= nil)
 CC:SetPanelWidth("normal")
 CC:PullPanelPart("burst", false)
 CC:RefreshPanelSettings()
@@ -479,29 +528,68 @@ check("settings: Put them all back counts the loose", s.join:IsShown() and s.joi
 s.join:GetScript("OnClick")(s.join)
 check("settings: and puts them back", next(CC.looseWindows) == nil)
 
----------------------------------------------------------------- the pass 5 look (walk 24 Nov)
+---------------------------------------------------------------- the pass 6 look (RL6_SPEC elements 3, 4, 7, 8, 10)
 Layout()
-check("look: the game's title buttons, 24 x 24, the gear 18", p.close:GetWidth() == 24 and p.away:GetHeight() == 24
-	and p.edge:GetWidth() == 24 and p.gear:GetWidth() == 18 and p.away.cdcArt == "Minimize" and p.edge.cdcArt == "Expand")
-local gr, er = Rect(p.gear), Rect(p.edge)
-check("look: the gear is its own button, set apart left of the others", gr and er and er[1] - gr[3] >= 8
-	and p.gear.icon:GetTexture() == CC.GEAR_TEX, gr and er and (er[1] - gr[3]))
+local LC = CC.LOOK_COLORS
+check("look: the title row: four 18 x 18 kit title buttons, gear, undock, orb, close", (function()
+	for _, pair in ipairs({ { p.gear, "gear" }, { p.undock, "undock" }, { p.orb, "orb" }, { p.close, "close" } }) do
+		local b = pair[1]
+		if not (b and b:GetWidth() == 18 and b:GetHeight() == 18 and b.iconKey == pair[2] and b.icon:GetTexture() == CC.MEDIA .. "icon-" .. pair[2]) then
+			return false
+		end
+	end
+	return p.close.cdcArt == nil and p.away == nil and p.edge == nil
+end)())
+check("look: 4 apart, the close button 8 in and 6 down", (function()
+	local pr = Rect(p)
+	local prev
+	for _, b in ipairs({ p.gear, p.undock, p.orb, p.close }) do
+		local r = Rect(b)
+		if prev and math.abs(r[1] - prev[3] - 4) > 0.5 then return false end
+		prev = r
+	end
+	return math.abs(pr[3] - prev[3] - 8) < 0.5 and math.abs(pr[4] - prev[4] - 6) < 0.5
+end)())
+check("look: the full name in gold at the left, the count dim after it", p.title:GetText() == "CooldownCollaborator"
+	and p.runs.__textColor[2] == LC.dim[2] and p.runs.__anchors[1][2] == p.title)
+check("look: a title button's tip, hooked on the kit's hover", (function()
+	local shown
+	local old = rawget(GameTooltip, "SetText")
+	rawset(GameTooltip, "SetText", function(_, t) shown = t end)
+	p.undock:GetScript("OnEnter")(p.undock)
+	if p.undock.__hooks and p.undock.__hooks.OnEnter then p.undock.__hooks.OnEnter(p.undock) end
+	rawset(GameTooltip, "SetText", old)
+	p.undock:GetScript("OnLeave")(p.undock)
+	return shown == "Take off the edge"
+end)())
 CC:SetPanelEdge("loose")
-check("look: loose, the edge button shows the way back", p.edge.cdcArt == "Collapse")
+check("look: loose, the undock button's tip is the way back", p.undock.docked == false and p.undock.cdcTip() == "Put back on the left edge")
 CC:SetPanelEdge("left")
-check("look: folding headers: the game's plus (folded) and minus (open)", (function()
+check("look: folding headers: the dim triangle, right folded and down open, 8 units", (function()
 	for key, h in pairs(heads) do
 		if h:IsShown() then
-			local want = db.panel.open[key] and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up"
-			if h.arrow:GetTexture() ~= want then return false end
+			local want = CC.MEDIA .. (db.panel.open[key] and "icon-tri-down" or "icon-tri-right")
+			if h.arrow:GetTexture() ~= want or h.arrow:GetWidth() ~= 8 or h.arrow.__vertex[2] ~= LC.dim[2] then return false end
 		end
 	end
 	return true
 end)())
+check("look: a header's top line (ACCENT 0.2) and its hover fill on the highlight layer", heads.dead.line:GetHeight() == 1
+	and heads.dead.hover and #heads.dead.hover.pieces == 9 and heads.dead.hover.pieces[1]:GetTexture() == CC.MEDIA .. "disc-6"
+	and heads.dead.hover.pieces[1]:IsShown() and not heads.dead.hover.square:IsShown())
+CC:SetLook("style", "square")
+Layout()
+check("  square in the square styles", not heads.dead.hover.pieces[1]:IsShown() and heads.dead.hover.square:IsShown())
+CC:SetLook("style", "cdc")
+Layout()
+check("look: the name gold, the summary dim on the right", heads.dead.sum.__textColor[2] == LC.dim[2]
+	and heads.dead.sum.__anchors[1][2] == heads.dead.grip)
+check("look: LEADER and EVERYONE in the group colour", p.groups.lead.text:GetText() == "LEADER" and p.groups.all.text:GetText() == "EVERYONE"
+	and p.groups.lead.text.__textColor[2] == LC.group[2])
 local gripsOK, nOpen, nShut = true, 0, 0
 for key, h in pairs(heads) do
 	if h:IsShown() then
-		if not (h.grip:IsShown() and h.grip:GetWidth() == 16 and h.grip.icon:GetTexture() == CC.PANEL_GRIP_TEX) then gripsOK = false end
+		if not (h.grip:IsShown() and h.grip:GetWidth() == 16 and h.grip.icon:GetTexture() == CC.MEDIA .. "icon-grip") then gripsOK = false end
 		if db.panel.open[key] then nOpen = nOpen + 1 else nShut = nShut + 1 end
 	end
 end
@@ -512,7 +600,7 @@ check("look: a grip lights gold under the mouse", (function()
 	g:GetScript("OnEnter")(g)
 	local on = math.abs(g.icon.__vertex[2] - 0.82) < 0.01
 	g:GetScript("OnLeave")(g)
-	return on and g.icon.__vertex[2] == 1
+	return on and g.icon.__vertex[2] == CC.LOOK_COLORS.dim[2]
 end)())
 check("look: headers 20 tall", heads.dead:GetHeight() == 20)
 check("look: docked on the left edge: square on that side", p.cdcLook.flush == "left")
@@ -520,14 +608,17 @@ CC:SetPanelEdge("loose")
 check("look: loose: rounded all round", p.cdcLook.flush == nil)
 CC:SetPanelEdge("left")
 local et = CC.panelEdgeTab
-check("look: the edge tab 24 x 80, CDC down it, square on the screen's side", et:GetWidth() == 24 and et:GetHeight() == 80
-	and et.letters[1]:GetText() == "C" and et.letters[2]:GetText() == "D" and et.letters[3]:GetText() == "C"
-	and et.cdcLook.flush == "left")
+check("look: the edge tab (the kit's) 19 x 66, CDC up it, flush on the screen's side", et:GetWidth() == 19 and et:GetHeight() == 66
+	and et.word and et.word:GetTexture() == CC.MEDIA .. "word-cdc" and et.cdcLook.flush == "left" and et.letters == nil)
+check("look: it overlaps the panel's edge by 1 unit, above it", (function()
+	local pr, tr = Rect(p), Rect(et)
+	return math.abs(tr[1] - (pr[3] - 1)) < 0.01 and math.abs((pr[4] - tr[4]) - 40) < 0.01 and et:GetFrameLevel() > p:GetFrameLevel()
+end)())
 
 ---------------------------------------------------------------- the gear's Size
 CC:TogglePanelSettings()
-check("size: the slider shows 100%", s.scale and s.scale:GetValue() == 1 and s.scale.value:GetText() == "100%")
-s.scale:GetScript("OnValueChanged")(s.scale, 1.25)
+check("size: the slider shows 100%", s.scale and s.scale:GetValue() == 1 and s.scale.valueText:GetText() == "100%")
+s.scale:SetValue(1.25, true)
 r = Rect(p)
 check("size: saved and the panel takes it", db.panel.scale == 1.25 and p:GetScale() == 1.25 and et:GetScale() == 1.25)
 check("size: still docked on the left edge, 30% down", r and math.abs(r[1]) < 0.5
@@ -538,7 +629,7 @@ lw = CC.looseWindows.burst
 pr, lr = Rect(p), Rect(lw)
 check("size: a part pulled out takes it, beside the panel", lw:GetScale() == 1.25 and lr[1] >= pr[3] and lr[1] - pr[3] < 20,
 	string.format("%.1f vs %.1f", lr[1], pr[3]))
-s.scale:GetScript("OnValueChanged")(s.scale, 0.8)
+s.scale:SetValue(0.8, true)
 lr = Rect(lw)
 check("size: smaller, the loose part keeps its place", lw:GetScale() == 0.8
 	and math.abs(lr[1] - db.panel.loose.burst[1]) < 0.5, string.format("%.1f vs %s", lr[1], tostring(db.panel.loose.burst[1])))
@@ -549,11 +640,176 @@ CC:PutAllPartsBack()
 s:Hide()
 check("size: back to 100%", p:GetScale() == 1 and et:GetScale() == 1)
 
+---------------------------------------------------------------- folding is the start; a save's own choice stays
+db.panel.tabs, db.panel.tabsFirst = true, nil
+CC:ApplyPanelMode()
+check("save: an old save in tabs stays in tabs", db.panel.tabs == true)
+db.panel.tabs = false
+CC:ApplyPanelMode()
+check("  and one in folding sections stays folding", db.panel.tabs == false)
+
+---------------------------------------------------------------- the orb (element 5)
+Layout()
+local orb = CC.panelOrb
+local LCo = CC.LOOK_COLORS
+check("orb: built, hidden while the panel is open", orb and not orb:IsShown() and orb:GetWidth() == 46 and orb:GetHeight() == 46)
+p.orb:GetScript("OnClick")(p.orb)
+check("orb: the orb button folds the panel to it", db.panel.folded == true and db.panel.foldedFrom == "left"
+	and not p:IsShown() and orb:IsShown() and not CC.panelEdgeTab:IsShown())
+local orr = Rect(orb)
+check("orb: by the left edge, under where the panel's top was", orr and math.abs(orr[1] - 2) < 0.5
+	and math.abs((SCREEN_H - orr[4]) - (math.floor(SCREEN_H * 0.3) + 44)) < 1.5, orr and string.format("%.0f,%.0f", orr[1], SCREEN_H - orr[4]))
+check("orb: round: the minimap art masked by a disc, a 2 unit grey ring, clamped", orb.icon:GetTexture() == CC.MEDIA .. "minimap"
+	and orb.mask:GetTexture() == "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask" and orb.ring:GetWidth() == 50
+	and math.abs(orb.ring.__vertex[1] - 0.33) < 0.001 and not orb.glow[1]:IsShown() and orb:IsClampedToScreen())
+GROUP[2].dead = true
+CC.inEncounter = true
+CC:RefreshDeadList()
+CC.inEncounter = false
+Layout()
+check("orb: the dead count on its badge at its top right", orb.badge:IsShown() and orb.badge.text:GetText() == "1"
+	and orb.badge.__anchors[1][1] == "TOPRIGHT" and orb.badge.__anchors[1][4] == 6 and orb.badge.__anchors[1][5] == 5)
+-- its tooltip
+local tipLines = {}
+local oldSet, oldAdd = rawget(GameTooltip, "SetText"), rawget(GameTooltip, "AddLine")
+rawset(GameTooltip, "SetText", function(_, t) tipLines[#tipLines + 1] = t end)
+rawset(GameTooltip, "AddLine", function(_, t) tipLines[#tipLines + 1] = t end)
+orb:GetScript("OnEnter")(orb)
+rawset(GameTooltip, "SetText", oldSet)
+rawset(GameTooltip, "AddLine", oldAdd)
+orb:GetScript("OnLeave")(orb)
+check("orb: its tooltip: the name, the dead, Rez, then how to use it", tipLines[1] == "CooldownCollaborator"
+	and tostring(tipLines[2]):find("1 dead", 1, true) == 1 and tostring(tipLines[2]):find("Rez ", 1, true) ~= nil
+	and tipLines[#tipLines] == "Click to open \194\183 drag to move", table.concat(tipLines, " | "))
+GROUP[2].dead = false
+CC:RefreshDeadList()
+Layout()
+check("  the badge goes with nobody dead", not orb.badge:IsShown())
+-- Battle Rez ready: a green ring with a soft glow; no charges left: grey again
+local realRez, realLust = CC.BoardRez, CC.BoardLust
+CC.BoardRez = function() return { charges = 1, ready = { { name = "M1" } } } end
+Layout()
+check("orb: a Battle Rez ready: the ring goes green with its glow", orb.rezReady and math.abs(orb.ring.__vertex[2] - LCo.ok[2]) < 0.001
+	and orb.glow[1]:IsShown() and orb.glow[3]:IsShown())
+CC.BoardRez = function() return { charges = 0, ready = { { name = "M1" } } } end
+Layout()
+check("  no charges left: grey, no glow", not orb.rezReady and math.abs(orb.ring.__vertex[1] - 0.33) < 0.001 and not orb.glow[1]:IsShown())
+CC.BoardRez = realRez
+-- the lust dot: only while lust is ready, and only on a client with lust
+CC.BoardLust = function() return { state = "ready", ready = {} } end
+Layout()
+check("orb: lust ready: the orange dot at its bottom left", orb.lust:IsShown() and orb.lust:GetWidth() == 14
+	and orb.lust.__anchors[1][1] == "BOTTOMLEFT" and orb.lust.__anchors[1][4] == -5 and orb.lust.__anchors[1][5] == -3)
+CC.BoardLust = function() return { state = "used", ready = {} } end
+Layout()
+check("  lust used: no dot", not orb.lust:IsShown() and CC:PanelOrbState().lust == "used")
+CC.BoardLust = realLust
+Layout()
+if not CC.CAPABILITIES.BLOODLUST then
+	check("  no lust on this client: no dot and no lust line", not orb.lust:IsShown() and CC:PanelOrbState().lust == nil)
+end
+-- dragged: its place is saved and kept; a drag is not a click
+DragWidget(orb, 300, -120)
+orr = Rect(orb)
+check("orb: dragged, its place saved", type(db.panel.orb) == "table" and math.abs(orr[1] - db.panel.orb[1]) < 0.5
+	and math.abs((orr[4] - SCREEN_H) - db.panel.orb[2]) < 0.5 and orr[1] > 250 and db.panel.folded == true and not p:IsShown())
+local saved = { db.panel.orb[1], db.panel.orb[2] }
+-- a drag whose stop never comes ends when the mouse button is up
+orb:GetScript("OnMouseDown")(orb)
+orb:GetScript("OnDragStart")(orb)
+STUB_MOUSE_UP = true
+orb:GetScript("OnUpdate")(orb)
+STUB_MOUSE_UP = nil
+check("  a drag always ends: the mouse button up lets go", orb.dragging == nil and orb:GetScript("OnUpdate") == nil and not MOVING[orb])
+-- a click: back as it was (docked)
+orb:GetScript("OnMouseDown")(orb)
+orb:GetScript("OnClick")(orb)
+check("orb: a click opens the panel as it was, docked", db.panel.folded == false and p:IsShown() and not orb:IsShown()
+	and db.panel.edge == "left" and math.abs(Rect(p)[1]) < 0.5 and CC.panelEdgeTab:IsShown())
+p.orb:GetScript("OnClick")(p.orb)
+orr = Rect(orb)
+check("  folded again it goes to its saved place", math.abs(orr[1] - saved[1]) < 0.5 and math.abs((orr[4] - SCREEN_H) - saved[2]) < 0.5)
+CC:TogglePanel()
+check("orb: /cdc (and the minimap's click) opens it as the orb does", db.panel.folded == false and p:IsShown() and not orb:IsShown())
+-- loose: folds and opens loose
+CC:SetPanelEdge("loose")
+local lx = db.panel.x
+p.orb:GetScript("OnClick")(p.orb)
+check("orb: folded from loose, the state is kept", db.panel.foldedFrom == "loose" and orb:IsShown() and not p:IsShown())
+orb:GetScript("OnMouseDown")(orb)
+orb:GetScript("OnClick")(orb)
+check("  and it opens loose where it was", db.panel.edge == "loose" and p:IsShown() and math.abs(Rect(p)[1] - lx) < 0.5)
+CC:SetPanelEdge("left")
+-- Separate has no orb
+p.orb:GetScript("OnClick")(p.orb)
+CC:SetPanelMode("separate")
+check("orb: Separate has none", not orb:IsShown())
+CC:SetPanelMode("panel")
+check("  back to one panel, it is open", db.panel.folded == false and p:IsShown() and not orb:IsShown())
+-- in a fight, while the panel holds a secure frame, the orb neither folds nor opens nor moves
+CC.asksButton = CreateFrame("Button", nil, CC.frame)
+FireEvent("PLAYER_REGEN_DISABLED")
+COMBAT = true
+PRINTS = {}
+p.orb:GetScript("OnClick")(p.orb)
+check("orb in a fight: folding waits (the panel holds the Cast button)", db.panel.folded == false and p:IsShown() and not orb:IsShown()
+	and Printed("waits for the end of the fight"))
+COMBAT = false
+FireEvent("PLAYER_REGEN_ENABLED")
+RunTimers()
+p.orb:GetScript("OnClick")(p.orb)
+FireEvent("PLAYER_REGEN_DISABLED")
+COMBAT = true
+orr = Rect(orb)
+DragWidget(orb, 100, 0)
+orb:GetScript("OnMouseDown")(orb)
+orb:GetScript("OnClick")(orb)
+check("  folded, it neither moves nor opens in the fight", db.panel.folded == true and not p:IsShown() and orb:IsShown()
+	and math.abs(Rect(orb)[1] - orr[1]) < 0.5)
+COMBAT = false
+FireEvent("PLAYER_REGEN_ENABLED")
+RunTimers()
+CC.asksButton = nil
+orb:GetScript("OnMouseDown")(orb)
+orb:GetScript("OnClick")(orb)
+check("  after it, a click opens it", db.panel.folded == false and p:IsShown())
+
+---------------------------------------------------------------- a loose part's window (element 11)
+local tallH = 40
+local tlPart = CC.panelBuilt.timeline
+local tlRefresh = tlPart.Refresh
+tlPart.Refresh = function() return tallH end
+CC:PullPanelPart("timeline", false)
+local lwT = CC.looseWindows.timeline
+check("loose: short, no scroll: as tall as its contents", lwT and not lwT.scrolls and math.abs(lwT:GetHeight() - (28 + 40 + 8)) < 0.5
+	and math.abs(lwT:GetWidth() - (310 + 20)) < 0.5 and not lwT.scroll.bar:IsShown(), lwT and lwT:GetHeight())
+tallH = 500
+CC:LayoutLoosePart("timeline")
+check("loose: taller than 380 it scrolls, the thin bar beside it", lwT.scrolls and math.abs(lwT:GetHeight() - (28 + 380 + 8)) < 0.5
+	and lwT.scroll.contentH == 500 and lwT.scroll.bar:IsShown() and math.abs(lwT:GetWidth() - (310 + 8 + 20)) < 0.5, lwT:GetHeight())
+lwT.scroll:GetScript("OnMouseWheel")(lwT.scroll, -1)
+check("  the wheel scrolls it", lwT.scroll.offset > 0, lwT.scroll.offset)
+lwT.back:GetScript("OnClick")(lwT.back)
+check("loose: its put-back button puts it back", CC.looseWindows.timeline == nil and tlPart:GetParent() == clip and not lwT:IsShown())
+tallH = 40
+CC:PullPanelPart("timeline", false)
+lwT = CC.looseWindows.timeline
+lwT.close:GetScript("OnClick")(lwT.close)
+check("loose: its close button switches the part off, its window goes", db.panel.sets.lead.timeline == false and not lwT:IsShown()
+	and CC.looseWindows.timeline ~= nil)
+CC:SetPanelPartOn("timeline", true)
+check("  switched on again, it is back in its window", lwT:IsShown())
+CC:PutAllPartsBack()
+CC:ResetPanelSet()
+tlPart.Refresh = tlRefresh
+-- the drop glow: an ACCENT ring round the panel
+check("loose: the drop glow sits round the panel, hidden", p.glow and not p.glow:IsShown() and p.glow.__anchors[1][2] == p)
+
 ---------------------------------------------------------------- profiles carry the style
 CC:ApplyProfile({ panel = { mode = "separate" } })
 check("profile: a profile in Separate puts the windows back", db.panel.mode == "separate" and CC.frame:GetParent() == UIParent)
 CC:ApplyProfile({ panel = { mode = "panel", width = "wide" } })
-check("profile: and one in the panel takes them in", CC.frame:GetParent() == clip and math.abs(p:GetWidth() - 394) < 0.5)
+check("profile: and one in the panel takes them in", CC.frame:GetParent() == clip and math.abs(p:GetWidth() - 404) < 0.5)
 
 check("no Lua errors", #ERRORS == 0, ERRORS[1])
 OUT(string.format("RESULT onepanel %s %s: checks %d, fails %d, lua errors %d", HARNESS_TOCFILE, FLAVOR, checks, fails, #ERRORS))

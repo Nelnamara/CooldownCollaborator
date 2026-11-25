@@ -153,6 +153,8 @@ check("with WhisperCastSW: an Asks tab after the others", #tabs == 2 and tabs[1]
 	and tabs[2].text == "Asks", #tabs .. " tabs")
 check("empty queue: no count badge on the tab", tabs[2] and tabs[2].text == "Asks" and not tabs[2].raw:find("|c", 1, true),
 	tabs[2] and tabs[2].raw)
+check("the tabs are the kit's text tabs (pass 6), not the game's", tabs[2] and tabs[2].button:GetParent() == CC.tabStrip
+	and tabs[2].button.box ~= nil and CC.tabStrip:IsShown())
 check("the callbacks are registered once with CDC's own table", CallbackCount("QueueChanged") == 1 and CallbackCount("CombatChanged") == 1,
 	CallbackCount("QueueChanged") .. "/" .. CallbackCount("CombatChanged"))
 check("the Cast button is made once, out of combat", #made == 1, #made)

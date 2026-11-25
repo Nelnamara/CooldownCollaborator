@@ -16,8 +16,13 @@ local L = CC.L
 local FRAME_WIDTH  = 320
 local WIDE_WIDTH   = 380   -- two columns
 local WIDE_FROM    = 10    -- a group this big gets two columns
-local TITLE_HEIGHT = 20
-local TAB_HEIGHT   = 16
+-- the window's title row (RL6_SPEC element 3, the mockup's `.wt`): 6 above it, 18 tall, 4 under it; its title
+-- buttons (element 4) 18 x 18, 4 apart, 8 in from the right
+local TITLE_HEIGHT = 28
+local TITLE_TOP    = 6
+local TITLE_ROW    = 18
+local TITLE_X      = 8
+local TB_GAP       = 4
 local ROW_HEIGHT   = 28    -- one column: a running cooldown
 local CELL_HEIGHT  = 22    -- two columns: one cell
 local FOLD_HEIGHT  = 20    -- one column: a folded ready line
@@ -773,81 +778,57 @@ function CC:BuildUI()
     frame:SetScript("OnDragStop", function() CC:StopWindowDrag("main") end)
     frame:SetScript("OnMouseUp", function() CC:StopWindowDrag("main") end)
 
-    -- Title bar: who runs it at the left, the name in the middle, the next lust
-    -- at the right, then the close button
-    local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    title:SetPoint("TOP", frame, "TOP", 0, -5)
-    title:SetText("|cFF54a3ffCD Collab|r  |cFF888888" .. CC.version .. "|r")
-    title:SetJustifyH("CENTER")
+    -- The title row (as the one panel's): the full name in gold at the left, how many run it dim after it, the
+    -- next lust, then Post, the gear (Separate only) and close. Every button is CDC's own (the kit's).
+    local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("LEFT", frame, "TOPLEFT", TITLE_X, -(TITLE_TOP + TITLE_ROW / 2))
+    title:SetText(L["CooldownCollaborator"])
     self.titleText = title
 
     local runs = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    runs:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -5)
-    runs:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
+    runs:SetPoint("LEFT", title, "RIGHT", 8, 0)
+    local dim = CC.LOOK_COLORS.dim
+    runs:SetTextColor(dim[1], dim[2], dim[3])
     self.runsText = runs
 
-    local lust = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    lust:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -45, -5)
-    lust:SetJustifyH("RIGHT")
-    self.lustText = lust
+    local close = CC:NewTitleButton(frame, "close", L["Close (it stays shut until /cdc or the minimap button opens it)"])
+    frame.closeBtn = close
+    close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -TITLE_X, -TITLE_TOP)
+    close:SetScript("OnClick", function()
+        if CC:SampleIsOn(CC.frame) then CC:HideSample() else CC:ClosePanel() end
+    end)
+    self.closeButton = close
 
-    -- Post (P38): what is ready for the spells picked in Settings, to the group's chat (the game's chat button art)
-    local post = CreateFrame("Button", nil, frame)
-    post:SetSize(18, 18)
-    post:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -22, -1)
-    post:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIcon-Chat-Up")
-    post:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIcon-Chat-Down")
-    post:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-    post:SetScript("OnEnter", function(widget)
+    -- Back to one panel: the gear title button, only in Separate (the panel has its own gear). It is not in
+    -- ccChrome (the panel would show it with the rest); CC:SyncPanelGear shows it out of combat only.
+    local gear = CC:NewTitleButton(frame, "gear", L["Put every window back in one panel (the same as /cdc panel)"])
+    gear:SetPoint("RIGHT", close, "LEFT", -TB_GAP, 0)
+    gear:SetScript("OnClick", function() CC:SetPanelMode("panel") end)
+    gear:Hide()
+    self.panelGearButton = gear
+
+    -- Post (P38): what is ready for the spells picked in Settings, to the group's chat (an in-part button, `.btn`)
+    local post = CC:NewButton(frame, L["Post"])
+    post:SetPoint("RIGHT", close, "LEFT", -TB_GAP, 0)
+    post:HookScript("OnEnter", function(widget)
         GameTooltip:SetOwner(widget, "ANCHOR_BOTTOM")
         GameTooltip:SetText(L["Post to chat"])
         GameTooltip:AddLine(L["Says what is ready, and who has it, in group chat (the spells picked in Settings)."], 1, 1, 1, true)
         GameTooltip:Show()
     end)
-    post:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    post:HookScript("OnLeave", function() GameTooltip:Hide() end)
     post:SetScript("OnClick", function() CC:PostReady() end)
     self.postButton = post
 
-    local close = CC:NewCloseButton(frame, 20)   -- the game's close button (Essentials.lua)
-    frame.closeBtn = close
-    close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-    close:SetScript("OnClick", function()
-        if CC:SampleIsOn(CC.frame) then CC:HideSample() else CC:ClosePanel() end
-    end)
-    close:SetScript("OnEnter", function(widget)
-        GameTooltip:SetOwner(widget, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(L["Close"])
-        GameTooltip:AddLine(L["It stays shut until /cdc or the minimap button opens it."], 0.7, 0.7, 0.7, true)
-        GameTooltip:Show()
-    end)
-    close:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    self.closeButton = close
+    local lust = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    lust:SetPoint("LEFT", runs, "RIGHT", 8, 0)   -- between the count and Post: a long name is cut short
+    lust:SetPoint("RIGHT", post, "LEFT", -6, 0)
+    lust:SetJustifyH("RIGHT")
+    lust:SetWordWrap(false)
+    self.lustText = lust
 
-    -- Back to one panel: a small title button, only in Separate (the panel has its own gear). It is not in
-    -- ccChrome (the panel would show it with the rest); CC:SyncPanelGear shows it out of combat only.
-    local gear = CC:NewGearIconButton(frame, 15)   -- the game's gear (Essentials.lua)
-    gear:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -50, -2)   -- set apart from Post and close, as the panel's gear
-    local gearIcon = gear.icon
-    gear:SetScript("OnEnter", function(widget)
-        gearIcon:SetVertexColor(1, 0.82, 0)
-        GameTooltip:SetOwner(widget, "ANCHOR_BOTTOM")
-        GameTooltip:SetText(L["Put every window back in one panel"])
-        GameTooltip:AddLine(L["Same as /cdc panel."], 0.7, 0.7, 0.7, true)
-        GameTooltip:Show()
-    end)
-    gear:SetScript("OnLeave", function() gearIcon:SetVertexColor(1, 1, 1); GameTooltip:Hide() end)
-    gear:SetScript("OnClick", function() CC:SetPanelMode("panel") end)
-    gear:Hide()
-    self.panelGearButton = gear
-
-    -- Divider line under title
-    local divider = frame:CreateTexture(nil, "BACKGROUND")
-    divider:SetHeight(1)
-    divider:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -(TITLE_HEIGHT - 2))
-    divider:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -(TITLE_HEIGHT - 2))
-    divider:SetColorTexture(0.3, 0.3, 0.5, 0.6)
-    -- what the one panel (Panel.lua) hides while it holds this window: the title bar and its buttons
-    frame.ccChrome = { title, runs, lust, post, close, divider }
+    -- what the one panel (Panel.lua) hides while it holds this window: the title row and its buttons
+    frame.ccChrome = { title, runs, lust, post, close }
     frame.ccChromeH = TITLE_HEIGHT
 
     -- Empty state: says why (P13)
@@ -862,7 +843,13 @@ function CC:BuildUI()
     for i = 1, POOL do self.rows[i] = NewLine(frame) end
     self.icons = {}
     for i = 1, MAX_ICONS do self.icons[i] = NewIcon(frame) end
-    self.tabs = {}
+    -- the tabs (Group / teams / Guild / Asks): the kit's text tabs (RL6_SPEC element 9), no grip here
+    local strip = CC:NewTextTabs(frame)
+    strip.grip:Hide()
+    strip:SetOnSelect(function(key) CC:SetPanelTab(key) end)
+    strip:Hide()
+    self.tabStrip = strip
+    self.tabs = strip.tabs   -- the tab buttons, in order (each: .key, .text, .current)
     for spellID, names in pairs(db.rotations or {}) do
         if type(names) == "table" then self.rotations[spellID] = names end
     end
@@ -886,16 +873,18 @@ function CC:BuildUI()
     self:LayoutBlock()
 end
 
--- Shows the back-to-one-panel button in Separate, hides it in the panel. A fight leaves it as it is (the
--- main panel holds a secure frame); the end of the fight runs ApplyPanelMode, which comes back here.
+-- Shows the back-to-one-panel button in Separate, hides it in the panel (Post moves up to close). A fight
+-- leaves it as it is (the main panel holds a secure frame); the end of the fight runs ApplyPanelMode, which
+-- comes back here.
 function CC:SyncPanelGear()
     local gear, frame = self.panelGearButton, self.frame
     if not gear or not frame or InCombatLockdown() then return end
     local on = not (self.OnePanelMode and self:OnePanelMode())
     gear:SetShown(on)
-    if self.lustText then
-        self.lustText:ClearAllPoints()
-        self.lustText:SetPoint("TOPRIGHT", frame, "TOPRIGHT", on and -72 or -45, -5)
+    local post = self.postButton
+    if post then
+        post:ClearAllPoints()
+        post:SetPoint("RIGHT", on and gear or self.closeButton, "LEFT", -TB_GAP, 0)
     end
 end
 
@@ -903,23 +892,8 @@ end
 -- Tabs: All (or Group), one per saved team, and Guild with guild sharing on
 -------------------------------------------------------------------------------
 
-local function TabButton(index)
-    local tab = CC.tabs[index]
-    if tab then return tab end
-    tab = CreateFrame("Button", nil, CC.frame)
-    tab:SetHeight(TAB_HEIGHT)
-    local bg = tab:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    tab.bg = bg
-    local text = tab:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    text:SetPoint("CENTER", tab, "CENTER", 0, 0)
-    tab.text = text
-    tab:SetScript("OnClick", function(widget) CC:SetPanelTab(widget.key) end)
-    CC.tabs[index] = tab
-    return tab
-end
-
--- The tabs' height (0 when there are none to pick between).
+-- The tabs' height (0 when there are none to pick between): the kit's strip under the title row, one row that
+-- wraps only when the tabs don't fit; the Asks count in Second Wind's pink after its name.
 function CC:LayoutTabs(top)
     local list = {}
     local teams = self:TeamNames()
@@ -933,30 +907,27 @@ function CC:LayoutTabs(top)
             list[#list + 1] = { key = "asks", label = L["Asks"], count = count }
         end
     end
-    local current = self:PanelTab()
-    local x = PADDING
-    for i, item in ipairs(list) do
-        local tab = TabButton(i)
-        tab.key = item.key
-        tab.count = item.count
-        tab.text:SetText(item.label .. ((item.count or 0) > 0 and (" " .. ASK_PINK .. item.count .. "|r") or ""))
-        local width = (tab.text:GetStringWidth() or (#item.label * 6)) + 14
-        tab:SetWidth(width)
-        tab:ClearAllPoints()
-        tab:SetPoint("TOPLEFT", self.frame, "TOPLEFT", x, -top)
-        x = x + width + 2
-        if item.key == current then
-            tab.text:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-            tab.bg:SetColorTexture(0.23, 0.23, 0.27, 1)
-        else
-            tab.text:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
-            tab.bg:SetColorTexture(1, 1, 1, 0.07)
-        end
-        tab.current = item.key == current
-        tab:Show()
+    local strip = self.tabStrip
+    for _, item in ipairs(list) do
+        if (item.count or 0) > 0 then item.label = item.label .. " " .. ASK_PINK .. item.count .. "|r" end
     end
-    for i = #list + 1, #self.tabs do self.tabs[i]:Hide() end
-    return #list > 0 and (TAB_HEIGHT + 3) or 0
+    strip:SetTabs(list)
+    local current = self:PanelTab()
+    strip:Select(current)
+    for i, item in ipairs(list) do
+        local tab = self.tabs[i]
+        tab.count = item.count
+        tab.current = item.key == current
+    end
+    if #list == 0 then
+        strip:Hide()
+        return 0
+    end
+    strip:ClearAllPoints()
+    strip:SetPoint("TOPLEFT", self.frame, "TOPLEFT", PADDING, -top)
+    local h = strip:Layout(FRAME_WIDTH - PADDING * 2)
+    strip:Show()
+    return h + 3
 end
 
 -------------------------------------------------------------------------------
@@ -1592,7 +1563,7 @@ function CC:RefreshRows()
     self.lustText:SetText(self:NextLustText())
 
     self:HookAsks()
-    local top = TITLE_HEIGHT + self:LayoutTabs(TITLE_HEIGHT + 1)
+    local top = TITLE_HEIGHT + self:LayoutTabs(TITLE_HEIGHT)
     local tab = self:PanelTab()
     local y, shown, data
     if tab == "guild" then
