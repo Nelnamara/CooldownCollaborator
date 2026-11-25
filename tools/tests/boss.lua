@@ -545,5 +545,20 @@ check("no IsInInstance: nil, no error", CC:InstanceBosses() == nil and #ERRORS =
 part:Refresh(300)
 check("no IsInInstance: the part still draws", part.diff:GetText() == "not in an instance")
 
+-- the health bar takes the Looks' bar texture and keeps its colour (pass 6, element 17)
+do
+	part = CC.PART_BUILDERS.boss(UIParent)
+	local flat = CC:BarTexture()
+	check("bar texture: the health bar starts on the Looks' texture", part.bar.__barTex == flat, tostring(part.bar.__barTex))
+	CC.db.look = CC.db.look or {}
+	local o = CC.db.look
+	o.bar = "blizzard"
+	CC.RefreshBars()
+	check("bar texture: a texture change repaints the health bar", part.bar.__barTex == CC:BarTexture() and part.bar.__barTex ~= flat,
+		tostring(part.bar.__barTex))
+	o.bar = "flat"
+	CC.RefreshBars()
+end
+
 check("no Lua errors", #ERRORS == 0, ERRORS[1])
 OUT(string.format("RESULT boss %s %s: checks %d, fails %d, lua errors %d", HARNESS_TOCFILE, FLAVOR, checks, fails, #ERRORS))

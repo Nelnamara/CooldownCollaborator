@@ -869,6 +869,25 @@ do
 	Advance(1)
 end
 
+-- pass 6: the part windows' chrome is CDC's own, and the plan prompt bars take the Looks' bar texture
+do
+	local close = CC.laneFrame.closeButton
+	check("Lane view close: a CDC title button (close glyph), no game template", close.iconKey == "close" and close.box ~= nil)
+	check("dead list Call and mana Ask: CDC buttons (their own label)",
+		CC.deadFrame.rows[1].call.label ~= nil
+		and CC.manaFrame.ask.label ~= nil)
+	local bar = CC.planBars[1]
+	local flat = CC:BarTexture()
+	check("plan prompt bar: starts on the Looks' bar texture", bar.__barTex == flat, tostring(bar.__barTex))
+	CC.db.look = CC.db.look or {}
+	local o = CC.db.look
+	o.bar = "blizzard"
+	CC.RefreshBars()
+	check("plan prompt bar: a texture change repaints it", bar.__barTex == CC:BarTexture() and bar.__barTex ~= flat, tostring(bar.__barTex))
+	o.bar = "flat"
+	CC.RefreshBars()
+end
+
 check("no Lua errors", #ERRORS == 0, ERRORS[1])
 OUT(string.format("RESULT looks %s %s: checks %d, fails %d, lua errors %d",
 	HARNESS_TOCFILE, FLAVOR, checks, fails, #ERRORS))

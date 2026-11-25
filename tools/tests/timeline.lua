@@ -280,5 +280,27 @@ db.plans.Vex.rows[1].at = 42
 Advance(2)
 check("a failing SetFightMarks is caught", #ERRORS == 0, ERRORS[1])
 
+local function near(a, b) return type(a) == "number" and math.abs(a - b) < 0.01 end
+-- the bars take the Looks' bar texture (pass 6, element 17): the cooling and ready fills repaint, colours kept
+do
+	local r = Rows()[1]
+	local flat = CC:BarTexture()
+	check("bars: the fills start on the Looks' texture", r.cool.__tex == flat and r.ready.__tex == flat, tostring(r.cool.__tex))
+	CC.db.look = CC.db.look or {}
+	local o = CC.db.look
+	o.bar = "blizzard"
+	CC.RefreshBars()
+	local blz = CC:BarTexture()
+	check("bars: a texture change repaints the cooling and ready fills", blz ~= flat and r.cool.__tex == blz and r.ready.__tex == blz,
+		tostring(r.cool.__tex))
+	part:Refresh(WIDTH)
+	local v = r.cool.__vertex
+	check("bars: the colours are kept (vertex colour, not a colour texture)", v and near(v[1], 0.35) and near(v[3], 0.43)
+		and r.ready.__vertex and near(r.ready.__vertex[1], 0.25) and near(r.ready.__vertex[4], 0.32))
+	check("bars: the track is the mockup's 11 tall", r.track:GetHeight() == 11, r.track:GetHeight())
+	o.bar = "flat"
+	CC.RefreshBars()
+end
+
 check("no Lua errors", #ERRORS == 0, ERRORS[1])
 OUT(string.format("RESULT timeline %s %s: checks %d, fails %d, lua errors %d", HARNESS_TOCFILE, FLAVOR, checks, fails, #ERRORS))
