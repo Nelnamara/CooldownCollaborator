@@ -403,10 +403,28 @@ local function LookColors(f, style, o)
     return { br, bg, bb, ba }, { er, eg, eb, ea }
 end
 
+-- The game's own backdrop call. Blizzard's SetBackdrop runs ApplyBackdrop, which calls the frame's own
+-- SetBackdropColor and SetBackdropBorderColor (white) from inside it: while one of these runs, the look's
+-- methods below pass straight through to the game's (in the game that loop was a C stack overflow, 24 Nov).
 local function SafeBase(f, name, ...)
-    local fn = f.cdcLook.base[name]
+    local look = f.cdcLook
+    local fn = look.base[name]
     if type(fn) ~= "function" then return false end
-    return pcall(fn, f, ...)
+    look.inBase = (look.inBase or 0) + 1
+    local ok = pcall(fn, f, ...)
+    look.inBase = look.inBase - 1
+    return ok
+end
+
+-- Inside a game backdrop call: the game's own method answers.
+local function Through(f, name, ...)
+    local look = f.cdcLook
+    if (look.inBase or 0) > 0 then
+        local fn = look.base[name]
+        if type(fn) == "function" then return true, fn(f, ...) end
+        return true
+    end
+    return false
 end
 
 -- Draw the frame's look as the Looks say now (the colours too).
@@ -447,6 +465,7 @@ end
 -- The backdrop calls, answered by the look (installed on the styled frame itself).
 local LOOK_METHODS = {
     SetBackdrop = function(f, b)
+        if Through(f, "SetBackdrop", b) then return end
         local look = f.cdcLook
         local on = type(b) == "table" and b.cdcRound == true
         look.shown = on
@@ -463,6 +482,10 @@ local LOOK_METHODS = {
     end,
     GetBackdrop = function(f)
         local look = f.cdcLook
+        if (look.inBase or 0) > 0 then
+            local fn = look.base.GetBackdrop
+            return type(fn) == "function" and fn(f) or nil
+        end
         if look.shown then return ROUND_LOOK end
         local fn = look.base.GetBackdrop
         if type(fn) ~= "function" then return nil end
@@ -470,21 +493,27 @@ local LOOK_METHODS = {
         return ok and b or nil
     end,
     SetBackdropColor = function(f, r, g, b, a)
+        if Through(f, "SetBackdropColor", r, g, b, a) then return end
         local look = f.cdcLook
         look.bg = { r, g, b, a or 1 }
         if look.shown then Render(f) end
     end,
     GetBackdropColor = function(f)
-        local c = f.cdcLook.bg
+        local look = f.cdcLook
+        if (look.inBase or 0) > 0 and type(look.base.GetBackdropColor) == "function" then return look.base.GetBackdropColor(f) end
+        local c = look.bg
         return c[1], c[2], c[3], c[4]
     end,
     SetBackdropBorderColor = function(f, r, g, b, a)
+        if Through(f, "SetBackdropBorderColor", r, g, b, a) then return end
         local look = f.cdcLook
         look.border = { r, g, b, a or 1 }
         if look.shown then Render(f) end
     end,
     GetBackdropBorderColor = function(f)
-        local c = f.cdcLook.border
+        local look = f.cdcLook
+        if (look.inBase or 0) > 0 and type(look.base.GetBackdropBorderColor) == "function" then return look.base.GetBackdropBorderColor(f) end
+        local c = look.border
         return c[1], c[2], c[3], c[4]
     end,
 }

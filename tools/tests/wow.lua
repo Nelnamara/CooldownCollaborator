@@ -402,10 +402,29 @@ Methods.GetChildren = function() end
 Methods.GetScrollChild = function(s) return s.__scrollchild end
 Methods.SetScrollChild = function(s, c) s.__scrollchild = c end
 -- SetBackdrop exists only on frames made with BackdropTemplate (or on very old clients)
+-- as BackdropTemplateMixin:SetBackdrop does (SharedXML Backdrop.lua, the forever branch read 24 Nov 2026): the same
+-- table again does nothing; one with no files clears it; otherwise ApplyBackdrop, which calls the frame's OWN
+-- SetBackdropColor(1, 1, 1, 1) and SetBackdropBorderColor(1, 1, 1, 1) (an addon's override of those is called
+-- from inside SetBackdrop: the Looks' C stack overflow in the game, 24 Nov)
 Methods.SetBackdrop = function(s, b)
 	if not s.__backdrop_ok then error("SetBackdrop on a frame without BackdropTemplate") end
-	s.__backdrop = b
+	if b then
+		if s.__backdrop == b then return end
+		if not b.edgeFile and not b.bgFile then s.__backdrop = nil; return end
+		s.__backdrop = b
+		s.__applyDepth = (s.__applyDepth or 0) + 1
+		if s.__applyDepth > 20 then s.__applyDepth = 0; error("C stack overflow (SetBackdrop re-entered)") end
+		s:SetBackdropColor(1, 1, 1, 1)
+		s:SetBackdropBorderColor(1, 1, 1, 1)
+		s.__applyDepth = s.__applyDepth - 1
+	else
+		s.__backdrop = nil
+	end
 end
+Methods.SetBackdropColor = function(s, r, g, b, a) s.__bdColor = { r, g, b, a or 1 } end
+Methods.SetBackdropBorderColor = function(s, r, g, b, a) s.__bdBorder = { r, g, b, a or 1 } end
+Methods.GetBackdropColor = function(s) local c = s.__bdColor; if c then return c[1], c[2], c[3], c[4] end end
+Methods.GetBackdropBorderColor = function(s) local c = s.__bdBorder; if c then return c[1], c[2], c[3], c[4] end end
 -- BackdropTemplateMixin:GetBackdrop (SharedXML Backdrop.lua, every client): the backdrop set, or nil
 Methods.GetBackdrop = function(s) return s.__backdrop end
 
