@@ -373,6 +373,29 @@ local callsBefore = #ed.plan.rows
 ed:Do("add")
 check("  and calls can still go on it, by time", #ed.plan.rows == callsBefore + 1 and #ERRORS == 0, #ed.plan.rows)
 
+-- no game template or game chrome: every control is the CDC kit's or drawn by PlanEditor.lua
+local made, realCreate = {}, CreateFrame
+CreateFrame = function(otype, name, parent, template)
+	if template ~= nil then made[#made + 1] = tostring(template) end
+	return realCreate(otype, name, parent, template)
+end
+local fresh = CC:BuildPlanEditor(UIParent, 600)
+CreateFrame = realCreate
+check("a fresh plan editor builds and asks the game for no frame template", fresh and #made == 0, made[1])
+local src = io.open and io.open("PlanEditor.lua", "rb")
+if src then
+	local text = src:read("*a")
+	src:close()
+	local bad
+	for _, w in ipairs({ "UIPanelButtonTemplate", "InputBoxTemplate", "UIPanelScrollFrameTemplate", "NewGameButton",
+		"NewCloseButton", "SetGameButtonArt", "UIDropDownMenu", "OptionsSliderTemplate", "CheckButtonTemplate" }) do
+		if text:find(w, 1, true) then bad = bad or w end
+	end
+	check("PlanEditor.lua names no game template or game button art", bad == nil, bad)
+end
+check("the editor's buttons are the kit's (a label, no game button parts)", ed.saveBtn.label ~= nil and ed.saveBtn.box ~= nil
+	and ed.noteScroll.thumb ~= nil)
+
 CC.InstanceBosses, CC.BossAbilities, CC.nextBoss = nil, nil, nil
 check("no Lua errors", #ERRORS == 0, ERRORS[1])
 OUT(string.format("RESULT planeditor %s %s: checks %d, fails %d, lua errors %d", HARNESS_TOCFILE, FLAVOR, checks, fails, #ERRORS))
