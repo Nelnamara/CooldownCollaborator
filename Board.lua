@@ -18,7 +18,7 @@ local L = CC.L
 
 local BOARD_W   = 700
 local PAD       = 8
-local TITLE_H   = 26      -- the title row: the game's 24 unit title buttons
+local TITLE_H   = 26      -- the title row: 18 unit title buttons, 4 above and below
 local HEAD_H    = 15
 local ROW_H     = 16
 local SUB_H     = 14
@@ -47,7 +47,6 @@ local MARKS = {
     bad  = "Interface\\RaidFrame\\ReadyCheck-NotReady",
     wait = "Interface\\RaidFrame\\ReadyCheck-Waiting",
 }
-local BADGE_TEX = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 
 CC.PART_BUILDERS = CC.PART_BUILDERS or {}
 -- Lane F's rows for the pull checklist: functions returning { ok = bool, text = string,
@@ -348,9 +347,7 @@ local function RowLeave()
 end
 
 local function NewButton(row)
-    local b = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-    b:SetHeight(ROW_H)
-    b:GetFontString():SetFontObject("GameFontHighlightSmall")
+    local b = CC:NewButton(row, "")   -- the in-part button (element 12), 16 tall, as wide as its text
     b:SetScript("OnClick", ButtonClick)
     b:Hide()
     return b
@@ -433,7 +430,6 @@ local function SetButton(row, which, label, action, arg)
     local b = row[key]
     if not b then b = NewButton(row); row[key] = b end
     b:SetText(label)
-    b:SetWidth(math.max(36, (b:GetTextWidth() or 0) + 14))
     b.action, b.arg = action, arg
     b:Show()
 end
@@ -902,34 +898,61 @@ CC.PART_BUILDERS.check = function(parent) return NewPart(parent, CheckRefresh) e
 -- The board's window: title, its three buttons, the gear's pop-up, the edge tab
 -------------------------------------------------------------------------------
 
-local function ShowButtonTip(b)
-    GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
-    GameTooltip:SetText(b.tip or "")
-    GameTooltip:Show()
-end
-
-local function HideTip() GameTooltip:Hide() end
-
--- A title button from the game's own art (Essentials.lua): "close" (UIPanelCloseButton) or a red panel
--- button's art, 24 x 24, x from the board's right edge.
-local function TitleButton(f, art, x, tip, onClick)
-    local b = art == "close" and CC:NewCloseButton(f, 24) or CC:NewGameButton(f, art, 24)
-    b:SetPoint("TOPRIGHT", f, "TOPRIGHT", x, -1)
-    b.tip = tip
-    b:SetScript("OnEnter", ShowButtonTip)
-    b:SetScript("OnLeave", HideTip)
+-- A title button (element 4, the kit's): 18 x 18, x from the board's right edge, 4 down.
+local function TitleButton(f, icon, x, tip, onClick)
+    local b = CC:NewTitleButton(f, icon, tip)
+    b:SetPoint("TOPRIGHT", f, "TOPRIGHT", x, -4)
     b:SetScript("OnClick", onClick)
     return b
 end
 
+-- The board's size (db.board.scale, 0.8 to 1.5 on a 0.05 step): the board and its edge tab.
+local SCALE_MIN, SCALE_MAX, SCALE_STEP = 0.8, 1.5, 0.05
+
+function CC:BoardScale()
+    local v = tonumber(self.db and self.db.board and self.db.board.scale) or 1
+    return math.max(SCALE_MIN, math.min(SCALE_MAX, v))
+end
+
+local function ScaleText(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end
+
+-- The frames take the saved size: not in a fight (the board keeps its shape till the fight's end).
+local function ApplyScale(f)
+    local s = CC:BoardScale()
+    if math.abs((f:GetScale() or 1) - s) < 0.001 then return end
+    if Fighting() then return end   -- the next refresh after the fight takes it
+    f:SetScale(s)
+    if CC.boardTab then CC.boardTab:SetScale(s) end
+    f.placed = nil   -- its place is kept in screen units: offsets are in its own scale
+end
+
+-- Settings' Board size slider and the board's gear Size: saved at once, shown by the other at once, taken by the
+-- board now or, in a fight, when it ends.
+function CC:SetBoardScale(v)
+    v = tonumber(v) or 1
+    v = tonumber(string.format("%.2f", math.floor(v / SCALE_STEP + 0.5) * SCALE_STEP))
+    self.db.board.scale = math.max(SCALE_MIN, math.min(SCALE_MAX, v))
+    local p = self.boardPop
+    if p and p.size then p.size:SetValue(self:BoardScale()) end
+    if self.lookBoardScaleSync then self.lookBoardScaleSync() end
+    if self.boardFrame then
+        if Fighting() then
+            print("|cFF54a3ffCDC|r " .. L["Settings open after the fight. The board keeps its size until then."])
+        end
+        self:RefreshBoard()
+    end
+end
+
 local function Place(f)
     local b = CC.db.board
-    local key = b.state == "loose" and string.format("loose:%s:%s", tostring(b.x), tostring(b.y)) or "docked"
+    local s = f:GetScale() or 1
+    local key = b.state == "loose" and string.format("loose:%s:%s:%s", tostring(b.x), tostring(b.y), tostring(s)) or "docked"
     if f.placed == key then return end
     f.placed = key
     f:ClearAllPoints()
     if b.state == "loose" then
-        f:SetPoint("TOP", UIParent, "TOP", tonumber(b.x) or 0, tonumber(b.y) or LOOSE_Y)
+        -- saved in screen units; a frame's offsets are in its own scale
+        f:SetPoint("TOP", UIParent, "TOP", (tonumber(b.x) or 0) / s, (tonumber(b.y) or LOOSE_Y) / s)
     else
         f:SetPoint("TOP", UIParent, "TOP", 0, 0)
     end
@@ -957,10 +980,12 @@ local function StopDrag()
     if not (f and f.dragging) then return end
     f.dragging = false
     f:StopMovingOrSizing()
+    local s = f:GetScale() or 1
     local top, uiTop = f:GetTop(), UIParent:GetTop()
     local cx, ux = f:GetCenter(), UIParent:GetCenter()
     local b = CC.db.board
     if top and uiTop and cx and ux then
+        top, cx = top * s, cx * s   -- the frame's own units to the screen's
         local y = top - uiTop
         if -y <= SNAP then
             b.state = "docked"
@@ -995,53 +1020,33 @@ function CC:SetBossPartOption(key, value)
     if self.PanelDirty then self:PanelDirty() end
 end
 
-local function OptionClick(cb)
-    CC:SetBossPartOption(cb.key, cb:GetChecked() and true or false)
-end
-
 local function FillPop(p)
+    for _, cb in ipairs(p.checks) do cb:Refresh() end
+    p.sources:Refresh()
     local bp = CC.db.bossPart
-    for _, cb in ipairs(p.checks) do cb:SetChecked(bp[cb.key] and true or false) end
-    local from = SOURCE_HINTS[bp.attemptsFrom] and bp.attemptsFrom or "dbm"
-    for _, s in ipairs(p.sources) do
-        if s.key == from then
-            s:LockHighlight()
-            s:GetFontString():SetTextColor(C.gold[1], C.gold[2], C.gold[3])
-        else
-            s:UnlockHighlight()
-            s:GetFontString():SetTextColor(1, 1, 1)
-        end
-    end
-    p.hint:SetText(SOURCE_HINTS[from])
-end
-
-local function SourceClick(s)
-    CC:SetBossPartOption("attemptsFrom", s.key)
-    FillPop(CC.boardPop)
+    p.hint:SetText(SOURCE_HINTS[SOURCE_HINTS[bp.attemptsFrom] and bp.attemptsFrom or "dbm"])
+    p.size:SetValue(CC:BoardScale())
 end
 
 local function BuildPop(f, anchor)
     local p = CreateFrame("Frame", nil, f, CC.BackdropTemplate)
     p:SetFrameStrata("DIALOG")
-    p:SetSize(214, 196)
+    p:SetSize(214, 240)
     p:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -4)
-    CC:RoundLook(p, 0.33, 0.64, 1, 0.04, 0.05, 0.08, 0.98)   -- the chosen look (Essentials.lua)
+    CC:RoundLook(p, 0.33, 0.64, 1, 0.04, 0.05, 0.08, 0.98)   -- the pop-up's look (element 14)
+    CC:SetLookRadius(p, 10)
     p:EnableMouse(true)
     local head = p:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     head:SetPoint("TOPLEFT", p, "TOPLEFT", 10, -8)
     head:SetText(L["The board shows"])
     p.checks = {}
-    local y = -22
+    local y = -24
     for _, o in ipairs(CC.BOSS_PART_OPTIONS) do
-        local cb = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
-        cb:SetSize(20, 20)
-        cb:SetPoint("TOPLEFT", p, "TOPLEFT", 6, y)
-        cb.key = o[1]
-        cb:SetScript("OnClick", OptionClick)
-        local lbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        lbl:SetPoint("LEFT", cb, "RIGHT", 2, 0)
-        lbl:SetText(o[2])
-        cb.label = lbl
+        local key = o[1]
+        local cb = CC:NewCheck(p, o[2], function() return CC.db.bossPart[key] and true or false end,
+            function(on) CC:SetBossPartOption(key, on and true or false) end)
+        cb:SetPoint("TOPLEFT", p, "TOPLEFT", 10, y)
+        cb.key = key
         p.checks[#p.checks + 1] = cb
         y = y - 20
     end
@@ -1049,17 +1054,14 @@ local function BuildPop(f, anchor)
     from:SetPoint("TOPLEFT", p, "TOPLEFT", 10, y - 4)
     from:SetText(L["Attempts from"])
     from:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
-    p.sources = {}
-    for i, s in ipairs(CC.BOSS_ATTEMPT_SOURCES) do
-        local b = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-        b:SetSize(62, 18)
-        b:SetPoint("TOPLEFT", p, "TOPLEFT", 9 + (i - 1) * 65, y - 18)
-        b:SetText(s[2])
-        b:GetFontString():SetFontObject("GameFontHighlightSmall")
-        b.key = s[1]
-        b:SetScript("OnClick", SourceClick)
-        p.sources[i] = b
-    end
+    p.sourceList = CC.BOSS_ATTEMPT_SOURCES
+    p.sources = CC:NewChoiceRow(p, 194, CC.BOSS_ATTEMPT_SOURCES,
+        function() local a = CC.db.bossPart.attemptsFrom; return SOURCE_HINTS[a] and a or "dbm" end,
+        function(v)
+            CC:SetBossPartOption("attemptsFrom", v)
+            FillPop(p)
+        end)
+    p.sources:SetPoint("TOPLEFT", p, "TOPLEFT", 10, y - 18)
     local hint = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     hint:SetPoint("TOPLEFT", p, "TOPLEFT", 10, y - 42)
     hint:SetWidth(194)
@@ -1067,6 +1069,10 @@ local function BuildPop(f, anchor)
     hint:SetWordWrap(true)
     hint:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
     p.hint = hint
+    -- Size: the board and its edge tab (db.board.scale), the same look as the panel's Size
+    p.size = CC:NewSlider(p, 194, L["Size"], SCALE_MIN, SCALE_MAX, SCALE_STEP,
+        function() return CC:BoardScale() end, function(v) CC:SetBoardScale(v) end, ScaleText)
+    p.size:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 10, 8)
     p:Hide()
     return p
 end
@@ -1088,29 +1094,13 @@ function CC:ToggleBoardPop()
     p:Show()
 end
 
+-- The edge tab (element 6, the kit's): RAID LEAD, the next call's countdown, the dead badge; it hangs from
+-- the docked board's bottom edge or from the screen's top edge, part of the frame.
 local function BuildTab()
-    local t = CreateFrame("Button", nil, UIParent, CC.BackdropTemplate)
-    t:SetHeight(20)
-    CC:StylePanelFrame(t, 0.33, 0.64, 1)
-    CC:SetPanelFrameFlush(t, "top")   -- it hangs from the top edge, or from the docked board
+    local t = CC:NewEdgeTab(UIParent, "top")
     t:SetMovable(false)
     t:SetFrameStrata("MEDIUM")
-    t.label = t:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    t.label:SetPoint("LEFT", t, "LEFT", 12, 0)
-    t.label:SetText(L["Raid lead"])
-    t.label:SetTextColor(C.head[1], C.head[2], C.head[3])
-    t.nx = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    t.nx:SetPoint("LEFT", t.label, "RIGHT", 6, 0)
-    t.badge = CreateFrame("Frame", nil, t)
-    t.badge:SetSize(15, 15)
-    t.badge:SetPoint("CENTER", t, "TOPRIGHT", -2, -2)
-    local disc = t.badge:CreateTexture(nil, "ARTWORK")
-    disc:SetAllPoints()
-    disc:SetTexture(BADGE_TEX)
-    disc:SetVertexColor(0.85, 0.15, 0.15)
-    t.badge.count = t.badge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    t.badge.count:SetPoint("CENTER", t.badge, "CENTER", 0, 0)
-    t.badge:Hide()
+    t:SetLabel(L["RAID LEAD"])
     t:SetScript("OnClick", function()
         CC:SetBoardState(CC.db.board.state == "closed" and "docked" or "closed")
     end)
@@ -1127,7 +1117,7 @@ function CC:BuildBoard()
     -- the title bar takes the drag
     local bar = CreateFrame("Frame", nil, f)
     bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-    bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -82, 0)
+    bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -76, 0)
     bar:SetHeight(TITLE_H)
     bar:EnableMouse(true)
     bar:RegisterForDrag("LeftButton")
@@ -1136,19 +1126,17 @@ function CC:BuildBoard()
     f.bar = bar
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.title:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 2, -8)
-    f.title:SetText("|cFF54a3ff" .. L["Raid lead"] .. "|r")
+    f.title:SetText(L["Raid lead"])   -- gold: the game font's own colour
     f.sub = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f.sub:SetPoint("LEFT", f.title, "RIGHT", 8, 0)
     f.sub:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
 
-    -- close, off the edge (or back on it): the game's own buttons; the gear on its own left of them, a gap
-    -- between (Panel.lua's)
-    f.close = TitleButton(f, "close", -1, L["Put away"], function() CC:SetBoardState("closed") end)
-    f.dock = TitleButton(f, "Expand", -21, L["Take off the edge"], function()
+    -- three title buttons (element 4): close, off the edge (or back on it), the gear; 18 x 18, gap 4
+    f.close = TitleButton(f, "close", -10, L["Put away"], function() CC:SetBoardState("closed") end)
+    f.dock = TitleButton(f, "undock", -32, L["Take off the edge"], function()
         CC:SetBoardState(CC.db.board.state == "loose" and "docked" or "loose")
     end)
-    f.gear = CC:NewGearButton(f, L["What the board shows"], function() CC:ToggleBoardPop() end)
-    f.gear:SetPoint("TOPRIGHT", f, "TOPRIGHT", -55, -4)
+    f.gear = TitleButton(f, "gear", -54, L["What the board shows"], function() CC:ToggleBoardPop() end)
 
     local inner = BOARD_W - 2 * PAD
     local sum = 0
@@ -1214,8 +1202,8 @@ local function LayoutBoard(f, dead)
     f.sub:SetText(string.format(L["%d of %d run CDC"], runs, total) .. (into and (" \194\183 " .. Ago(into)) or ""))
 
     local loose = CC.db.board.state == "loose"
-    if f.dock.cdcArt ~= (loose and "Collapse" or "Expand") then CC:SetGameButtonArt(f.dock, loose and "Collapse" or "Expand") end
-    f.dock.tip = loose and L["Put back on the edge"] or L["Take off the edge"]
+    f.dock:SetIcon(loose and "putback" or "undock")
+    f.dock:SetTip(loose and L["Put back on the edge"] or L["Take off the edge"])
 
     local inner = BOARD_W - 2 * PAD
     local y = TITLE_H + 2
@@ -1275,25 +1263,22 @@ local function LayoutTab(t, f, dead, state)
     end
     t:ClearAllPoints()
     if state == "docked" then
-        t:SetPoint("TOP", f, "BOTTOM", 0, 3)
+        t:SetPoint("TOP", f, "BOTTOM", 0, 1)   -- one unit under the board's edge: no seam
+        t:SetFrameLevel(f:GetFrameLevel() + 2)
     else
         t:SetPoint("TOP", UIParent, "TOP", 0, 0)
     end
-    local nx = ""
+    local nx, late = "", false
     if CC.inEncounter then
         local calls = CC:BoardPlanCalls()
         local first = calls and calls[1]
         if first and first.when then
             nx = string.format(L["next %s"], Countdown(first.when))
-            local c = (first.late or first.dead) and C.bad or C.white
-            t.nx:SetTextColor(c[1], c[2], c[3])
+            late = (first.late or first.dead) and true or false
         end
     end
-    t.nx:SetText(nx)
-    t.nx:SetShown(nx ~= "")
-    t:SetWidth(20 + (t.label:GetStringWidth() or 0) + (nx ~= "" and ((t.nx:GetStringWidth() or 0) + 6) or 0))
-    t.badge:SetShown(#dead > 0)
-    t.badge.count:SetText(#dead > 0 and tostring(#dead) or "")
+    t:SetNext(nx, late)
+    t:SetBadge(#dead)
     t:Show()
 end
 
@@ -1317,6 +1302,7 @@ function CC:RefreshBoard()
         return
     end
     local f = self:BuildBoard()
+    ApplyScale(f)
     if b.state ~= "docked" and b.state ~= "closed" and b.state ~= "loose" then b.state = "docked" end
     local dead = self:DeadList()
     -- the tour's board step (Tour.lua) shows a put-away board where it docks, and changes nothing saved

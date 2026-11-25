@@ -130,14 +130,16 @@ check("the leader: docked at the top centre", f:IsShown() and db.board.state == 
 	and math.abs(r[4] - SCREEN_H) < 0.5 and math.abs((r[1] + r[3]) / 2 - SCREEN_W / 2) < 0.5,
 	string.format("%.0f,%.0f", r[4], (r[1] + r[3]) / 2))
 local tr = STUB_RECT(tab)
-check("docked: the edge tab hangs under it", tab:IsShown() and math.abs(tr[4] - (r[2] + 3)) < 0.5)
+check("docked: the edge tab hangs under it", tab:IsShown() and math.abs(tr[4] - (r[2] + 1)) < 0.5, tr[4] - r[2])
 check("title: Raid lead and N of M run CDC", Plain(f.title:GetText()) == "Raid lead"
 	and Plain(f.sub:GetText()) == "1 of 10 run CDC", Plain(f.sub:GetText()))
 for i = 1, #GROUP do Hello(i) end
 Tick()
 check("title: the count follows the hellos", Plain(f.sub:GetText()) == "10 of 10 run CDC", Plain(f.sub:GetText()))
-check("tab: Raid lead, no next call before the pull, no badge", Plain(tab.label:GetText()) == "Raid lead"
-	and not tab.nx:IsShown() and not tab.badge:IsShown())
+check("tab: RAID LEAD, no next call before the pull, no badge", Plain(tab.label:GetText()) == "RAID LEAD"
+	and not tab.nextText:IsShown() and not tab.badge:IsShown())
+check("tab: the kit's top edge tab, flush on its top, corners 9, 20 tall", tab.side == "top" and tab.cdcLook.flush == "top"
+	and tab.cdcLook.r == 9 and tab:GetHeight() == 20 and tab:GetParent() == UIParent)
 
 Click(f.close)
 check("x puts it away: the tab alone, on the top edge", db.board.state == "closed" and not f:IsShown() and tab:IsShown()
@@ -149,11 +151,31 @@ r = STUB_RECT(f)
 check("the dock button takes it off the edge", db.board.state == "loose" and math.abs(r[4] - (SCREEN_H - 90)) < 0.5
 	and not tab:IsShown(), r[4])
 check("loose: the button says back on the edge", f.dock.tip == "Put back on the edge")
-check("loose: the game's button art shows the way back", f.dock.cdcArt == "Collapse")
+check("loose: the glyph shows the way back", f.dock.iconKey == "putback")
 Click(f.dock)
-check("docked: the game's close button, the off-the-edge art, the game's gear", f.close:GetWidth() == 24
-	and f.dock.cdcArt == "Expand" and f.gear.icon:GetTexture() == CC.GEAR_TEX)
-check("the board's frame: the game's dialog look", f.__backdrop and f.__backdrop.edgeFile == "Interface\\DialogFrame\\UI-DialogBox-Border")
+check("docked: three 18 x 18 title buttons: gear, undock, close", f.close:GetWidth() == 18 and f.close:GetHeight() == 18
+	and f.dock:GetWidth() == 18 and f.gear:GetWidth() == 18 and f.gear.iconKey == "gear" and f.dock.iconKey == "undock"
+	and f.close.iconKey == "close" and not f.close.cdcArt and not f.dock.cdcArt)
+local function TB(b) local r = STUB_RECT(b); return r and r[1] end
+check("title buttons: gap 4, gear left of undock left of close, the close 10 from the right", f.gear and TB(f.dock) - (TB(f.gear) + 18) == 4
+	and TB(f.close) - (TB(f.dock) + 18) == 4 and math.abs(STUB_RECT(f)[3] - (TB(f.close) + 18) - 10) < 0.5)
+check("the board's frame: CDC's own window, no game backdrop", f.__backdrop == nil and f.cdcLook and f.cdcLook.fill.pieces.C:IsShown())
+local function ShownP(look, part, name) local p = look[part].pieces[name]; return p and p:IsShown() end
+local flushOK, why = true, nil
+for _, st in ipairs({ "cdc", "square", "thin" }) do
+	CC:SetLook("style", st)
+	local fl, tl = f.cdcLook, tab.cdcLook
+	local ok = fl.flush == "top" and tl.flush == "top"
+	if st == "cdc" then   -- the top edge takes the clear middle of its strip, the top corners the straight strip
+		local c = fl.edge.pieces.T.__coords
+		ok = ok and c and c[3] > 0.4 and c[4] < 0.6 and fl.fill.pieces.TL.__coords[3] > 0.4
+	else
+		ok = ok and not ShownP(fl, "edge", "T") and not ShownP(tl, "edge", "T")
+	end
+	if not ok then flushOK, why = false, st end
+end
+CC:SetLook("style", "cdc")
+check("docked: no curve and no edge on its top (board and tab), in every style", flushOK, why)
 check("column headers in gold, no bar", math.abs(f.heads[1].__textColor[2] - 0.82) < 0.01 and not f.headBars[1]:IsShown())
 CC:SetLook("headers", "bar")
 check("headers on a bar: the game's header strip behind each column header", f.headBars[1]:IsShown()
@@ -309,7 +331,7 @@ if raidID and CC.SpellData[raidID].duration > 30 then
 	check("plan in a fight: a call whose spell won't be back is red", first.time.__textColor[1] == 1
 		and first.time.__textColor[2] < 0.5, first.time.__textColor[2])
 end
-check("tab: next M:SS in a fight", tab.nx:IsShown() and Plain(tab.nx:GetText()) == "next 0:20", Plain(tab.nx:GetText()))
+check("tab: next M:SS in a fight", tab.nextText:IsShown() and Plain(tab.nextText:GetText()) == "next 0:20", Plain(tab.nextText:GetText()))
 check("title: the fight's time", Plain(f.sub:GetText()):find("10 of 10 run CDC \194\183 0:10", 1, true) ~= nil, Plain(f.sub:GetText()))
 Advance(25)
 l = Lines(planCol)
@@ -325,7 +347,7 @@ check("dead: the head counts them", Plain(f.heads[4]:GetText()) == "Dead (9)", P
 check("dead: a Call each", l[1]:find("%[Call%]$"), l[1])
 check("in combat the board keeps its size", f:GetHeight() == held, string.format("%s vs %s", f:GetHeight(), held))
 check("in combat a long list ends in +N more", Has(l, "^%+%d+ more"), table.concat(l, " | "))
-check("tab: the dead count badge", tab.badge:IsShown() == (db.board.state ~= "loose") and Plain(tab.badge.count:GetText()) == "9")
+check("tab: the dead count badge", tab.badge:IsShown() == (db.board.state ~= "loose") and Plain(tab.badge.text:GetText()) == "9")
 for i = 1, 9 do GROUP[i].dead = nil end
 GROUP[2].dead = true
 GROUP[4].dead = true
@@ -396,20 +418,70 @@ local pop = CC.boardPop
 pop:Hide()
 Click(f.gear)
 check("gear: the pop-up, with the boss part's settings", pop:IsShown() and #pop.checks == 4
-	and pop.checks[1]:GetChecked() == true)
-pop.checks[1]:SetChecked(false)
+	and pop.checks[1].mark:IsShown() == true)
 Click(pop.checks[1])
-check("gear: a box switches its piece", db.bossPart.portrait == false and not f.boss:IsShown())
-pop.checks[1]:SetChecked(true)
+check("gear: a box switches its piece", db.bossPart.portrait == false and not f.boss:IsShown() and not pop.checks[1].mark:IsShown())
 Click(pop.checks[1])
-Click(pop.sources[2])
+Click(pop.sources.buttons[2])
 check("gear: attempts from BigWigs, with its hint", db.bossPart.attemptsFrom == "bigwigs"
 	and pop.hint:GetText():find("BigWigs", 1, true))
-Click(pop.sources[3])
+Click(pop.sources.buttons[3])
 check("gear: attempts from CDC, with its hint", db.bossPart.attemptsFrom == "cdc" and pop.hint:GetText():find("CDC counts", 1, true))
-Click(pop.sources[1])
+Click(pop.sources.buttons[1])
 Click(f.gear)
 check("gear again closes it", not pop:IsShown())
+check("gear: kit controls, same layout (a pop-up window look, corner 10)", pop.cdcLook and pop.cdcLook.r == 10
+	and pop.sources.buttons[1].box and pop.size and pop.size.track and pop.checks[1].square and pop.__backdrop == nil)
+
+---------------------------------------------------------------- the board's size (db.board.scale)
+check("size: default 1, the board and its tab at 1", db.board.scale == 1 and f:GetScale() == 1 and tab:GetScale() == 1
+	and CC:BoardScale() == 1)
+check("size: the gear's slider is the panel's Size look: 80% to 150%", pop.size.min == 0.8 and pop.size.max == 1.5
+	and pop.size.step == 0.05 and pop.size.low:GetText() == "80%" and pop.size.high:GetText() == "150%")
+CC:SetBoardScale(1.3)
+check("size: saved, the board and its edge tab take it", db.board.scale == 1.3 and f:GetScale() == 1.3 and tab:GetScale() == 1.3,
+	tostring(db.board.scale))
+r = STUB_RECT(f)
+check("size: still on the top edge, centred, 1.3 times as wide", math.abs(r[4] - SCREEN_H) < 0.5
+	and math.abs((r[1] + r[3]) / 2 - SCREEN_W / 2) < 0.5 and math.abs((r[3] - r[1]) - 700 * 1.3) < 0.5, r[3] - r[1])
+tr = STUB_RECT(tab)
+check("size: the tab hangs flush under it at the same size", math.abs(tr[4] - (r[2] + 1.3)) < 0.5, tr[4] - r[2])
+Click(f.gear)
+check("size: the gear's slider shows it", pop.size:GetValue() == 1.3 and pop.size.valueText:GetText() == "130%")
+Click(f.gear)
+CC:SetBoardScale(9)
+check("size: kept within 1.5", db.board.scale == 1.5 and f:GetScale() == 1.5)
+CC:SetBoardScale(0.1)
+check("size: kept within 0.8", db.board.scale == 0.8 and f:GetScale() == 0.8)
+CC:SetBoardScale(1.07)
+check("size: on the 0.05 step", math.abs(db.board.scale - 1.05) < 0.0001, db.board.scale)
+pop.size:SetValue(1.2, true)
+check("size: the gear's slider sets it", db.board.scale == 1.2 and f:GetScale() == 1.2)
+CC:SetBoardScale(1.4)
+check("size: the slider follows CC:SetBoardScale", pop.size:GetValue() == 1.4)
+db.board.x, db.board.y = 0, 0
+Click(f.dock)
+check("size: loose, the saved place is in screen units", db.board.state == "loose" and math.abs(STUB_RECT(f)[4] - (SCREEN_H - 90)) < 0.5
+	and math.abs((STUB_RECT(f)[1] + STUB_RECT(f)[3]) / 2 - SCREEN_W / 2) < 0.5)
+DragWidget(f.bar, 100, -50)
+check("size: dragged loose at 1.4: the place saved in screen units", db.board.state == "loose" and db.board.x == 100 and db.board.y == -140
+	and math.abs(STUB_RECT(f)[4] - (SCREEN_H - 140)) < 0.5, tostring(db.board.x) .. "," .. tostring(db.board.y))
+Tick()
+check("size: a refresh keeps it there", math.abs(STUB_RECT(f)[4] - (SCREEN_H - 140)) < 0.5)
+CC:SetBoardState("docked")
+Tick()
+combat = true
+FireEvent("PLAYER_REGEN_DISABLED")
+before = #PRINTS
+CC:SetBoardScale(1.1)
+Tick()
+check("size: in combat it is saved, the board keeps its size, one line", db.board.scale == 1.1 and f:GetScale() == 1.4
+	and tab:GetScale() == 1.4 and #PRINTS == before + 1, f:GetScale())
+combat = false
+FireEvent("PLAYER_REGEN_ENABLED")
+Tick()
+check("size: after the fight it takes it", f:GetScale() == 1.1 and tab:GetScale() == 1.1)
+CC:SetBoardScale(1)
 
 ---------------------------------------------------------------- the pull checklist
 for i = 1, #GROUP do GROUP[i].dead = nil end
