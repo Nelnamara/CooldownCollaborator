@@ -948,16 +948,28 @@ function CC:SetBoardScale(v)
     end
 end
 
+-- The docked board's left x in screen units, kept on the screen at the board's size; nil = centered (db.board.along nil).
+local function AlongLeft(s)
+    local a = CC.db and CC.db.board and tonumber(CC.db.board.along)
+    if not a then return nil end
+    local uw = UIParent:GetWidth() or 0
+    return math.max(0, math.min(a, uw - BOARD_W * s))
+end
+
 local function Place(f)
     local b = CC.db.board
     local s = f:GetScale() or 1
-    local key = b.state == "loose" and string.format("loose:%s:%s:%s", tostring(b.x), tostring(b.y), tostring(s)) or "docked"
+    local left = b.state ~= "loose" and AlongLeft(s) or nil
+    local key = b.state == "loose" and string.format("loose:%s:%s:%s", tostring(b.x), tostring(b.y), tostring(s))
+        or (left and string.format("docked:%s:%s", tostring(left), tostring(s)) or "docked")
     if f.placed == key then return end
     f.placed = key
     f:ClearAllPoints()
     if b.state == "loose" then
         -- saved in screen units; a frame's offsets are in its own scale
         f:SetPoint("TOP", UIParent, "TOP", (tonumber(b.x) or 0) / s, (tonumber(b.y) or LOOSE_Y) / s)
+    elseif left then
+        f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", left / s, 0)
     else
         f:SetPoint("TOP", UIParent, "TOP", 0, 0)
     end
@@ -972,18 +984,57 @@ function CC:SetBoardState(state)
     self:RefreshBoard()
 end
 
+-- The cursor in the screen's units.
+local function CursorX()
+    local cx = GetCursorPosition()
+    return (cx or 0) / (UIParent:GetEffectiveScale() or 1)
+end
+
+-- Docked, the title row slides the board sideways only: its left x follows the cursor, kept on the screen.
+local function SlideToCursor(f)
+    local s = f:GetScale() or 1
+    local uw = UIParent:GetWidth() or 0
+    local left = CursorX() - (f.grab or 0)
+    CC.db.board.along = math.floor(math.max(0, math.min(left, uw - BOARD_W * s)) + 0.5)
+    f.placed = nil
+    Place(f)
+end
+
+local StopDrag
+
+local function DragUpdate(f)
+    if f.dragging and not IsMouseButtonDown("LeftButton") then StopDrag(); return end
+    if f.sliding then SlideToCursor(f) end
+end
+
 local function StartDrag()
     local f = CC.boardFrame
     if not f then return end
     f.dragging = true
+    if CC.db.board.state == "docked" then
+        local s = f:GetScale() or 1
+        f.sliding = true
+        f.grab = CursorX() - (f:GetLeft() or 0) * s
+        f:SetScript("OnUpdate", DragUpdate)
+        return
+    end
+    f.sliding = false
     f:StartMoving()
+    f:SetScript("OnUpdate", DragUpdate)
 end
 
--- Dropped near the top edge it docks; anywhere else it stays loose there.
-local function StopDrag()
+-- A slide is saved on release; a loose board dropped near the top edge docks, anywhere else it stays loose there.
+function StopDrag()
     local f = CC.boardFrame
     if not (f and f.dragging) then return end
     f.dragging = false
+    f:SetScript("OnUpdate", nil)
+    if f.sliding then
+        f.sliding = false
+        SlideToCursor(f)
+        CC:RefreshBoard()
+        return
+    end
     f:StopMovingOrSizing()
     local s = f:GetScale() or 1
     local top, uiTop = f:GetTop(), UIParent:GetTop()
@@ -994,6 +1045,7 @@ local function StopDrag()
         local y = top - uiTop
         if -y <= SNAP then
             b.state = "docked"
+            b.along = nil   -- put back on the top: centered, as a fresh dock
         else
             b.state, b.x, b.y = "loose", math.floor(cx - ux + 0.5), math.floor(y + 0.5)
         end
@@ -1128,7 +1180,7 @@ function CC:BuildBoard()
     bar:EnableMouse(true)
     bar:RegisterForDrag("LeftButton")
     bar:SetScript("OnDragStart", StartDrag)
-    bar:SetScript("OnDragStop", StopDrag)
+    bar:SetScript("OnDragStop", function() StopDrag() end)
     f.bar = bar
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.title:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 2, -8)
@@ -1274,7 +1326,13 @@ local function LayoutTab(t, f, dead, state)
         t:SetPoint("TOP", f, "BOTTOM", 0, 1)   -- one unit under the board's edge: no seam
         t:SetFrameLevel(f:GetFrameLevel() + 2)
     else
-        t:SetPoint("TOP", UIParent, "TOP", 0, 0)
+        local left = AlongLeft(f:GetScale() or 1)
+        if left then   -- a put-away board's tab stays where the board slid to
+            local s = f:GetScale() or 1
+            t:SetPoint("TOP", UIParent, "TOPLEFT", (left + BOARD_W * s / 2) / s, 0)
+        else
+            t:SetPoint("TOP", UIParent, "TOP", 0, 0)
+        end
     end
     local nx, late = "", false
     if CC.inEncounter then

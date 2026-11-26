@@ -183,7 +183,48 @@ check("headers on a bar: the game's header strip behind each column header", f.h
 CC:SetLook("headers", "gold")
 check("  and off again", not f.headBars[1]:IsShown())
 check("and puts it back on", db.board.state == "docked" and math.abs(STUB_RECT(f)[4] - SCREEN_H) < 0.5)
-DragWidget(f.bar, 120, -200)
+-- the slide along the top (db.board.along)
+check("old save: along nil, centered as before", db.board.along == nil and math.abs((STUB_RECT(f)[1] + STUB_RECT(f)[3]) / 2 - SCREEN_W / 2) < 0.5)
+local left0 = STUB_RECT(f)[1]
+DragWidget(f.bar, 100, -200)
+r = STUB_RECT(f)
+check("docked: the title drag moves it sideways only, still docked on top", db.board.state == "docked"
+	and math.abs(r[1] - (left0 + 100)) < 0.5 and math.abs(r[4] - SCREEN_H) < 0.5 and math.abs(db.board.along - (left0 + 100)) < 0.6,
+	string.format("%s %s", tostring(db.board.along), tostring(r[4])))
+tr = STUB_RECT(tab)
+check("the tab follows the board", math.abs((tr[1] + tr[3]) / 2 - (r[1] + r[3]) / 2) < 0.5)
+Tick()
+check("a refresh keeps the slide", math.abs(STUB_RECT(f)[1] - (left0 + 100)) < 0.5)
+DragWidget(f.bar, -5000, 0)
+check("clamped at the left edge", math.abs(STUB_RECT(f)[1]) < 0.5 and db.board.along == 0, tostring(db.board.along))
+DragWidget(f.bar, 9000, 0)
+check("clamped at the right edge", math.abs(STUB_RECT(f)[3] - SCREEN_W) < 0.5 and f.dragging == false, STUB_RECT(f)[3])
+for _, sc in ipairs({ 0.8, 1.5 }) do
+	CC:SetBoardScale(sc)
+	Tick()
+	DragWidget(f.bar, -9000, 0)
+	local lo = STUB_RECT(f)[1]
+	DragWidget(f.bar, 9000, 0)
+	local rr = STUB_RECT(f)
+	check("scale " .. sc .. ": clamped at both ends", math.abs(lo) < 0.5 and math.abs(rr[3] - SCREEN_W) < 0.5 and db.board.state == "docked"
+		and math.abs(rr[4] - SCREEN_H) < 0.5, string.format("%.1f %.1f", lo, rr[3]))
+end
+CC:SetBoardScale(1)
+Tick()
+-- the drag always ends: a mouse-up with no OnDragStop
+STUB_MOUSE_UP = false
+CURSOR_X, CURSOR_Y = (STUB_RECT(f)[1] + STUB_RECT(f)[3]) / 2, SCREEN_H - 10
+f.bar.__scripts.OnDragStart(f.bar)
+check("a slide in progress", f.dragging == true and f.sliding == true)
+STUB_MOUSE_UP = true
+f.__scripts.OnUpdate(f, 0.02)
+check("a mouse-up check ends it", f.dragging == false and f.__scripts.OnUpdate == nil)
+STUB_MOUSE_UP = false
+db.board.along = nil
+Tick()
+Click(f.dock)
+check("undock still takes it off the top", db.board.state == "loose")
+DragWidget(f.bar, 120, -110)
 r = STUB_RECT(f)
 check("dragged by its title: loose where it was dropped, the place saved", db.board.state == "loose"
 	and db.board.x == 120 and db.board.y == -200 and math.abs(r[4] - (SCREEN_H - 200)) < 0.5,
