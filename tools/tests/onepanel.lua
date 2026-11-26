@@ -658,8 +658,10 @@ p.orb:GetScript("OnClick")(p.orb)
 check("orb: the orb button folds the panel to it", db.panel.folded == true and db.panel.foldedFrom == "left"
 	and not p:IsShown() and orb:IsShown() and not CC.panelEdgeTab:IsShown())
 local orr = Rect(orb)
-check("orb: by the left edge, under where the panel's top was", orr and math.abs(orr[1] - 2) < 0.5
-	and math.abs((SCREEN_H - orr[4]) - (math.floor(SCREEN_H * 0.3) + 44)) < 1.5, orr and string.format("%.0f,%.0f", orr[1], SCREEN_H - orr[4]))
+-- where the CDC tab sits, beside the panel's right side: clear of the game's party frames on the left edge
+local pr = Rect(p)
+check("orb: beside the panel's right side, where the CDC tab was", orr and pr and math.abs(orr[1] - (pr[3] + 4)) < 1.5
+	and math.abs((SCREEN_H - orr[4]) - (math.floor(SCREEN_H * 0.3) + 40)) < 1.5, orr and string.format("%.0f,%.0f", orr[1], SCREEN_H - orr[4]))
 check("orb: round: the minimap art masked by a disc, a 2 unit grey ring, clamped", orb.icon:GetTexture() == CC.MEDIA .. "minimap"
 	and orb.mask:GetTexture() == "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask" and orb.ring:GetWidth() == 50
 	and math.abs(orb.ring.__vertex[1] - 0.33) < 0.001 and not orb.glow[1]:IsShown() and orb:IsClampedToScreen())

@@ -24,6 +24,9 @@ local ROW_H     = 16
 local SUB_H     = 14
 local GAP       = 12
 local SUB_IN    = 16      -- a sub line's indent
+local TIME_W    = 30      -- a row's time, left of its mark, icon and text
+-- the heights and the time's width above at the Looks' text size (CC:TextH, Essentials.lua), read at layout time
+local function TH(n) return CC:TextH(n) end
 local COL_RATIO = { 1.15, 1.2, 1.25, 0.8 }   -- rez and lust, raid cooldowns, plan, dead (the mockup's grid)
 local MAX_RAID  = 10      -- raid cooldown rows, then "+N more"
 local MAX_DEAD  = 8
@@ -357,7 +360,7 @@ local function NewRow(parent)
     local row = CreateFrame("Button", nil, parent)
     row:SetHeight(ROW_H)
     row.time = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.time:SetWidth(30)
+    row.time:SetWidth(TIME_W)
     row.time:SetJustifyH("LEFT")
     row.mark = row:CreateTexture(nil, "ARTWORK")
     row.mark:SetSize(12, 12)
@@ -443,9 +446,11 @@ end
 local function LayoutRow(row, indent)
     local x = indent or 0
     if row.time:IsShown() then
+        local tw = TH(TIME_W)
         row.time:ClearAllPoints()
         row.time:SetPoint("LEFT", row, "LEFT", x, 0)
-        x = x + 32
+        row.time:SetWidth(tw)
+        x = x + tw + 2
     end
     if row.mark:IsShown() then
         row.mark:ClearAllPoints()
@@ -498,7 +503,7 @@ local function NextRow(col)
 end
 
 local function Commit(col, row, indent, h)
-    h = h or ROW_H
+    h = TH(h or ROW_H)   -- the callers give the heights at text size 1
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", col.parent, "TOPLEFT", col.x, -col.y)
     row:SetSize(col.w, h)
@@ -507,7 +512,7 @@ local function Commit(col, row, indent, h)
     col.y = col.y + h
 end
 
-local function Fits(col, h) return col.y + h <= col.limit end
+local function Fits(col, h) return col.y + TH(h) <= col.limit end
 
 local function Finish(col)
     for i = col.used + 1, #col.rows do
@@ -1207,7 +1212,9 @@ local function LayoutBoard(f, dead)
     f.dock:SetTip(loose and L["Put back on the edge"] or L["Take off the edge"])
 
     local inner = BOARD_W - 2 * PAD
-    local y = TITLE_H + 2
+    local titleH = TH(TITLE_H)   -- the title row grows with its text (the title buttons stay at its top)
+    f.bar:SetHeight(titleH)
+    local y = titleH + 2
     local bossH = BossHeight(f, inner)
     if f.boss then
         if bossH > 0 then
@@ -1237,11 +1244,11 @@ local function LayoutBoard(f, dead)
         if bars then
             bar:ClearAllPoints()
             bar:SetPoint("TOPLEFT", f, "TOPLEFT", f.cols[i].colX - 3, -y + 2)
-            bar:SetSize(f.cols[i].colW + 6, HEAD_H + 1)
+            bar:SetSize(f.cols[i].colW + 6, TH(HEAD_H) + 1)
         end
         bar:SetShown(bars)
     end
-    y = y + HEAD_H
+    y = y + TH(HEAD_H)
 
     -- in combat the board keeps the size it had: the lists stop where it ends
     local limit = f.held and (f.held - PAD) or nil

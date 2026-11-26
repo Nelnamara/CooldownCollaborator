@@ -35,6 +35,7 @@ local GAP = 2
 local NOTE_H = 18
 local SNAP = 16                                  -- a loose part dropped this close to the panel goes back
 local DOCK_TOP = 0.3                             -- a docked panel's top, as a share of the screen's height
+local PANEL_LEVEL = 10                          -- the panel's frame level (see BuildOnePanel)
 local DOCK_ROOM = 0.62                           -- the most of the screen's height a docked panel takes
 local LOOSE_TITLE = TITLE_H
 local LOOSE_PAD_B = 8                            -- `.win.loose`'s padding-bottom
@@ -58,6 +59,11 @@ local LUST_LIT = { 1, 0.6, 0.35 }
 local SCALE_MIN, SCALE_MAX, SCALE_STEP = 0.8, 1.5, 0.05   -- the gear's Size: db.panel.scale
 local TAG = "|cFF54a3ffCDC|r "
 local SCALE_KEYS = { main = "scale", essentials = "essentialsScale", lanes = "laneScale" }
+
+-- The heights above at the Looks' text size (CC:TextH, Essentials.lua), read at layout time: the title row
+-- grows with its text, and so do the headers, group labels and notes.
+local function TH(n) return CC:TextH(n) end
+local function TitleH() return PAD_T + TH(ROW_H) + 4 end   -- TITLE_H (and LOOSE_TITLE) now
 
 CC.hostedBy = CC.hostedBy or {}          -- [window key] = the frame holding it (the panel's inside or a loose part's body)
 CC.panelBuilt = CC.panelBuilt or {}      -- [part key] = the part CC.PART_BUILDERS made
@@ -231,7 +237,7 @@ local function Note(key, host, text, width)
     if n:GetParent() ~= host then n:SetParent(host) end
     n:SetFrameLevel(host:GetFrameLevel() + 4)
     n.text:SetText(text)
-    n:SetSize(width, NOTE_H)
+    n:SetSize(width, TH(NOTE_H))
     return n
 end
 
@@ -290,7 +296,7 @@ local function Body(key, host, width)
         if why then
             local n = Note(key, host, why, width or 200)
             HideOther(key, n)
-            return n, NOTE_H, 0, 1, 0
+            return n, TH(NOTE_H), 0, 1, 0
         end
         Host(key, host)
         HideOther(key, f)
@@ -321,7 +327,7 @@ local function Body(key, host, width)
     end
     local n = Note(key, host, L["Not built yet."], width2)
     HideOther(key, n)
-    return n, NOTE_H, 0, 1, 0
+    return n, TH(NOTE_H), 0, 1, 0
 end
 
 -------------------------------------------------------------------------------
@@ -752,6 +758,37 @@ function CC:BuildPanelOrb()
     return o
 end
 
+-- Where the left edge is for CDC: the screen's, or the right side of Blizzard's raid frame manager while it
+-- shows (in any group, on every client: a 22-unit tab collapsed, 222 wide open), so neither covers the other.
+local function DockLeft()
+    local m = CompactRaidFrameManager
+    if not (m and m:IsShown()) then return 0 end
+    local right = m:GetRight()
+    if not right then return 0 end
+    right = right * m:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    return math.max(0, math.floor(right + 0.5))
+end
+
+-- The panel follows the manager as it shows, hides, opens and closes (hooked once, when both exist).
+local hookedManager = false
+local function FollowRaidManager()
+    local m = CompactRaidFrameManager
+    if hookedManager or not m then return end
+    hookedManager = true
+    local function Replace()
+        if not (CC.onePanel and CC:OnePanelMode()) then return end
+        if Frozen(CC.onePanel) then
+            pending = true   -- after the fight, quietly
+            return
+        end
+        CC:PlaceOnePanel()
+    end
+    m:HookScript("OnShow", Replace)
+    m:HookScript("OnHide", Replace)
+    if type(CompactRaidFrameManager_Expand) == "function" then hooksecurefunc("CompactRaidFrameManager_Expand", Replace) end
+    if type(CompactRaidFrameManager_Collapse) == "function" then hooksecurefunc("CompactRaidFrameManager_Collapse", Replace) end
+end
+
 -- Its saved place (db.panel.orb, once dragged), else where the panel was: by the left edge under the panel's
 -- top, or a loose panel's own top left.
 function CC:PlaceOrb()
@@ -766,7 +803,16 @@ function CC:PlaceOrb()
     elseif (db.foldedFrom or db.edge) == "loose" then
         x, y = tonumber(db.x) or 40, tonumber(db.y) or -200
     else
-        x, y = 2, -(math.floor(UIParent:GetHeight() * DOCK_TOP) + 44)
+        -- where the CDC tab sits, beside the docked panel's right side: clear of the game's party and player
+        -- frames along the left edge (its old place, the panel's top left, sat on the party portraits)
+        local p = self.onePanel
+        local right = p and p:GetRight()
+        if right then
+            right = right * p:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        else
+            right = DockLeft() + (WIDTHS[db.width] or WIDTHS.normal) * s + PAD * 2 * s
+        end
+        x, y = math.floor(right + 4), -(math.floor(UIParent:GetHeight() * DOCK_TOP) + 40)
     end
     if math.abs(o:GetScale() - s) > 0.001 then o:SetScale(s) end
     o:ClearAllPoints()
@@ -819,6 +865,9 @@ end
 function CC:BuildOnePanel()
     if self.onePanel then return self.onePanel end
     local p = CreateFrame("Frame", nil, UIParent, CC.BackdropTemplate)
+    -- over the chat window's own buttons (MEDIUM, level 7) on the left edge, as it is over the chat window;
+    -- set before its children are made, which take their levels from it
+    p:SetFrameLevel(PANEL_LEVEL)
     p:SetSize(WIDTHS.normal + PAD * 2, TITLE_H + NOTE_H + PAD_B)
     self:StylePanelFrame(p, EDGE[1], EDGE[2], EDGE[3])
     p:RegisterForDrag("LeftButton")
@@ -833,6 +882,7 @@ function CC:BuildOnePanel()
     p.title = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     p.title:SetPoint("LEFT", p, "TOPLEFT", TITLE_X, -(PAD_T + ROW_H / 2))
     p.title:SetText(L["CooldownCollaborator"])
+    p.title:SetWordWrap(false)   -- cut short (never wrapped) when the title row has no room for it
     p.runs = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     p.runs:SetPoint("LEFT", p.title, "RIGHT", 8, 0)
     p.runs:SetTextColor(DIM[1], DIM[2], DIM[3])
@@ -855,6 +905,7 @@ function CC:BuildOnePanel()
     p.groups = { lead = NewGroupLabel(clip, L["LEADER"]), all = NewGroupLabel(clip, L["EVERYONE"]) }
     -- tabs (element 9): the kit's text tabs, one row that wraps, the grip at its right end
     p.strip = CC:NewTextTabs(clip)
+    p.strip.textScaled = true   -- its rows grow with the Looks' text size
     p.strip:SetFrameLevel(clip:GetFrameLevel() + 10)
     p.strip:SetOnSelect(function(key) CC:PanelPartClicked(key) end)
     p.stripGrip = SetupGrip(p.strip.grip, nil)
@@ -896,14 +947,16 @@ end
 function CC:PlaceOnePanel()
     local p = self.onePanel
     if not p then return end
+    FollowRaidManager()
     local db = self.db.panel
     local s = self:PanelScale()
     local top = math.floor(UIParent:GetHeight() * DOCK_TOP)
+    local left = DockLeft()
     local tab = self.panelEdgeTab
     tab:SetScale(s)
     tab:ClearAllPoints()
     if db.away or db.edge == "loose" then
-        tab:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, -(top + 40) / s)   -- on the screen's edge
+        tab:SetPoint("TOPLEFT", UIParent, "TOPLEFT", left / s, -(top + 40) / s)   -- on the screen's edge
     else
         tab:SetPoint("TOPLEFT", p, "TOPRIGHT", -EdgeOverlap(), -40)   -- part of the open panel's outer edge
     end
@@ -917,7 +970,7 @@ function CC:PlaceOnePanel()
     if db.edge == "loose" then
         p:SetPoint("TOPLEFT", UIParent, "TOPLEFT", (tonumber(db.x) or 40) / s, (tonumber(db.y) or -top) / s)
     else
-        p:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, -top / s)
+        p:SetPoint("TOPLEFT", UIParent, "TOPLEFT", left / s, -top / s)
     end
     -- docked, its left side is the screen's edge: no edge and no curve there, in every style (element 2)
     self:SetPanelFrameFlush(p, db.edge ~= "loose" and "left" or nil)
@@ -1110,6 +1163,27 @@ local function LayoutStrip(self, p, list, inner, frozen)
     return cur, h + 3
 end
 
+-- The title row (element 3) at the Looks' text size: as tall as its text, the name, the dim count and the
+-- title buttons centred in it. The name and count never run under the buttons: short of room the count goes
+-- first, then the name is cut short. Returns the title row's whole height (TITLE_H at text 1).
+local function LayoutTitleRow(p, width, runs)
+    local rowH = TH(ROW_H)
+    p.title:SetPoint("LEFT", p, "TOPLEFT", TITLE_X, -(PAD_T + rowH / 2))
+    p.close:SetPoint("TOPRIGHT", p, "TOPRIGHT", -TITLE_X, -(PAD_T + math.floor((rowH - ROW_H) / 2)))
+    local buttons = 0
+    for _, b in ipairs({ p.close, p.orb, p.undock, p.gear }) do buttons = buttons + (b:GetWidth() or ROW_H) + TB_GAP end
+    local room = width - TITLE_X * 2 - buttons - 2   -- the title's left to just short of the gear
+    p.title:SetWidth(0)                              -- its own width again, then measured
+    local tw = p.title:GetStringWidth() or 0
+    p.runs:SetText(runs or "")
+    local rw = (runs and runs ~= "") and (8 + (p.runs:GetStringWidth() or 0)) or 0
+    if tw + rw > room then
+        p.runs:SetText("")
+        if tw > room then p.title:SetWidth(math.max(1, room)) end
+    end
+    return PAD_T + rowH + 4
+end
+
 function CC:LayoutOnePanel()
     local p = self.onePanel
     if not p or layingOut or not self:OnePanelMode() then return end
@@ -1126,8 +1200,11 @@ function CC:LayoutOnePanel()
     if #list == 0 then
         p.empty.text:SetText(next(self.looseWindows) and L["Every part is out in its own window. Press the gear, then Put them all back."]
             or L["Everything is switched off. Press the gear to choose what the panel shows."])
-        p.empty:SetSize(inner, 30)
-        Add(p.empty, 30)
+        local emptyH = 30
+        p.empty:SetWidth(inner)
+        if self:TextScale() ~= 1 then emptyH = math.max(TH(30), math.ceil(3 + (p.empty.text:GetStringHeight() or 0) + 4)) end
+        p.empty:SetSize(inner, emptyH)
+        Add(p.empty, emptyH)
     elseif db.tabs then
         local cur, h = LayoutStrip(self, p, list, inner, frozen)
         Add(p.strip, h)
@@ -1142,7 +1219,8 @@ function CC:LayoutOnePanel()
             if key ~= "boss" then g = (part.leader or key == "timeline") and "lead" or "all" end
             if role == "lead" and g and g ~= group then
                 group = g
-                Add(p.groups[g], GROUP_H)
+                p.groups[g]:SetHeight(TH(GROUP_H))
+                Add(p.groups[g], TH(GROUP_H))
             end
             local isOpen = open[key] == true or key == self:PanelShowing()
             if key == "main" and frozen and self.hostedBy.main == p.clip then
@@ -1158,18 +1236,29 @@ function CC:LayoutOnePanel()
             self:SetHeaderBar(h, bars)
             h.badge:SetCount(self:PanelPartBadge(key))
             h.sum:SetText(isOpen and "" or self:PanelPartSummary(key))
-            Add(h, HEAD_H)
+            h:SetHeight(TH(HEAD_H))
+            h.grip:SetHeight(TH(HEAD_H))
+            Add(h, TH(HEAD_H))
             if isOpen then AddBody(key, p.clip, inner) end
         end
     end
+
+    -- the title row at the Looks' text size (the inside moves down under a taller one, never in a fight)
+    local titleH = LayoutTitleRow(p, inner + PAD * 2, self:RunsCountText())
+    if p.titleH ~= titleH and not frozen then
+        p.titleH = titleH
+        p.clip:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -titleH)
+    end
+    titleH = p.titleH or TITLE_H
+    local noteH = TH(NOTE_H)
 
     -- how tall: the contents, up to the room the screen gives (in combat, the height it had at the pull)
     local total = 0
     for i = 1, chainN do total = total + chain[i].h + (i > 1 and GAP or 0) end
     local uh = UIParent:GetHeight() / self:PanelScale()   -- the screen's height in the panel's own units
-    local room = math.floor((db.edge == "loose" and uh * 0.9 or uh * DOCK_ROOM) - TITLE_H - PAD_B)
-    local bodyH = math.max(NOTE_H, math.min(total, room))
-    if self.panelHeld then bodyH = math.max(NOTE_H, self.panelHeld - TITLE_H - PAD_B) end
+    local room = math.floor((db.edge == "loose" and uh * 0.9 or uh * DOCK_ROOM) - titleH - PAD_B)
+    local bodyH = math.max(noteH, math.min(total, room))
+    if self.panelHeld then bodyH = math.max(noteH, self.panelHeld - titleH - PAD_B) end
     local maxScroll = math.max(0, total - bodyH)
     local scroll = math.min(maxScroll, math.max(0, self.panelScroll or 0))
     self.panelScroll = scroll
@@ -1214,10 +1303,9 @@ function CC:LayoutOnePanel()
         end
     end
 
-    p.runs:SetText(self:RunsCountText())
     if not frozen then
         p:SetWidth(inner + PAD * 2)
-        if not self.panelHeld then p:SetHeight(TITLE_H + bodyH + PAD_B) end
+        if not self.panelHeld then p:SetHeight(titleH + bodyH + PAD_B) end
     end
     layingOut = false
 end
@@ -1321,6 +1409,12 @@ local SCROLL_ROOM = 8   -- the kit's thin bar (6) and its gap, beside the conten
 function CC:LayoutLoosePart(key)
     local lw = self.looseWindows[key]
     if not lw or Frozen(lw) then return end
+    -- its title row at the Looks' text size, as the panel's
+    local rowH = TH(ROW_H)
+    local titleH = TitleH()
+    lw.title:SetPoint("LEFT", lw, "TOPLEFT", TITLE_X, -(PAD_T + rowH / 2))
+    lw.close:SetPoint("TOPRIGHT", lw, "TOPRIGHT", -TITLE_X, -(PAD_T + math.floor((rowH - ROW_H) / 2)))
+    lw.scroll:SetPoint("TOPLEFT", lw, "TOPLEFT", PAD, -titleH)
     lw.title:SetText(self:PanelPartLabel(key))
     lw.badge:SetCount(self:PanelPartBadge(key))
     lw.sum:ClearAllPoints()
@@ -1338,14 +1432,14 @@ function CC:LayoutLoosePart(key)
         Shown(f, true)
         if not width then w = math.max(120, (f:GetWidth() or 0) * s) end
     end
-    h = h or NOTE_H
+    h = h or TH(NOTE_H)
     local over = h > LOOSE_MAX
     local view = over and LOOSE_MAX or h
     local sw = w + (over and SCROLL_ROOM or 0)
     lw.scroll:SetSize(sw, view)
     lw.scroll:SetContentHeight(h)
     lw.scrolls = over
-    lw:SetSize(sw + PAD * 2, LOOSE_TITLE + view + LOOSE_PAD_B)
+    lw:SetSize(sw + PAD * 2, titleH + view + LOOSE_PAD_B)
 end
 
 -- A loose part's close button: the part goes off for this role (the panel's gear, or Settings, turns it on
@@ -2023,7 +2117,11 @@ hooksecurefunc(CC, "ResetWindow", function(self, w)
     if w and self:WindowHosted(w.key) then self:RefreshOnePanel(true) end
 end)
 
--- The Looks changed (Settings > Display > Looks): lay the panel and its loose parts out again (header bars,
--- the new font's widths).
-CC:OnLookChanged(function() CC:RefreshOnePanel(true) end)
+-- The Looks changed (Settings > Display > Looks): every window lays itself out again at the new text size (in
+-- the panel, in a loose part or on its own), then the panel and its loose parts (header bars, the new font's
+-- widths and heights). ApplyLook runs this only out of combat.
+CC:OnLookChanged(function()
+    for _, w in ipairs(CC.WINDOWS or {}) do CC:RefreshView(w.refresh or "RefreshRows") end
+    CC:RefreshOnePanel(true)
+end)
 

@@ -38,6 +38,8 @@ local ICON_GAP     = 5
 local MAX_ICONS    = 30
 local FLASH_TIME   = 1.2   -- a ready flash: two green pulses
 local ASK_BUTTON   = 44    -- the Asks tab's Cast button (40 px) and its gap
+-- the heights above at the Looks' text size (CC:TextH, Essentials.lua), read at layout time
+local function TH(n) return CC:TextH(n) end
 local ASK_PINK     = "|cffff80ff"   -- Second Wind's accent, 1, 0.5, 1
 
 local GREEN = { 0.30, 1.00, 0.30 }
@@ -783,6 +785,7 @@ function CC:BuildUI()
     local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     title:SetPoint("LEFT", frame, "TOPLEFT", TITLE_X, -(TITLE_TOP + TITLE_ROW / 2))
     title:SetText(L["CooldownCollaborator"])
+    title:SetWordWrap(false)   -- cut short (never wrapped) when the title row has no room for it
     self.titleText = title
 
     local runs = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -846,6 +849,7 @@ function CC:BuildUI()
     -- the tabs (Group / teams / Guild / Asks): the kit's text tabs (RL6_SPEC element 9), no grip here
     local strip = CC:NewTextTabs(frame)
     strip.grip:Hide()
+    strip.textScaled = true   -- its rows grow with the Looks' text size
     strip:SetOnSelect(function(key) CC:SetPanelTab(key) end)
     strip:Hide()
     self.tabStrip = strip
@@ -871,6 +875,27 @@ function CC:BuildUI()
 
     self:UpdateLock()
     self:LayoutBlock()
+end
+
+-- The title and its count never run under Post and the title buttons (a large Looks text size): short of room
+-- the count goes first, then the title is cut short. Out of the way while the one panel holds the window.
+function CC:FitPanelTitle()
+    local frame, title, runs = self.frame, self.titleText, self.runsText
+    if not (frame and title and runs) then return end
+    -- the row's right end, close to the left: close, the gear (Separate), Post
+    local right = TITLE_X
+    for _, b in ipairs({ self.closeButton, self.panelGearButton, self.postButton }) do
+        if b and b:IsShown() then right = right + (b:GetWidth() or 18) + TB_GAP end
+    end
+    local room = (frame:GetWidth() or FRAME_WIDTH) - TITLE_X - right - 2
+    title:SetWidth(0)   -- its own width again, then measured
+    local tw = title:GetStringWidth() or 0
+    local text = runs:GetText() or ""
+    local rw = text ~= "" and (8 + (runs:GetStringWidth() or 0)) or 0
+    if tw + rw > room then
+        runs:SetText("")
+        if tw > room then title:SetWidth(math.max(1, room)) end
+    end
 end
 
 -- Shows the back-to-one-panel button in Separate, hides it in the panel (Post moves up to close). A fight
@@ -938,14 +963,14 @@ end
 -- looks: "row" (28 px, one column), "cell" (22 px, two columns), "fold" (20 px
 -- folded ready line), "foldcell" (22 px), "guild" (22 px), "head", "more".
 local function PlaceParts(line, look, width, badge)
-    local key = look .. ":" .. width .. (badge and ":b" or "")
+    local key = look .. ":" .. width .. (badge and ":b" or "") .. ":" .. CC:TextScale()
     if line.look == key then return end
     line.look = key
     for _, part in ipairs({ line.classBar, line.icon, line.badge, line.nameText, line.spellText, line.ownersText,
         line.timeText, line.headText, line.fx }) do
         part:ClearAllPoints()
     end
-    local tall = look == "row" and ROW_HEIGHT or ((look == "fold" or look == "more") and FOLD_HEIGHT) or CELL_HEIGHT
+    local tall = look == "row" and TH(ROW_HEIGHT) or ((look == "fold" or look == "more") and TH(FOLD_HEIGHT)) or TH(CELL_HEIGHT)
     line.classBar:SetSize(3, tall - 4)
     line.classBar:SetPoint("LEFT", line, "LEFT", 0, 0)
     line.timeText:SetPoint("RIGHT", line, "RIGHT", -2, 0)
@@ -1177,35 +1202,35 @@ function CC:LayoutLines(top, data)
                 local idx = col == 0 and (i - 1) or (i - perColumn - 1)
                 local line = take()
                 show(line, list[i], cellW)
-                Place(line, PADDING + col * (cellW + COLUMN_GAP), y + idx * CELL_HEIGHT, cellW, CELL_HEIGHT)
+                Place(line, PADDING + col * (cellW + COLUMN_GAP), y + idx * TH(CELL_HEIGHT), cellW, TH(CELL_HEIGHT))
             end
-            y = y + perColumn * CELL_HEIGHT
+            y = y + perColumn * TH(CELL_HEIGHT)
         end
         cells(cooling, showCooling, function(line, row, w) ShowCooldownRow(line, row, "cell", w) end)
         if showReady > 0 then
             local head = take()
             ShowTextLine(head, "head", L["Ready"], GREEN, inner)
-            Place(head, PADDING, y, inner, HEAD_HEIGHT)
-            y = y + HEAD_HEIGHT
+            Place(head, PADDING, y, inner, TH(HEAD_HEIGHT))
+            y = y + TH(HEAD_HEIGHT)
             cells(ready, showReady, function(line, item, w) ShowReadyLine(line, item, "foldcell", w) end)
         end
     else
         for i = 1, showCooling do
             local line = take()
             ShowCooldownRow(line, cooling[i], "row", inner)
-            Place(line, PADDING, y, inner, ROW_HEIGHT)
-            y = y + ROW_HEIGHT
+            Place(line, PADDING, y, inner, TH(ROW_HEIGHT))
+            y = y + TH(ROW_HEIGHT)
         end
         if showReady > 0 then
             local head = take()
             ShowTextLine(head, "head", L["Ready"], GREEN, inner)
-            Place(head, PADDING, y, inner, HEAD_HEIGHT)
-            y = y + HEAD_HEIGHT
+            Place(head, PADDING, y, inner, TH(HEAD_HEIGHT))
+            y = y + TH(HEAD_HEIGHT)
             for i = 1, showReady do
                 local line = take()
                 ShowReadyLine(line, ready[i], "fold", inner)
-                Place(line, PADDING, y, inner, FOLD_HEIGHT)
-                y = y + FOLD_HEIGHT
+                Place(line, PADDING, y, inner, TH(FOLD_HEIGHT))
+                y = y + TH(FOLD_HEIGHT)
             end
         end
     end
@@ -1213,8 +1238,8 @@ function CC:LayoutLines(top, data)
     if hiddenCooling + hiddenReady > 0 then
         local more = take()
         ShowTextLine(more, "more", MoreText(hiddenCooling, hiddenReady), MUTED, inner)
-        Place(more, PADDING, y, inner, MORE_HEIGHT)
-        y = y + MORE_HEIGHT
+        Place(more, PADDING, y, inner, TH(MORE_HEIGHT))
+        y = y + TH(MORE_HEIGHT)
     end
     for i = n + 1, #lines do
         lines[i]:Hide()
@@ -1314,8 +1339,8 @@ function CC:LayoutIcons(top, data)
     if #list > show then
         n = 1
         ShowTextLine(lines[1], "more", string.format(L["+%d more"], #list - show), MUTED, FRAME_WIDTH - PADDING * 2)
-        Place(lines[1], PADDING, y, FRAME_WIDTH - PADDING * 2, MORE_HEIGHT)
-        y = y + MORE_HEIGHT
+        Place(lines[1], PADDING, y, FRAME_WIDTH - PADDING * 2, TH(MORE_HEIGHT))
+        y = y + TH(MORE_HEIGHT)
     end
     for i = n + 1, #lines do
         lines[i]:Hide()
@@ -1346,8 +1371,8 @@ function CC:LayoutGuild(top)
     local n = 1
     ShowTextLine(lines[1], "head", string.format(L["Outside your group: %d run it"], runners), HEAD, inner)
     lines[1].divider:Hide()
-    Place(lines[1], PADDING, y, inner, HEAD_HEIGHT)
-    y = y + HEAD_HEIGHT
+    Place(lines[1], PADDING, y, inner, TH(HEAD_HEIGHT))
+    y = y + TH(HEAD_HEIGHT)
     local show = math.min(#rows, MAX_LINES)
     for i = 1, show do
         local row = rows[i]
@@ -1376,14 +1401,14 @@ function CC:LayoutGuild(top)
             line.timeText:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
         end
         line.timeText:Show()
-        Place(line, PADDING, y, inner, CELL_HEIGHT)
-        y = y + CELL_HEIGHT
+        Place(line, PADDING, y, inner, TH(CELL_HEIGHT))
+        y = y + TH(CELL_HEIGHT)
     end
     if #rows > show then
         n = n + 1
         ShowTextLine(lines[n], "more", string.format(L["+%d more"], #rows - show), MUTED, inner)
-        Place(lines[n], PADDING, y, inner, MORE_HEIGHT)
-        y = y + MORE_HEIGHT
+        Place(lines[n], PADDING, y, inner, TH(MORE_HEIGHT))
+        y = y + TH(MORE_HEIGHT)
     end
     for i = n + 1, #lines do
         lines[i]:Hide()
@@ -1509,8 +1534,8 @@ function CC:LayoutAsks(top)
                 line.timeText:SetText("\195\151" .. (g.count or #(g.askers or {})))
                 line.timeText:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
                 line.timeText:Show()
-                Place(line, PADDING, y, inner, FOLD_HEIGHT)
-                y = y + FOLD_HEIGHT
+                Place(line, PADDING, y, inner, TH(FOLD_HEIGHT))
+                y = y + TH(FOLD_HEIGHT)
             else
                 local req = item.req
                 local c = ClassColor(req.class)
@@ -1523,7 +1548,7 @@ function CC:LayoutAsks(top)
                 line.timeText:SetText(Waited(req))
                 line.timeText:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
                 line.timeText:Show()
-                local h = first and ROW_HEIGHT or CELL_HEIGHT
+                local h = first and TH(ROW_HEIGHT) or TH(CELL_HEIGHT)
                 Place(line, PADDING, y, inner, h)
                 y = y + h
             end
@@ -1532,8 +1557,8 @@ function CC:LayoutAsks(top)
     if hidden > 0 then
         n = n + 1
         ShowTextLine(lines[n], "more", string.format(L["+%d more"], hidden), MUTED, inner)
-        Place(lines[n], PADDING, y, inner, MORE_HEIGHT)
-        y = y + MORE_HEIGHT
+        Place(lines[n], PADDING, y, inner, TH(MORE_HEIGHT))
+        y = y + TH(MORE_HEIGHT)
     end
     for i = n + 1, #lines do
         lines[i]:Hide()
@@ -1563,7 +1588,13 @@ function CC:RefreshRows()
     self.lustText:SetText(self:NextLustText())
 
     self:HookAsks()
-    local top = TITLE_HEIGHT + self:LayoutTabs(TITLE_HEIGHT)
+    -- the title row at the Looks' text size: its text centred in it, the title buttons too
+    local titleRow = TH(TITLE_ROW)
+    local titleH = TITLE_HEIGHT - TITLE_ROW + titleRow
+    self.frame.ccChromeH = titleH   -- what the one panel hides of its top
+    self.titleText:SetPoint("LEFT", self.frame, "TOPLEFT", TITLE_X, -(TITLE_TOP + titleRow / 2))
+    self.closeButton:SetPoint("TOPRIGHT", self.frame, "TOPRIGHT", -TITLE_X, -(TITLE_TOP + math.floor((titleRow - TITLE_ROW) / 2)))
+    local top = titleH + self:LayoutTabs(titleH)
     local tab = self:PanelTab()
     local y, shown, data
     if tab == "guild" then
@@ -1590,10 +1621,15 @@ function CC:RefreshRows()
         self.emptyLabel:ClearAllPoints()
         self.emptyLabel:SetPoint("TOP", self.frame, "TOP", 0, -(top + 8))
         y = top + EMPTY_HEIGHT
+        if self:TextScale() ~= 1 then
+            -- another text size: as tall as the wrapped note is now, at least the room scaled
+            y = top + math.max(TH(EMPTY_HEIGHT), math.ceil(8 + (self.emptyLabel:GetStringHeight() or 0) + 5))
+        end
     end
     self.emptyLabel:SetShown(empty)
     if tab == "asks" then y = y + ASK_BUTTON end   -- room for the Cast button at the foot
     self.frame:SetHeight(y + PADDING)
+    self:FitPanelTitle()
     self:AnimatePanel()
 
     -- In a group it opens by itself, unless the player closed it (R19); with "only in combat" or

@@ -449,10 +449,8 @@ sl:SetValue(3)
 check("slider: clamps to its max, no set() from code", sl:GetValue() == 1.5 and sets == 0)
 sl:SetValue(1.03)
 check("slider: on the step", sl:GetValue() == 1.05, sl:GetValue())
-sl:GetScript("OnMouseWheel")(sl, 1)
-check("slider: the wheel steps it and sets", Close(val, 1.1) and sets == 1 and sl.valueText:GetText() == "110%")
-for _ = 1, 20 do sl:GetScript("OnMouseWheel")(sl, -1) end
-check("slider: the wheel stops at its min", Close(val, 0.8) and sl:GetValue() == 0.8)
+-- no wheel, as the game's sliders: a page scrolled under the pointer never changes one (simulator check, 25 Nov)
+check("slider: takes no mouse wheel", sl:GetScript("OnMouseWheel") == nil and sets == 0)
 local tr = STUB_RECT(sl.track)
 CURSOR_X, CURSOR_Y = tr[3] + 50, (tr[2] + tr[4]) / 2
 STUB_MOUSE_UP = false

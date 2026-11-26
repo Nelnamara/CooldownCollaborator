@@ -28,6 +28,9 @@ local TOP_PROVIDERS = 3      -- provider lines per heading; the rest share one l
 local STONE_WARN    = 300    -- a Soulstone with less than this left gets its own line
 local FLASH_TIME    = 1.2    -- FlashEssentialsFor: two green flashes
 local PIP, PIP_STEP = 10, 13 -- a pip and the room it takes
+local DEF_X         = 74     -- the Defensives pips, right of their label
+-- the bar's heights at the Looks' text size (CC:TextH, below), read when it lays out
+local function TH(n) return CC:TextH(n) end
 
 -- the board's colours
 local COLORS = {
@@ -280,6 +283,26 @@ end
 
 -- ElvUI loaded: its skin, and the Looks choices are off (Settings says so).
 function CC:LookSkinned() return self:AddOnIsLoaded("ElvUI") end
+
+-- The Looks' text size as the windows' layouts read it: the multiplier ApplyLookFonts gives the styled windows'
+-- lines, so exactly 1 under ElvUI (it leaves their fonts alone there). While a Looks change waits out a fight
+-- the fonts keep their old size, and so does this.
+local textShown   -- the size ApplyLook last gave the fonts
+function CC:TextScale()
+    if self:LookSkinned() then return 1 end
+    if self.lookPending and textShown then return textShown end
+    local saved = self.db and type(self.db.look) == "table" and self.db.look.text
+    if type(saved) == "number" then return Clamp(saved, 0.8, 1.4) end
+    return self:LookOptions().text
+end
+
+-- A layout's height, line step or text width at the Looks' text size: base x CC:TextScale(), rounded up (base
+-- itself at 1). Read at layout time, never kept from file load.
+function CC:TextH(base)
+    local s = self:TextScale()
+    if s == 1 then return base end
+    return math.ceil(base * s - 0.001)
+end
 
 local function ClassRGB()
     local ok, _, class = pcall(UnitClass, "player")
@@ -859,6 +882,7 @@ function CC:ApplyLook()
     end
     self.lookPending = nil
     local o = self:LookOptions()
+    textShown = o.text
     if not self:AddOnIsLoaded("ElvUI") then
         for f, _ in pairs(styled) do
             if f.cdcLook then Render(f, o) end
@@ -1320,10 +1344,8 @@ function CC:NewSlider(parent, width, label, min, max, step, get, set, fmt)
     end)
     s.track:SetScript("OnMouseUp", function() s:StopDrag() end)
     s:SetScript("OnHide", function(wd) wd:StopDrag() end)
-    s:EnableMouseWheel(true)
-    s:SetScript("OnMouseWheel", function(wd, delta)
-        wd:SetValue(wd.value + (delta or 0) * (wd.step or (wd.max - wd.min) / 20), true)
-    end)
+    -- no mouse wheel, as the game's sliders: the wheel scrolls the page under it (Settings' Looks), and a
+    -- slider passing under the pointer while it scrolls must not change (the simulator check, 25 Nov)
     function s.Restyle(wd)
         DrawBox(wd.railBox)
         DrawBox(wd.thumbBox)
@@ -1622,6 +1644,10 @@ function CC:NewTextTabs(parent)
     function s.SetOnSelect(wd, fn) wd.onSelect = fn end
     function s.Layout(wd, width)
         width = width or wd:GetWidth() or 100
+        -- a strip in a styled window (wd.textScaled: the panel's, the main panel's) grows with the Looks' text
+        -- size, as its tabs' text does; Settings' strips keep theirs, as their text does
+        local tabH = wd.textScaled and CC:TextH(TAB_H) or TAB_H
+        wd.grip:SetHeight(tabH)
         local gripRoom = wd.grip:IsShown() and (16 + TAB_GAP) or 0
         local x, row = 0, 0
         for i = 1, #wd.list do
@@ -1631,15 +1657,15 @@ function CC:NewTextTabs(parent)
             if x > 0 and x + w > room then
                 x, row = 0, row + 1
             end
-            t:SetWidth(w)
+            t:SetSize(w, tabH)
             t:ClearAllPoints()
-            t:SetPoint("TOPLEFT", wd, "TOPLEFT", x, -row * (TAB_H + TAB_GAP))
+            t:SetPoint("TOPLEFT", wd, "TOPLEFT", x, -row * (tabH + TAB_GAP))
             x = x + w + TAB_GAP
         end
         wd.grip:ClearAllPoints()
         wd.grip:SetPoint("TOPRIGHT", wd, "TOPRIGHT", 0, 0)
         wd.rows = row + 1
-        local h = wd.rows * TAB_H + row * TAB_GAP + 1
+        local h = wd.rows * tabH + row * TAB_GAP + 1
         wd:SetSize(width, h)
         return h
     end
@@ -2147,7 +2173,7 @@ function Painters.heading(line, m)
         line.timeText:SetTextColor(COLORS.tipGrey[1], COLORS.tipGrey[2], COLORS.tipGrey[3])
     end
     line.timeText:SetShown(m.noCharges or m.timeText ~= nil)
-    return LINE_HEIGHT
+    return TH(LINE_HEIGHT)
 end
 
 -- provider: class bar, icon, name, time (or DEAD / OFFLINE), "?" when guessed
@@ -2212,6 +2238,7 @@ function Painters.provider(line, m)
     if greyed then c = COLORS.greyed end
     Paint(line.classBar, c)
     if data then line.icon:SetTexture(data.icon) end
+    line.classBar:SetHeight(TH(LINE_HEIGHT) - 4)
     line.icon:SetDesaturated(greyed)
     if greyed then line.icon:SetVertexColor(0.55, 0.55, 0.55) else line.icon:SetVertexColor(1, 1, 1) end
     line.nameText:SetText(CC:ShortName(entry.name))
@@ -2241,7 +2268,7 @@ function Painters.provider(line, m)
     line.qmark:SetShown(q)
     line.qText:SetShown(q)
     line.flash:Hide()
-    return LINE_HEIGHT
+    return TH(LINE_HEIGHT)
 end
 
 -- text: one line of coloured text ("+N more", "You're the Battle Rez", Soulstones)
@@ -2263,7 +2290,7 @@ function Painters.text(line, m)
     line.text:SetTextColor(c[1], c[2], c[3])
     line.cap, line.folded = m.cap, m.folded
     line.flash:Hide()
-    return LINE_HEIGHT
+    return TH(LINE_HEIGHT)
 end
 
 -- banner: the ready check or pull countdown summary, two lines
@@ -2290,12 +2317,12 @@ function Painters.banner(line, m)
     if m.cooling ~= "" then
         line.second:SetText(string.format(L["cooling: %s"], m.cooling))
         line.second:Show()
-        line:SetHeight(38)
-        return 38
+        line:SetHeight(TH(38))
+        return TH(38)
     end
     line.second:Hide()
-    line:SetHeight(LINE_HEIGHT)
-    return LINE_HEIGHT
+    line:SetHeight(TH(LINE_HEIGHT))
+    return TH(LINE_HEIGHT)
 end
 
 -- bars: the lust buff on you and the Sated debuff, each with its time
@@ -2368,13 +2395,14 @@ function Painters.bars(line, m)
         if info then
             bar:ClearAllPoints()
             bar:SetPoint("TOPLEFT", line, "TOPLEFT", 6, y)
+            bar:SetHeight(TH(16))
             bar:SetStatusBarColor(info.color[1], info.color[2], info.color[3], 1)
             bar.icon:SetTexture(info.icon)
             bar.label:SetText(info.label)
             bar.spellID = info.spellID
             FillTimerBar(bar, info, now)
             bar:Show()
-            y = y - 20
+            y = y - TH(20)
         else
             bar:Hide()
         end
@@ -2451,7 +2479,7 @@ function Makers.defensives()
     line.label:SetPoint("TOPLEFT", line, "TOPLEFT", 4, -4)
     line.label:SetText(L["Defensives"])
     line.pipHolder = NewPips(line)
-    line.pipHolder:SetPoint("TOPLEFT", line, "TOPLEFT", 74, -5)
+    line.pipHolder:SetPoint("TOPLEFT", line, "TOPLEFT", DEF_X, -5)
     line.flash = line:CreateTexture(nil, "BACKGROUND")
     line.flash:SetAllPoints(line)
     Paint(line.flash, COLORS.glow)
@@ -2482,9 +2510,12 @@ end
 function Painters.defensives(line, m)
     local pips = {}
     for i, d in ipairs(m.list) do pips[i] = { lit = d.state == "ready" } end
-    local perRow = math.floor((INNER_WIDTH - 78) / PIP_STEP)
+    local defX = TH(DEF_X)
+    line.pipHolder:ClearAllPoints()
+    line.pipHolder:SetPoint("TOPLEFT", line, "TOPLEFT", defX, -5)
+    local perRow = math.floor((INNER_WIDTH - defX - 4) / PIP_STEP)
     local rows = SetPips(line.pipHolder, pips, perRow)
-    local height = LINE_HEIGHT + (rows - 1) * PIP_STEP
+    local height = TH(LINE_HEIGHT) + (rows - 1) * PIP_STEP
     line:SetHeight(height)
     line.flash:Hide()
     return height
@@ -2517,7 +2548,7 @@ function Painters.strip(line, m)
         local c = item.ok and COLORS.ok or COLORS.bad
         btn.text:SetText(string.format("%s %d/%d", item.label, item.have, item.total))
         btn.text:SetTextColor(c[1], c[2], c[3])
-        btn:SetWidth((btn.text:GetStringWidth() or 60) + 2)
+        btn:SetSize((btn.text:GetStringWidth() or 60) + 2, TH(LINE_HEIGHT))
         btn:ClearAllPoints()
         btn:SetPoint("LEFT", line, "LEFT", x, 0)
         btn.countKey = item.key
@@ -2525,7 +2556,7 @@ function Painters.strip(line, m)
         x = x + (btn.text:GetStringWidth() or 60) + 14
     end
     for i = #m.items + 1, #line.parts do line.parts[i]:Hide() end
-    return LINE_HEIGHT
+    return TH(LINE_HEIGHT)
 end
 
 -- count: one buff count per line, its label left and "31/40" right
@@ -2550,7 +2581,7 @@ function Painters.count(line, m)
     line.right:SetText(string.format("%d/%d", m.item.have, m.item.total))
     line.right:SetTextColor(rc[1], rc[2], rc[3])
     line.button.countKey = m.item.key
-    return LINE_HEIGHT
+    return TH(LINE_HEIGHT)
 end
 
 -------------------------------------------------------------------------------
@@ -3187,7 +3218,9 @@ function CC:RefreshEssentials()
     local used, shown = {}, {}
     self.essentialsRezBtn:Hide()
 
-    local y = TITLE_HEIGHT
+    local titleH = TH(TITLE_HEIGHT)
+    self.essentialsFrame.ccChromeH = titleH   -- what the one panel hides of its top (the title row)
+    local y = titleH
     for _, m in ipairs(model) do
         local line = Acquire(self, m.kind, used)
         line.model = m
@@ -3203,7 +3236,7 @@ function CC:RefreshEssentials()
         for i = (used[kind] or 0) + 1, #pool do pool[i]:Hide() end
     end
     self.essentialsShown = shown
-    self.essentialsFrame:SetHeight(math.max(y + 2, TITLE_HEIGHT + LINE_HEIGHT))
+    self.essentialsFrame:SetHeight(math.max(y + 2, titleH + TH(LINE_HEIGHT)))
     if self.essentialsFlash then self:StepEssentialsFlash() end
     if self.buffMissingFrame and self.buffMissingFrame:IsShown() then self:FillBuffMissing() end
 

@@ -17,6 +17,10 @@ local ICON = 13
 local MAX_ROWS, MAX_MARKS = 16, 6
 local HEAD_H, AXIS_H, LEGEND_H = 14, 12, 26
 local MARK = 8
+local LEGEND_STEP = 12      -- the legend's second row
+-- the heights above at the Looks' text size (CC:TextH, Essentials.lua), read at layout time; the track, icons and
+-- diamonds keep their size, centred in a taller row
+local function TH(n) return CC:TextH(n) end
 
 local GOLD = { 1, 0.82, 0 }
 local RED = { 0.95, 0.3, 0.25 }
@@ -136,33 +140,35 @@ local function HideRow(r)
 end
 
 local function Fill(part, r, e, i, offset, trackW, inFight)
-    local y = HEAD_H + AXIS_H + 2 + (i - 1) * ROW_H
+    local rowH = TH(ROW_H)
+    local y = TH(HEAD_H) + TH(AXIS_H) + 2 + (i - 1) * rowH
+    local mid = (rowH - ROW_H) / 2   -- the track and icon, centred in a taller row (0 at text size 1)
     local x0 = PAD + LABEL_W
     local c = CC.ClassColors[e.class] or CC.ClassColors.UNKNOWN
     r.icon:ClearAllPoints()
-    r.icon:SetPoint("TOPLEFT", part, "TOPLEFT", PAD, -(y + 1))
+    r.icon:SetPoint("TOPLEFT", part, "TOPLEFT", PAD, -(y + 1 + math.floor(mid)))
     r.icon:SetTexture(e.data.icon)
     r.icon:SetDesaturated(e.gone)
     r.icon:Show()
     r.name:ClearAllPoints()
-    r.name:SetPoint("LEFT", part, "TOPLEFT", PAD + ICON + 4, -(y + ROW_H / 2))
+    r.name:SetPoint("LEFT", part, "TOPLEFT", PAD + ICON + 4, -(y + rowH / 2))
     r.name:SetWidth(LABEL_W - ICON - 6)
     r.name:SetText(CC:ShortName(e.name))
     if e.gone then r.name:SetTextColor(0.5, 0.5, 0.5) else r.name:SetTextColor(c[1], c[2], c[3]) end
     r.name:Show()
     r.track:ClearAllPoints()
-    r.track:SetPoint("TOPLEFT", part, "TOPLEFT", x0, -(y + 2.5))
+    r.track:SetPoint("TOPLEFT", part, "TOPLEFT", x0, -(y + 2.5 + mid))
     r.track:SetSize(trackW, TRACK_H)
     r.track:Show()
     local w = math.min(e.remaining, SPAN) / SPAN * trackW
     r.cool:ClearAllPoints()
     r.cool:SetVertexColor(COOL[1], COOL[2], COOL[3], 1)
-    r.cool:SetPoint("TOPLEFT", part, "TOPLEFT", x0, -(y + 3.5))
+    r.cool:SetPoint("TOPLEFT", part, "TOPLEFT", x0, -(y + 3.5 + mid))
     r.cool:SetSize(math.max(0.01, w), TRACK_H - 2)
     r.cool:SetShown(w > 0)
     r.ready:ClearAllPoints()
     r.ready:SetVertexColor(READY[1], READY[2], READY[3], 0.32)
-    r.ready:SetPoint("TOPLEFT", part, "TOPLEFT", x0 + w, -(y + 3.5))
+    r.ready:SetPoint("TOPLEFT", part, "TOPLEFT", x0 + w, -(y + 3.5 + mid))
     r.ready:SetSize(math.max(0.01, trackW - w), TRACK_H - 2)
     r.ready:SetShown(w < trackW)
     -- the game's own view of a use coming up in this fight (Plan.lua) also turns a diamond red
@@ -176,7 +182,7 @@ local function Fill(part, r, e, i, offset, trackW, inFight)
             local col = (e.gone or gameLate or e.remaining > at) and RED or GOLD
             m:SetColorTexture(col[1], col[2], col[3], 1)
             m:ClearAllPoints()
-            m:SetPoint("CENTER", part, "TOPLEFT", x0 + at / SPAN * trackW, -(y + ROW_H / 2))
+            m:SetPoint("CENTER", part, "TOPLEFT", x0 + at / SPAN * trackW, -(y + rowH / 2))
             m:Show()
         end
     end
@@ -188,38 +194,48 @@ local function Refresh(part, width)
     width = width or part.width or 300
     part.width = width
     local trackW = math.max(60, width - LABEL_W - PAD * 2)
-    if part.laidWidth ~= width then
-        part.laidWidth = width
+    local headH, axisH, rowH = TH(HEAD_H), TH(AXIS_H), TH(ROW_H)
+    local laid = width .. ":" .. headH
+    if part.laidWidth ~= laid then
+        part.laidWidth = laid
         local x0, ax = PAD + LABEL_W, part.axis
         for _, fs in ipairs(ax) do fs:ClearAllPoints() end
-        ax[1]:SetPoint("TOPLEFT", part, "TOPLEFT", x0, -HEAD_H)
-        ax[2]:SetPoint("TOP", part, "TOPLEFT", x0 + trackW / 3, -HEAD_H)
-        ax[3]:SetPoint("TOP", part, "TOPLEFT", x0 + trackW * 2 / 3, -HEAD_H)
-        ax[4]:SetPoint("TOPRIGHT", part, "TOPLEFT", x0 + trackW, -HEAD_H)
+        ax[1]:SetPoint("TOPLEFT", part, "TOPLEFT", x0, -headH)
+        ax[2]:SetPoint("TOP", part, "TOPLEFT", x0 + trackW / 3, -headH)
+        ax[3]:SetPoint("TOP", part, "TOPLEFT", x0 + trackW * 2 / 3, -headH)
+        ax[4]:SetPoint("TOPRIGHT", part, "TOPLEFT", x0 + trackW, -headH)
     end
     local _, plan, boss, difficulty = CC:FightPlan()
     local n = math.min(Gather(CC, plan, boss, difficulty), MAX_ROWS)
     local offset = CC:FightTime()
     part.header:SetText(offset and string.format(L["%s in"], CC:LookClock(offset)) or L["before the pull"])
     part.axis[1]:SetText(offset and L["now"] or L["pull"])
+    -- the ruler's middle marks step aside when the text is too wide for a third of the track (a large text
+    -- size on a narrow panel): the start and the end stay
+    local aw = {}
+    for k = 1, 4 do aw[k] = part.axis[k]:GetStringWidth() or 0 end
+    local third = trackW / 3
+    local crowded = third < aw[1] + aw[2] / 2 + 6 or third < (aw[2] + aw[3]) / 2 + 6 or third < aw[3] / 2 + aw[4] + 6
+    part.axis[2]:SetShown(not crowded)
+    part.axis[3]:SetShown(not crowded)
     for i = 1, MAX_ROWS do
         if i <= n then Fill(part, part.rows[i], entries[i], i, offset or 0, trackW, offset ~= nil)
         else HideRow(part.rows[i]) end
     end
     part.count = n
-    local h = HEAD_H + AXIS_H + 2 + math.max(n, 1) * ROW_H + 4
+    local h = headH + axisH + 2 + math.max(n, 1) * rowH + 4
     part.empty:ClearAllPoints()
-    part.empty:SetPoint("TOPLEFT", part, "TOPLEFT", PAD, -(HEAD_H + AXIS_H + 4))
+    part.empty:SetPoint("TOPLEFT", part, "TOPLEFT", PAD, -(headH + axisH + 4))
     part.empty:SetShown(n == 0)
     local half = math.floor((width - PAD * 2) / 2)
     for k, item in ipairs(part.legend) do
         local col, row = (k - 1) % 2, math.floor((k - 1) / 2)
         item.swatch:ClearAllPoints()
-        item.swatch:SetPoint("TOPLEFT", part, "TOPLEFT", PAD + col * half, -(h + row * 12 + 3))
+        item.swatch:SetPoint("TOPLEFT", part, "TOPLEFT", PAD + col * half, -(h + row * TH(LEGEND_STEP) + 3 + math.floor((TH(LEGEND_STEP) - LEGEND_STEP) / 2)))
         item.text:ClearAllPoints()
         item.text:SetPoint("LEFT", item.swatch, "RIGHT", 4, 0)
     end
-    h = h + LEGEND_H
+    h = h + TH(LEGEND_H)
     part:SetHeight(h)
     return h
 end

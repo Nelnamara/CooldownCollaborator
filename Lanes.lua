@@ -25,6 +25,10 @@ local ROW_HEIGHT  = 20   -- the ready row
 local LABEL_ROOM  = 15   -- the next lane's name sits in this gap
 local TOP         = 20
 local BOTTOM      = 5
+-- the room for the lanes' names and the ready row at the Looks' text size (CC:TextH, Essentials.lua), read at
+-- layout time; the ready row never gets shorter than its icons
+local function TH(n) return CC:TextH(n) end
+local function ReadyRowH() return math.max(READY_SIZE, TH(ROW_HEIGHT)) end
 
 local READY_RGB = { 0.30, 1.00, 0.30 }
 local GOLD_RGB  = { 1.00, 0.82, 0.00 }
@@ -272,10 +276,10 @@ end
 -------------------------------------------------------------------------------
 
 local function LaneFrameHeight(laneHeights)
-    local y = TOP
+    local y = TH(TOP)
     for i, h in ipairs(laneHeights) do
-        y = y + h + 1 + ROW_HEIGHT
-        if i < #laneHeights then y = y + LABEL_ROOM end
+        y = y + h + 1 + ReadyRowH()
+        if i < #laneHeights then y = y + TH(LABEL_ROOM) end
     end
     return y + BOTTOM
 end
@@ -368,13 +372,15 @@ end
 -- Lanes top down, each with its ready row under it; the frame as tall as they are.
 function CC:LayoutLanes(heights)
     local f = self.laneFrame
-    local y = TOP
+    local y = TH(TOP)
+    local rowH, labelRoom = ReadyRowH(), TH(LABEL_ROOM)
     for i, capKey in ipairs(CC.CAPABILITY_ORDER) do
         local lane = self.lanes[capKey]
         lane:SetHeight(heights[i])
         lane:ClearAllPoints()
         lane:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -y)
-        y = y + heights[i] + 1 + ROW_HEIGHT + LABEL_ROOM
+        lane.readyRow:SetHeight(rowH)
+        y = y + heights[i] + 1 + rowH + labelRoom
     end
     f:SetHeight(LaneFrameHeight(heights))
 end

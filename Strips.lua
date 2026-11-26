@@ -17,9 +17,11 @@ local EXT_TILE, EXT_GAP, EXT_COLS, EXT_ROWS = 46, 8, 5, 4
 local MANA_TILE, MANA_GAP = 64, 14
 local ICON = 28
 local TITLE_H, PAD_TOP, PAD_BOTTOM, PAD_SIDE, ROW_GAP = 20, 6, 7, 7, 6
-local EXT_TILE_H = ICON + 3 + 12
-local MANA_TILE_H = ICON + 3 + 12 + 12
+local EXT_LINES, MANA_LINES = 1, 2   -- a tile is ICON + 3 + LINE per text line tall
 local ASK_H = 22
+local LINE = 12   -- a tile's text line, under its icon
+-- the title row and the tiles' text lines at the Looks' text size (CC:TextH, Essentials.lua), read at layout time
+local function TH(n) return CC:TextH(n) end
 
 -- Online and alive, as far as the game says (an unreadable answer counts as yes).
 local function Presence(unit)
@@ -85,13 +87,13 @@ end
 -- A strip tile: a ring icon with lines of text under it.
 local function NewTile(parent, width, lines)
     local t = CreateFrame("Frame", nil, parent)
-    t:SetSize(width, ICON + 3 + 12 * lines)
+    t:SetSize(width, ICON + 3 + LINE * lines)
     t.icon = CC:CreateRingIcon(t, ICON)
     t.icon:SetPoint("TOP", t, "TOP", 0, 0)
     t.lines = {}
     for i = 1, lines do
         local fs = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        fs:SetPoint("TOP", t, "TOP", 0, -(ICON + 3 + 12 * (i - 1)))
+        fs:SetPoint("TOP", t, "TOP", 0, -(ICON + 3 + LINE * (i - 1)))
         fs:SetWidth(width)
         fs:SetWordWrap(false)
         t.lines[i] = fs
@@ -109,8 +111,12 @@ local function TileLook(e, ready)
         time = e.remaining > 0 and CC:LookIconTime(e.remaining) or nil }
 end
 
--- Lay tiles out in centred rows of `cols`; returns the window's size.
-local function LayoutTiles(f, tiles, count, cols, tileW, tileH, gap)
+-- Lay tiles out in centred rows of `cols`, each `lines` text lines under its icon; returns the window's size.
+local function LayoutTiles(f, tiles, count, cols, tileW, lines, gap)
+    local line = TH(LINE)
+    local tileH = ICON + 3 + line * lines
+    local titleH = TH(TITLE_H)
+    f.ccChromeH = titleH   -- what the one panel hides of its top
     local width = math.max(130, math.min(count, cols) * tileW + (math.min(count, cols) - 1) * gap + PAD_SIDE * 2)
     local rows = math.ceil(count / cols)
     for i = 1, count do
@@ -118,12 +124,14 @@ local function LayoutTiles(f, tiles, count, cols, tileW, tileH, gap)
         local inRow = math.min(cols, count - r * cols)
         local rowW = inRow * tileW + (inRow - 1) * gap
         local t = tiles[i]
+        t:SetHeight(tileH)
+        for k, fs in ipairs(t.lines) do fs:SetPoint("TOP", t, "TOP", 0, -(ICON + 3 + line * (k - 1))) end
         t:ClearAllPoints()
-        t:SetPoint("TOPLEFT", f, "TOPLEFT", (width - rowW) / 2 + c * (tileW + gap), -(TITLE_H + PAD_TOP + r * (tileH + ROW_GAP)))
+        t:SetPoint("TOPLEFT", f, "TOPLEFT", (width - rowW) / 2 + c * (tileW + gap), -(titleH + PAD_TOP + r * (tileH + ROW_GAP)))
         t:Show()
     end
     for i = count + 1, #tiles do tiles[i]:Hide() end
-    return width, TITLE_H + PAD_TOP + rows * tileH + math.max(0, rows - 1) * ROW_GAP + PAD_BOTTOM
+    return width, titleH + PAD_TOP + rows * tileH + math.max(0, rows - 1) * ROW_GAP + PAD_BOTTOM
 end
 
 -------------------------------------------------------------------------------
@@ -190,11 +198,11 @@ function CC:RefreshExternalsStrip()
         t.lines[1]:SetText(self:ShortName(e.name))
         t.lines[1]:SetTextColor(c[1], c[2], c[3])
     end
-    local width, height = LayoutTiles(f, f.tiles, count, EXT_COLS, EXT_TILE, EXT_TILE_H, EXT_GAP)
+    local width, height = LayoutTiles(f, f.tiles, count, EXT_COLS, EXT_TILE, EXT_LINES, EXT_GAP)
     if #list > count then
         f.more:SetText(string.format(L["+%d more"], #list - count))
         f.more:Show()
-        height = height + 12
+        height = height + TH(LINE)
     else
         f.more:Hide()
     end
@@ -307,7 +315,7 @@ function CC:RefreshManaStrip()
         t.lines[2]:SetTextColor(c[1], c[2], c[3])
         if tile.ask then anyAsk = true end
     end
-    local width, height = LayoutTiles(f, f.tiles, count, #f.tiles, MANA_TILE, MANA_TILE_H, MANA_GAP)
+    local width, height = LayoutTiles(f, f.tiles, count, #f.tiles, MANA_TILE, MANA_LINES, MANA_GAP)
     f.ask:SetEnabled(anyAsk)
     f:SetSize(width, height + ASK_H)
     if not hosted then f:SetShown(count > 0) end

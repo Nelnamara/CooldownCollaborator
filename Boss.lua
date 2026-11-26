@@ -774,6 +774,9 @@ local ABIL_W, INFO_MIN, INFO_MAX = 124, 96, 230
 local WIDE, NARROW = 600, 290
 local MAX_ONE, MAX_TWO = 8, 12
 local TICK = 0.2
+-- the name row, the ability rows and the health bar (its % on it) at the Looks' text size (CC:TextH,
+-- Essentials.lua), read at layout time
+local function TH(n) return CC:TextH(n) end
 
 local GOLD  = { 1, 0.81, 0.42 }
 local DIM   = { 0.62, 0.66, 0.74 }
@@ -1085,11 +1088,12 @@ function Part.Refresh(part, width)
         part.diff:SetText((known and L["every boss defeated"]) or (inst and L["no bosses known here yet"]) or L["not in an instance"])
     end
     part.name:SetWidth(math.max(40, math.min(part.name:GetStringWidth() + 2, width - 110)))
+    local topH, lineH, barH = TH(TOP_H), TH(ROW_H), TH(BAR_H)   -- name row, an ability's row, health bar
     if not encounter then
         part.portrait:Hide(); part.ring:Hide(); part.bar:Hide(); part.attempts:Hide(); part.hint:Hide()
         for _, row in ipairs(part.rows) do row:Hide() end
         Part.Update(part)
-        part.height = TOP_H + 2
+        part.height = topH + 2
         return part.height
     end
     -- the abilities (the list again only for another boss)
@@ -1115,6 +1119,7 @@ function Part.Refresh(part, width)
             part.portraitUnit, part.portraitDirty = nil, true
             part.portrait:SetTexture(PORTRAIT_NONE)
         end
+        part.portrait:SetPoint("TOPLEFT", part, "TOPLEFT", 0, -(topH + ROW_GAP))
         part.portrait:Show(); part.ring:Show()
         x = PORTRAIT + GAP
     else
@@ -1130,13 +1135,13 @@ function Part.Refresh(part, width)
         infoW = math.min(INFO_MAX, width - x - (beside and (abilW + GAP) or 0))
     end
     infoW = math.max(infoW, math.min(INFO_MIN, width - x))
-    local top, infoH = -(TOP_H + ROW_GAP), 0
+    local top, infoH = -(topH + ROW_GAP), 0
     if opts.health ~= false then
         part.bar:ClearAllPoints()
         part.bar:SetPoint("TOPLEFT", part, "TOPLEFT", x, top - 2)
-        part.bar:SetSize(infoW, BAR_H)
+        part.bar:SetSize(infoW, barH)
         part.bar:Show()
-        infoH = BAR_H + 2 + ROW_GAP
+        infoH = barH + 2 + ROW_GAP
     else
         part.bar:Hide()
     end
@@ -1173,8 +1178,8 @@ function Part.Refresh(part, width)
             local c = math.floor((i - 1) / perCol)
             local r = (i - 1) % perCol
             row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", part, "TOPLEFT", ax + c * (colW + GAP), ay - r * ROW_H)
-            row:SetWidth(colW)
+            row:SetPoint("TOPLEFT", part, "TOPLEFT", ax + c * (colW + GAP), ay - r * lineH)
+            row:SetSize(colW, lineH - 1)
             row.ability = ab
             row.icon:SetTexture(ab.icon or ICON_NONE)
             row.name:SetText(ab.name)
@@ -1184,8 +1189,8 @@ function Part.Refresh(part, width)
             row:Hide()
         end
     end
-    local abilH = perCol * ROW_H
-    local h = TOP_H + ROW_GAP
+    local abilH = perCol * lineH
+    local h = topH + ROW_GAP
     if narrow then
         h = h + rowH + (cols > 0 and (ROW_GAP + abilH) or 0)
     else
