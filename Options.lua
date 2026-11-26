@@ -1310,6 +1310,13 @@ function CC:OpenOptions()
     local showBtn = CC:NewButton(startPage, L["Show it now"])
     showBtn:SetScript("OnClick", function() if picked then CC:ShowWindowNow(picked) end end)
     Tip(showBtn, L["Show it now"], L["Shows the window with made-up players for 20 seconds, even on your own. Nothing is sent to your group."])
+    -- test mode (TestMode.lua): a made-up fight through every open window; the same button stops it
+    local testBtn = CC:NewButton(startPage, L["Test mode"])
+    testBtn:SetScript("OnClick", function() CC:ToggleTestMode() end)
+    Tip(testBtn, L["Test mode"], L["A made-up fight runs through CDC's windows, solo or in a group, until you stop it. Nothing is sent to your group. Also /cdc test."])
+    local function TestLabel() testBtn:SetText(CC:TestModeOn() and L["Stop test mode"] or L["Test mode"]) end
+    CC:OnTestModeChanged(TestLabel)
+    startPage.testBtn = testBtn
 
     RenderPick = function(w)
         picked = w
@@ -1341,6 +1348,9 @@ function CC:OpenOptions()
         resetBtn:SetPoint("TOPLEFT", startPage, "TOPLEFT", RIGHT_X + 80, y - 3)
         showBtn:ClearAllPoints()
         showBtn:SetPoint("LEFT", resetBtn, "RIGHT", 6, 0)
+        testBtn:ClearAllPoints()
+        testBtn:SetPoint("LEFT", showBtn, "RIGHT", 6, 0)
+        TestLabel()
         startPage.rightBottom = y - 22
         lockCB:Refresh()
         for _, row in ipairs(rows) do row.pick:SetEnabled(row.window ~= w) end

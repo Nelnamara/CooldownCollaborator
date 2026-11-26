@@ -393,6 +393,7 @@ function CC:OwnerState(who)
         if who.alive == false then return "dead" end
         return nil
     end
+    if self.sampleDead and self.sampleDead[who] then return "dead" end   -- test mode's dead (TestMode.lua)
     local mark = CC.UnitMark(self:UnitTokenFor(who))
     return mark and mark:lower() or nil
 end
@@ -435,6 +436,7 @@ function CC:GetCapabilityStatus(capKey)
 
             if provides then
                 local online, alive = UnitState(self:UnitTokenFor(name, info.unit))
+                if self.sampleDead and self.sampleDead[name] then alive = false end   -- test mode's dead (TestMode.lua)
                 local seen = isLocal
                 local entry = self.state[name]
                 if entry and not seen then

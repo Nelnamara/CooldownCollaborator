@@ -53,6 +53,7 @@ function CC:SpellOwners(spellID)
             local remaining = isMe and self:GetLocalReadiness(spellID) or nil
             if remaining == nil then remaining = self:GetRemaining(name, spellID) or 0 end
             local online, alive = Presence(self:UnitTokenFor(name, info.unit))
+            if self.sampleDead and self.sampleDead[name] then alive = false end   -- test mode's dead (TestMode.lua)
             local entry = self.state[name]
             local peer = self.peers and self.peers[name]
             local confirmed = isMe or (entry and entry.spells[spellID] ~= nil) or (peer and (peer.proto or 0) >= 2)
@@ -246,7 +247,8 @@ function CC:AskForMana()
         if e then
             local data = CC.SpellData[tile.spellID]
             local spellName = data and data.name or L["Mana"]
-            local sent = pcall(C_ChatInfo.SendChatMessage, string.format(L["%s on me please"], spellName), "WHISPER", nil, self:WhisperName(e.name))
+            local sent = self:SendChat(string.format(L["%s on me please"], spellName), "WHISPER", self:WhisperName(e.name))
+            if self.testMode then return nil end   -- test mode sent nothing (Comms.lua said so)
             if sent then
                 print(string.format("|cFF54a3ffCDC|r " .. L["asked %s for %s."], self:ShortName(e.name), spellName))
                 return e.name, tile.spellID

@@ -159,7 +159,7 @@ end
 -- True while this window is up only to show a sample: its close button then ends the sample.
 function CC:SampleIsOn(frame)
     local s = self.sample
-    return s ~= nil and frame ~= nil and self[s.window.frame] == frame
+    return s ~= nil and s.window ~= nil and frame ~= nil and self[s.window.frame] == frame
 end
 
 function CC:IsSampleName(name)
@@ -184,22 +184,25 @@ function CC:SampleBurstOwn()
 end
 
 -- Run fn with the sample's data in place of the group's (and put the group's back, whatever happens).
+-- Test mode's sample (TestMode.lua) swaps more: its own lists in s.swapped and s.methodNames.
 local SWAPPED = { "state", "roster", "peers", "stones", "rotations", "rezCharges" }
 local METHODS = { "GetActiveGroupNames", "MemberByName", "UnitTokenFor", "CanRequestRez", "GetGroupBuffStatus",
     "WindowsWanted", "PanelTab", "DeadList" }
+CC.SAMPLE_SWAPPED, CC.SAMPLE_METHODS = SWAPPED, METHODS
 
 function CC:WithSample(fn, ...)
     local s = self.sample
     if not s or self.sampling then return fn(...) end
     local d = s.data
+    local swapped, methods = s.swapped or SWAPPED, s.methodNames or METHODS
     local savedData, savedMethods = {}, {}
-    for _, k in ipairs(SWAPPED) do savedData[k] = self[k]; self[k] = d[k] end
-    for _, k in ipairs(METHODS) do savedMethods[k] = self[k]; self[k] = s.methods[k] end
+    for _, k in ipairs(swapped) do savedData[k] = self[k]; self[k] = d[k] end
+    for _, k in ipairs(methods) do savedMethods[k] = self[k]; self[k] = s.methods[k] end
     self.sampling = true
     local ok, r1, r2 = pcall(fn, ...)
     self.sampling = nil
-    for _, k in ipairs(SWAPPED) do self[k] = savedData[k] end
-    for _, k in ipairs(METHODS) do self[k] = savedMethods[k] end
+    for _, k in ipairs(swapped) do self[k] = savedData[k] end
+    for _, k in ipairs(methods) do self[k] = savedMethods[k] end
     if not ok then error(r1, 0) end
     return r1, r2
 end
@@ -232,6 +235,9 @@ local function SampleMethods(d)
     return m
 end
 
+-- The sample's stand-ins for the group's methods over a sample world d (test mode builds on them).
+function CC:SampleMethods(d) return SampleMethods(d) end
+
 local function Say(text)
     print("|cFF54a3ffCDC|r " .. text)
 end
@@ -241,6 +247,8 @@ function CC:ShowSample(key, seconds)
     local window
     for _, w in ipairs(CC.WINDOWS) do if w.key == key then window = w end end
     if not (method and window and self[method] and self[window.frame]) then return false end
+    -- a sample and test mode (TestMode.lua) never run together: the sample replaces it
+    if self.testMode then self:StopTestMode() end
     if self.sample then self:HideSample() end
 
     local data = self:BuildSample()
@@ -289,7 +297,8 @@ end
 
 function CC:HideSample()
     local s = self.sample
-    if not s then return end
+    -- test mode's sample (TestMode.lua) ends only when test mode stops
+    if not s or s.test then return end
     self.sample = nil
     for name, orig in pairs(s.wrapped) do self[name] = orig end
     local frame = self[s.window.frame]
@@ -304,7 +313,7 @@ do
     ev:RegisterEvent("PLAYER_REGEN_DISABLED")
     ev:RegisterEvent("GROUP_ROSTER_UPDATE")
     ev:SetScript("OnEvent", function(_, event)
-        if not CC.sample then return end
+        if not CC.sample or CC.sample.test then return end   -- test mode runs solo or in a group (TestMode.lua)
         if event == "PLAYER_REGEN_DISABLED" or IsInGroup() then CC:HideSample() end
     end)
 end
@@ -394,6 +403,7 @@ end
 -- Pick and see (Getting Started): the real window when it is up, else its sample; a sample already showing is replaced.
 function CC:ShowWindowNow(w)
     if not w then return false end
+    if self.testMode then return true end   -- test mode (TestMode.lua) already shows every window that is on
     self:HideSample()
     if ShowsForReal(w) then return true end
     return self:ShowSample(w.key)
@@ -563,6 +573,8 @@ function CC:StartTour(manual)
         if manual then print("|cFF54a3ffCDC|r " .. L["The tour waits until you are out of combat."]) end
         return false
     end
+    -- the tour shows its own samples: test mode (TestMode.lua) stops
+    if self.testMode then self:StopTestMode() end
     local steps = TourSteps()
     -- Settings would sit over the windows; Open settings at the end brings it back
     if self.optionsFrame and self.optionsFrame:IsShown() then self.optionsFrame:Hide() end

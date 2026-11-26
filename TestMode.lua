@@ -1,74 +1,980 @@
--- Test mode (pass 7, RL7_SPEC section 3; the owner's marks 6 B, 7 A, 8 C, 9 C). This file is the outline:
--- the API the panel (Panel.lua), the board (Board.lua) and test mode itself share, with working bodies that
--- only keep the state. Lane T fills in the fight, the strip and the look-alike frames.
+-- Test mode (pass 7, RL7_SPEC section 3; the owner's marks 6 B, 7 A, 8 C, 9 C): a made-up fight plays in a
+-- loop through every CDC window that is open, solo or in a group, and nothing is sent or kept.
 --
 -- - Start: Settings > Getting Started "Test mode" button; `/cdc test` (toggles); a "Test mode" button in the
---   panel's gear pop-up. Only out of combat. Stop: the strip's Stop, `/cdc test` again, the gear's button (it
---   reads "Stop test mode" while on), and it stops by itself when combat starts (PLAYER_REGEN_DISABLED), on
---   logout, or on a /reload (never saved as on).
--- - While on: a made-up fight plays in a loop (LOOP 45 s) across every CDC window that is open, solo or in a
---   group, as the look board shows: pull countdown 5..1 (PULL 5) on the board's tab and the Essentials banner,
---   the fight clock, a made-up boss (Rethilgore) whose health drains on the board's boss part and the Boss part,
---   cooldowns used and counting down in the main panel, timeline, lanes and strips (Shield Wall 8 s, Blessing
---   of Protection 12, Innervate 15, Tranquility 21; raid adds more: Bloodlust, Spirit Link, Aura Mastery...), a
---   death at 18 (Torvald: Dead list row, red badges on the CDC tab, the board's tab and the orb), Lunastra's
---   Rebirth at 24 (Battle Rez to "0 ready"), Torvald back at 26, an ask at 30 ("Brightmane asks for Power Word:
---   Fortitude"), the kill at KILL 40 ("Rethilgore defeated"), then it starts over. The board's numbers
---   (MOMENTS, EV, SP, RAIDORDER in tools/look-boards/leader-proto-6/proto.src.html) are the script. Party: 5
---   (you + Brakka, Lunastra, Brightmane, Torvald; "you" is the player's own name and class); Raid: 20
---   (RAIDORDER).
--- - Nothing is ever sent: every addon message, chat line and whisper CDC would send is dropped while test mode
---   is on (one guard in the send queue), and nothing it shows is kept (saved data, learned boss times, pull
---   logs, kills untouched).
--- - The strip (7 A): window style (dark fill, thin ACCENT edge, corner 6), top center, below the board and its
---   tab when they overlap it: "Test mode · a made-up fight, nothing is sent to your group" · Party | Raid (kit
---   choice row) · the fight clock · Edit Mode (where the client has Edit Mode) · Stop (the kit's button).
--- - The game's party/raid frames (9 C):
---   - CDC's look-alikes: while test mode runs, CDC draws frames that look like the game's default party frames
---     (Party: 5 portrait + name + health + power, the way the board draws them) or compact raid frames (Raid: a
---     4 x 5 grid, 72 x 36, class-colored health, name), with the made-up group, health wobbling a little,
---     Torvald grey and "Dead" from 18 to 26. They sit where the game's own party / raid frames are (read their
---     frames' rect if the game has them placed; else the game's default spot), labeled small "Test mode
---     sample". Never the game's real frames; CDC's own frames only.
---   - The strip's Edit Mode button opens the game's Edit Mode (ShowUIPanel(EditModeManagerFrame) where
---     EditModeManagerFrame:CanEnterEditMode() is true), out of combat only; the strip's hint: "Tick Party
---     Frames or Raid Frames there to see the game's own samples (your name on each)". While Edit Mode shows the
---     game's party (or raid) samples (EditModeManagerFrame:ArePartyFramesForcedShown() /
---     AreRaidFramesForcedShown(), read-only), CDC's look-alike of that kind hides. CDC never changes Edit
---     Mode's settings itself, never writes editModeActive, and when test mode stops it closes Edit Mode only if
---     it opened it (HideUIPanel). On clients without Edit Mode the button is not there.
+--   panel's gear pop-up (Panel.lua calls CC:ToggleTestMode). Only out of combat (refused with a chat line).
+--   Stop: the strip's Stop, `/cdc test` again, the gear's button, and by itself when combat starts
+--   (PLAYER_REGEN_DISABLED), on logout, or on a /reload (CC.testMode is never saved).
+-- - The fight is the look board's script (tools/look-boards/leader-proto-6/proto.src.html: MOMENTS, EV, SP,
+--   PL, RAIDORDER): LOOP 45 s; the pull countdown 5..1 (the Essentials banner; the board's tab), the fight
+--   clock from the pull, the boss Rethilgore's health draining (the boss part, on the board too), cooldowns
+--   used at their times and counting down (main panel, timeline, lanes, strips), Torvald dead at 18 (Dead
+--   list, the red badges), Lunastra's Rebirth at 24 (Battle Rez to 0 ready), Torvald back at 26, Brightmane's
+--   ask at 30, the kill at 40, then over again. Party: 5 (the player as "you" in the look board's Seraphine
+--   slot + Brakka, Lunastra, Brightmane, Torvald); Raid: 20 (RAIDORDER; Quill also dies at 31, as on the
+--   board). Spells are CDC's own spell IDs on this client's data (Data_*.lua): a spell the client has no row
+--   for is left out (no Bloodlust on Era or Forever), and a class the client lacks plays a class it has.
+-- - It is built on the tour's sample path (Tour.lua): CC.sample = { test = true, ... } holds the made-up
+--   world, every window's refresh (and the panel's, the board's, the timelines', the boss part's own tick)
+--   runs inside CC:WithSample, which swaps in the world's tables and methods for the length of the call only.
+--   So the group's real data is never touched, and what the windows write while drawing goes nowhere.
+-- - Nothing is sent: Comms.lua's send queue drops every addon message while CC.testMode is set (the one
+--   guard), CC:SendChat drops every chat line and whisper, and the asks, rez calls and posts say so.
+--   Nothing is kept: no plan, learned boss time, pull, kill or death is written (the world's plan and boss
+--   times live in a stand-in for CC.db that exists only inside a refresh).
+-- - The strip (7 A): kit-drawn (window fill, ACCENT edge, corner 6), top center, moved below the board and its
+--   tab when they overlap it: "Test mode" · "a made-up fight, nothing is sent to your group" · Party | Raid ·
+--   the clock · Edit Mode (only where EditModeManagerFrame and CanEnterEditMode exist) · Stop.
+-- - The look-alikes (9 C): CDC-drawn frames like the game's default party frames (5) or compact raid frames
+--   (4 x 5 of 72 x 36), the made-up group, at the game's own frames' spot (PartyFrame / CompactPartyFrame /
+--   CompactRaidFrameContainer where shown or placed; else the game's default spot beside the raid frame
+--   manager), labeled "Test mode sample", health wobbling, the dead grey and "Dead". A kind hides while Edit
+--   Mode shows the game's own samples of it (ArePartyFramesForcedShown / AreRaidFramesForcedShown, read
+--   only). Edit Mode is never changed; on stop it is closed only if the strip opened it.
 --
--- The API (CC.testMode is the state: a table while on, nil while off; no saved setting holds it):
+-- The API (CC.testMode is the state: a table while on, nil while off):
 --   CC:TestModeOn() -> boolean
---   CC:StartTestMode(size) -> boolean: size "party" | "raid" (default "party"); refuses in combat (false)
+--   CC:StartTestMode(size) -> boolean: size "party" | "raid" (nil: party, or the size running); false in combat
 --   CC:StopTestMode()
 --   CC:ToggleTestMode() -> boolean: on after the call
 --   CC:TestModeSize() -> "party" | "raid", or nil while off
 --   CC:TestFightTime() -> seconds into the loop (0 to LOOP), or nil while off
+--   CC:OnTestModeChanged(fn): fn(on) after every start, size change and stop (Settings, the gear)
+--   CC:ToggleTestEditMode(): the strip's Edit Mode button
+
+local L = CC.L
 
 CC.TEST_LOOP = 45    -- the made-up fight's length in seconds; it starts over then
 CC.TEST_PULL = 5     -- the pull countdown before it
 CC.TEST_KILL = 40    -- the boss dies here
 
+local LOOP, PULL, KILL = CC.TEST_LOOP, CC.TEST_PULL, CC.TEST_KILL
+local TICK = 0.25
 local SIZES = { party = true, raid = true }
+local BOSS = "Rethilgore"          -- the look board's made-up boss
+local ENCOUNTER, DIFFICULTY = 900045, 1   -- a made-up encounter ID (no client has it) on Normal
+local PLAN = "Test mode"           -- the made-up plan's name (data: it never reaches db.plans)
+
+-------------------------------------------------------------------------------
+-- The script (the look board's)
+-------------------------------------------------------------------------------
+
+-- The raid in its order; the party is the first five. "Seraphine" is the look board's "you": the player.
+local RAIDORDER = { "Brakka", "Lunastra", "Seraphine", "Brightmane", "Torvald", "Thalric", "Kaelra", "Liora",
+    "Fenwyn", "Juniper", "Oskun", "Vexis", "Tovin", "Mirelle", "Quill", "Nyssa", "Dorran", "Isolde", "Kestrel", "Rhovan" }
+local YOU = "Seraphine"
+local CLASS = { Brakka = "WARRIOR", Lunastra = "DRUID", Seraphine = "PRIEST", Brightmane = "PALADIN", Torvald = "HUNTER",
+    Thalric = "DEATHKNIGHT", Kaelra = "SHAMAN", Liora = "PALADIN", Fenwyn = "DRUID", Juniper = "MONK", Oskun = "EVOKER",
+    Vexis = "DEMONHUNTER", Tovin = "MAGE", Mirelle = "HUNTER", Quill = "ROGUE", Nyssa = "WARLOCK", Dorran = "PALADIN",
+    Isolde = "MAGE", Kestrel = "HUNTER", Rhovan = "DEATHKNIGHT" }
+local ROLE = { Brakka = "TANK", Thalric = "TANK", Lunastra = "HEALER", Liora = "HEALER", Fenwyn = "HEALER", Juniper = "HEALER" }
+-- a class this client doesn't have (no death knights before Wrath, ...) plays one it has
+local CLASS_FROM = { DEATHKNIGHT = 30000, MONK = 50000, DEMONHUNTER = 70000, EVOKER = 100000 }
+local CLASS_ELSE = { DEATHKNIGHT = "WARRIOR", MONK = "PRIEST", DEMONHUNTER = "ROGUE", EVOKER = "MAGE" }
+
+-- The spells: base spell ID (CDC's own, Data_*.lua), owner, used at (loop seconds), the plan's call (loop
+-- seconds), raid only. The look board's SP list, Lunastra's Rebirth at 24 added (its EV).
+local SPELLS = {
+    { 871,    "Brakka",     8,   8 },    -- Shield Wall
+    { 1022,   "Brightmane", 12,  12 },   -- Blessing of Protection (MoP: Hand of Protection)
+    { 29166,  "Lunastra",   15 },        -- Innervate
+    { 740,    "Lunastra",   21,  21 },   -- Tranquility
+    { 20484,  "Lunastra",   24 },        -- Rebirth, on Torvald
+    { 186265, "Torvald" },               -- Aspect of the Turtle
+    { 2825,   "Kaelra",     6,   6,  true },   -- Bloodlust
+    { 98008,  "Kaelra",     27,  27, true },   -- Spirit Link Totem
+    { 31821,  "Liora",      33,  33, true },   -- Aura Mastery
+    { 51052,  "Thalric",    19,  nil, true },  -- Anti-Magic Zone
+    { 97462,  "Brakka",     29,  29, true },   -- Rallying Cry
+    { 115310, "Juniper",    nil, nil, true },  -- Revival
+    { 196718, "Vexis",      nil, nil, true },  -- Darkness
+    { 363534, "Oskun",      nil, nil, true },  -- Rewind
+    { 102342, "Fenwyn",     14,  nil, true },  -- Ironbark
+    { 80353,  "Tovin",      nil, nil, true },  -- Time Warp
+    { 186265, "Mirelle",    nil, nil, true },  -- Aspect of the Turtle
+    { 31224,  "Quill",      nil, nil, true },  -- Cloak of Shadows
+    { 104773, "Nyssa",      nil, nil, true },  -- Unending Resolve
+    { 6940,   "Dorran",     23,  nil, true },  -- Blessing of Sacrifice
+    { 45438,  "Isolde",     nil, nil, true },  -- Ice Block
+    { 264735, "Kestrel",    nil, nil, true },  -- Survival of the Fittest
+    { 48707,  "Rhovan",     31,  nil, true },  -- Anti-Magic Shell
+}
+
+-- Rethilgore's abilities (made up): seconds into the fight of each cast.
+local ABILITIES = {
+    { "Soul Drain",    { 4, 16, 28 } },
+    { "Rending Swipe", { 9, 21, 33 } },
+    { "Dread Howl",    { 13, 30 } },
+    { "Feral Leap",    { 24 } },
+}
+
+-- Who is dead at loop second t: { short name = when they died (loop seconds) }
+local function DeadAt(t, raid)
+    local out = {}
+    if t >= 18 and t < 26 then out.Torvald = 18 end
+    if raid and t >= 31 then out.Quill = 31 end
+    return out
+end
+
+-- The made-up health in whole percent (the board's hpOf): i is the place in RAIDORDER from 0.
+local function HealthOf(short, i, t, dead)
+    if dead then return 0 end
+    if short == "Torvald" and t >= 15 and t < 18 then return math.floor(40 - (t - 15) * 10 + 0.5) end
+    if short == "Torvald" and t >= 26 and t < 30 then return 45 end
+    if short == "Quill" and t >= 28 and t < 31 then return 20 end
+    if t < PULL or t >= KILL then return 100 end
+    return math.floor(80 + 16 * math.sin(t * 1.3 + i * 2.3) + 0.5)
+end
+
+local function Say(text)
+    print("|cFF54a3ffCDC|r " .. text)
+end
+
+local function InCombat()
+    return (CC.inCombat or (InCombatLockdown and InCombatLockdown())) and true or false
+end
+
+-------------------------------------------------------------------------------
+-- The made-up group and its world
+-------------------------------------------------------------------------------
+
+local function ClassOnClient(class)
+    local from = CLASS_FROM[class]
+    if from and (CC.tocversion or 0) < from then return CLASS_ELSE[class] end
+    return class
+end
+
+-- The group for a size: { name, short, class, role, index (0-based in RAIDORDER), you }
+local function BuildGroup(size)
+    local me = CC:FullName("player") or "You"
+    local myShort = CC:ShortName(me)
+    local _, myClass = UnitClass("player")
+    local realm = me:match("%-(.+)$")
+    local list = {}
+    for i, short in ipairs(RAIDORDER) do
+        if size ~= "raid" and i > 5 then break end
+        if short == YOU then
+            list[#list + 1] = { name = me, short = myShort, class = myClass or "PRIEST", role = "HEALER", index = i - 1, you = true }
+        else
+            list[#list + 1] = { name = realm and (short .. "-" .. realm) or short, short = short,
+                class = ClassOnClient(CLASS[short]), role = ROLE[short] or "DAMAGER", index = i - 1 }
+        end
+    end
+    return list
+end
+
+-- The scripted spells this client has for this group: { id, person, at, plan }
+local function GroupSpells(group, raid)
+    local byShort = {}
+    for _, p in ipairs(group) do if not p.you then byShort[p.short] = p end end
+    local out = {}
+    for _, s in ipairs(SPELLS) do
+        local p = byShort[s[2]]
+        local data = CC.SpellData and CC.SpellData[s[1]]
+        if p and data and data.class == p.class and (raid or not s[5]) then
+            out[#out + 1] = { id = s[1], person = p, at = s[3], plan = s[4], data = data }
+        end
+    end
+    return out
+end
+
+local function Capabilities(class)
+    local caps = {}
+    for _, capKey in ipairs(CC.CAPABILITY_ORDER or {}) do
+        local list = CC.Providers and CC.Providers[capKey] and CC.Providers[capKey][class]
+        if list then caps[capKey] = { unpack(list) } end
+    end
+    return caps
+end
+
+-- A stand-in for CC.db inside a refresh: the made-up plan (active) and the boss's made-up learned times, every
+-- other key the real one's (writes to those go through to it, as without test mode).
+local function TestDB(real, plan, times)
+    local over = { plans = { [PLAN] = plan }, activePlan = PLAN, activePlans = {},
+        bossTimes = { [ENCOUNTER] = { [DIFFICULTY] = times } } }
+    return setmetatable({}, {
+        __index = function(_, k)
+            local v = over[k]
+            if v ~= nil then return v end
+            return real[k]
+        end,
+        __newindex = function(_, k, v)
+            if over[k] ~= nil then over[k] = v else real[k] = v end
+        end,
+    })
+end
+
+-- The world at this moment: the tables the windows read (the swapped ones), the group, the dead.
+local function BuildWorld(tm, now)
+    local t = (now - tm.started) % LOOP
+    local start = now - t
+    local raid = tm.size == "raid"
+    local me = CC:FullName("player")
+    local d = { state = {}, roster = {}, peers = {}, stones = {}, rotations = {}, names = {}, people = tm.group,
+        dead = {}, own = {}, deaths = {}, sampleDead = {}, rosterSpecs = {}, planPending = {}, bossBars = {},
+        sampleCount = #tm.group, t = t, start = start }
+    local deadNow = DeadAt(t, raid)
+    for _, p in ipairs(tm.group) do
+        d.names[p.name] = true
+        if p.you then
+            -- you are yourself: your own cooldowns and spellbook, as without test mode
+            d.state[p.name] = CC.state and CC.state[p.name] or nil
+            d.roster[p.name] = (CC.roster and CC.roster[p.name]) or { class = p.class, capabilities = Capabilities(p.class), unit = "player" }
+        else
+            d.peers[p.name] = { version = CC.version, client = CC:ClientTag(), proto = 2 }
+            d.roster[p.name] = { class = p.class, capabilities = Capabilities(p.class) }
+            d.state[p.name] = { class = p.class, spells = {} }
+            local diedAt = deadNow[p.short]
+            if diedAt then
+                d.deaths[p.name] = start + diedAt
+                d.sampleDead[p.name] = true
+                d.dead[#d.dead + 1] = { name = p.name, class = p.class, role = p.role, diedAt = start + diedAt }
+            end
+        end
+    end
+    -- the spells: used at their time (loop seconds), else ready; a new loop has them all ready again
+    local rows = {}
+    for _, s in ipairs(tm.spells) do
+        local entry = d.state[s.person.name]
+        local used = s.at and t >= s.at
+        entry.spells[s.id] = used and (start + s.at) or (now - s.data.duration - 1)
+        if s.data.spec then d.rosterSpecs[s.person.name] = s.data.spec end
+        if s.plan then rows[#rows + 1] = { spellID = s.id, player = s.person.short, at = s.plan - PULL } end
+    end
+    table.sort(d.dead, function(a, b) return a.diedAt < b.diedAt end)
+    -- the raid's rez charges, where the client has a pool (Retail and MoP): one, gone with the Rebirth at 24
+    if (CC.tocversion or 0) >= 50000 then
+        local used = t >= 24
+        d.rezCharges = { charges = used and 0 or 1, max = 1, nextAt = used and (start + 24 + 300) or nil, from = me, heardAt = now }
+    end
+    -- flask and food (the board's: 17 of 20 flasks in the raid)
+    local total = #tm.group
+    local counts = {}
+    for key, c in pairs(CC.BuffCounts or {}) do
+        local have = (key == "flask") and (raid and total - 3 or total) or total
+        counts[key] = { key = key, label = c.label, name = c.name, have = have, missing = {}, unknown = {} }
+    end
+    d.buffs = { total = total, flask = raid and total - 3 or total, food = total, missingFlask = {}, missingFood = {}, counts = counts }
+    -- the fight: the pull countdown, the clock from the pull, the boss's health, the kill
+    local fighting = t >= PULL and t < KILL
+    d.inEncounter = fighting
+    d.encounterStart = fighting and (start + PULL) or nil
+    d.encounterNow = fighting and { id = ENCOUNTER, difficulty = DIFFICULTY } or nil
+    d.nextBoss = { id = ENCOUNTER, difficulty = DIFFICULTY, name = BOSS }
+    d.bossStage = fighting and 1 or nil
+    d.bossFight = fighting and { encounter = ENCOUNTER, difficulty = DIFFICULTY, name = BOSS, test = true,
+        pct = math.max(0, math.floor((1 - (t - PULL) / (KILL - PULL)) * 100 + 0.5)) } or nil
+    d.bossLast = t >= KILL and { encounter = ENCOUNTER, difficulty = DIFFICULTY, name = BOSS, success = true, pct = 0,
+        at = start + KILL } or nil
+    d.bossList = { instanceName = L["Test mode"], difficultyID = DIFFICULTY, difficultyName = L["Normal"],
+        bosses = { { encounter = ENCOUNTER, name = BOSS, killed = t >= KILL } } }
+    d.essentialsBanner = t < PULL and { pull = true, known = true, endsAt = start + PULL } or nil
+    -- the boss's casts: the next of each as a boss-mod bar in the fight, and as learned times before it
+    local abilities = {}
+    for _, a in ipairs(ABILITIES) do
+        abilities[a[1]] = { at = a[2], seen = {} }
+        for i in ipairs(a[2]) do abilities[a[1]].seen[i] = 3 end
+        if fighting then
+            for _, at in ipairs(a[2]) do
+                if at > t - PULL then
+                    d.bossBars[a[1]] = { due = start + PULL + at }
+                    break
+                end
+            end
+        end
+    end
+    local plan = { boss = ENCOUNTER, difficulty = DIFFICULTY, bossName = BOSS, rows = rows }
+    d.db = TestDB(CC.db, plan, { pulls = 3, abilities = abilities })
+    -- the attempts line: every loop a pull, every loop before this one (and this one once killed) a kill
+    local kills = tm.loops - ((t >= KILL) and 0 or 1)
+    d.attempts = { pulls = tm.loops, kills = kills, wipes = tm.loops - kills, bestKill = KILL - PULL,
+        tonight = tm.loops, longest = KILL - PULL, source = "cdc" }
+    -- the look-alikes' health
+    d.health = {}
+    for _, p in ipairs(tm.group) do
+        d.health[p.name] = HealthOf(p.you and YOU or p.short, p.index, t, d.sampleDead[p.name])
+    end
+    return d
+end
+
+-- The sample's stand-in methods (Tour.lua's), plus the boss's and the group's own name for "you".
+local function WorldMethods(d)
+    local m = CC:SampleMethods(d)
+    local me = CC:FullName("player")
+    -- (the sample's own answers nil for everyone; you are "player")
+    rawset(m, "UnitTokenFor", function(_, name) if name == me then return "player" end return nil end)
+    m.BossAttempts = function() return d.attempts end
+    m.BossAbilities = function() return nil end
+    m.BossPortrait = function() return nil end
+    m.InstanceBosses = function() return d.bossList end
+    m.UpdateNextBoss = function() return d.nextBoss end
+    return m
+end
+
+local TEST_SWAPPED, TEST_METHODS = {}, {}
+for _, k in ipairs(CC.SAMPLE_SWAPPED) do TEST_SWAPPED[#TEST_SWAPPED + 1] = k end
+for _, k in ipairs({ "deaths", "sampleDead", "rosterSpecs", "sampleCount", "planPending", "inEncounter", "encounterStart",
+    "encounterNow", "nextBoss", "bossStage", "bossFight", "bossLast", "bossList", "bossBars", "essentialsBanner", "db" }) do
+    TEST_SWAPPED[#TEST_SWAPPED + 1] = k
+end
+for _, k in ipairs(CC.SAMPLE_METHODS) do TEST_METHODS[#TEST_METHODS + 1] = k end
+for _, k in ipairs({ "BossAttempts", "BossAbilities", "BossPortrait", "InstanceBosses", "UpdateNextBoss" }) do
+    TEST_METHODS[#TEST_METHODS + 1] = k
+end
+CC.TEST_SWAPPED, CC.TEST_METHODS = TEST_SWAPPED, TEST_METHODS
+
+-------------------------------------------------------------------------------
+-- The moments' lines (the look board's toasts), mid-screen
+-------------------------------------------------------------------------------
+
+local function SpellName(id, fallback)
+    local data = CC.SpellData and CC.SpellData[id]
+    if data and data.name then return data.name end
+    local name = CC.Compat and CC.Compat.GetSpellInfo and CC.Compat.GetSpellInfo(id)
+    return type(name) == "string" and name or fallback
+end
+
+local function BuildToast()
+    if CC.testToast then return CC.testToast end
+    local f = CreateFrame("Frame", nil, UIParent)
+    f:SetFrameStrata("HIGH")
+    f:SetSize(600, 50)
+    f:EnableMouse(false)
+    f.head = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    f.head:SetPoint("TOP", f, "TOP", 0, 0)
+    f.small = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.small:SetPoint("TOP", f, "TOP", 0, -24)
+    f:Hide()
+    CC.testToast = f
+    return f
+end
+
+-- soft: white, as the board's softer lines; seconds: how long it stays
+local function Toast(head, small, soft, seconds)
+    local f = BuildToast()
+    f:ClearAllPoints()
+    f:SetPoint("TOP", UIParent, "TOP", 0, -math.floor((UIParent:GetHeight() or 760) * 330 / 760))
+    f.head:SetText(head or "")
+    if soft then f.head:SetTextColor(0.91, 0.91, 0.91) else f.head:SetTextColor(1, 0.82, 0) end
+    f.small:SetText(small or "")
+    f.small:SetShown(small ~= nil)
+    f:Show()
+    local token = {}
+    f.token = token
+    C_Timer.After(seconds or 2.6, function() if f.token == token then f:Hide() end end)
+end
+
+-- What happens as the fight passes a moment (the board's EV).
+local MOMENTS = {
+    { PULL, function() Toast(L["Pull"], nil, false, 1.2) end },
+    { 18, function() Toast(string.format(L["%s has died"], "Torvald"), nil, true, 1.8) end },
+    { 24, function()
+        local rez = SpellName(20484, "Rebirth")
+        Toast(string.format(L["%s casts %s"], "Lunastra", rez),
+            string.format(L["on %s \194\183 Battle Rez %d ready"], "Torvald", 0), true, 2.2)
+    end },
+    { 30, function()
+        local pwf = SpellName((CC.tocversion or 0) >= 50000 and 21562 or 1243, "Power Word: Fortitude")
+        Toast(string.format(L["%s asks for %s"], "Brightmane", pwf), nil, true, 2.4)
+    end },
+    { KILL, function()
+        Toast(string.format(L["%s defeated"], BOSS), L["a made-up fight \194\183 it starts over in a moment"], false, 3.4)
+    end },
+}
+CC.TEST_MOMENTS = MOMENTS
+
+local function Passed(a, b)
+    local any = false
+    for _, m in ipairs(MOMENTS) do
+        if a < m[1] and b >= m[1] then
+            m[2]()
+            any = true
+        end
+    end
+    return any
+end
+
+-------------------------------------------------------------------------------
+-- The strip (7 A)
+-------------------------------------------------------------------------------
+
+local STRIP_H, STRIP_GAP, STRIP_PAD_L, STRIP_PAD_R, CLOCK_W = 26, 9, 11, 5, 52
+
+local function EditModeFrame()
+    local emf = _G["EditModeManagerFrame"]
+    if type(emf) == "table" and type(emf.CanEnterEditMode) == "function" then return emf end
+    return nil
+end
+
+local function EditModeActive()
+    local emf = EditModeFrame()
+    if not (emf and type(emf.IsEditModeActive) == "function") then return false end
+    local ok, on = pcall(emf.IsEditModeActive, emf)
+    return ok and on == true
+end
+
+-- Does Edit Mode show the game's own samples of this kind ("party" or "raid")? Read only.
+local function EditModeShows(kind)
+    local emf = EditModeFrame()
+    if not emf then return false end
+    local fn = kind == "party" and emf.ArePartyFramesForcedShown or emf.AreRaidFramesForcedShown
+    if type(fn) ~= "function" then return false end
+    local ok, on = pcall(fn, emf)
+    return ok and on == true
+end
+CC.TestEditModeShows = EditModeShows
+
+local function FightClock(t)
+    if t >= KILL then return L["defeated"] end
+    if t >= PULL then return CC:LookClock(math.floor(t - PULL)) end
+    return string.format(L["pull in %d"], math.max(1, math.ceil(PULL - t)))
+end
+
+local function TextW(fs)
+    return math.floor((fs:GetStringWidth() or 0) + 0.5)
+end
+
+local function LayoutStrip(f)
+    local x = STRIP_PAD_L
+    local function Put(region, w, y)
+        region:ClearAllPoints()
+        region:SetPoint("LEFT", f, "LEFT", x, y or 0)
+        x = x + w + STRIP_GAP
+    end
+    Put(f.title, TextW(f.title))
+    Put(f.dot, TextW(f.dot))
+    Put(f.text, TextW(f.text))
+    local segW = 0
+    for _, b in ipairs(f.size.buttons) do segW = math.max(segW, TextW(b.text) + 16) end
+    f.size:SetWidth(segW * 2 + 3)
+    Put(f.size, segW * 2 + 3)
+    f.clock:SetWidth(CLOCK_W)
+    Put(f.clock, CLOCK_W)
+    if f.edit:IsShown() then Put(f.edit, f.edit:GetWidth()) end
+    Put(f.stop, f.stop:GetWidth())
+    f:SetSize(x - STRIP_GAP + STRIP_PAD_R, STRIP_H)
+end
+
+function CC:BuildTestStrip()
+    if self.testStrip then return self.testStrip end
+    local f = CreateFrame("Frame", "CCTestStrip", UIParent, CC.BackdropTemplate)
+    f:SetSize(500, STRIP_H)
+    CC:StylePanelFrame(f, 0.33, 0.64, 1)   -- the window style: dark fill, the ACCENT edge (Essentials.lua)
+    f:SetFrameStrata("HIGH")
+    f:SetMovable(false)
+    CC:SetLookRadius(f, 6)
+    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    f.title:SetText(L["Test mode"])
+    f.dot = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.dot:SetText("\194\183")
+    f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.text:SetText(L["a made-up fight, nothing is sent to your group"])
+    f.size = CC:NewChoiceRow(f, 100, { { "party", L["Party"] }, { "raid", L["Raid"] } },
+        function() return CC:TestModeSize() end,
+        function(v) CC:StartTestMode(v) end)
+    f.clock = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.clock:SetJustifyH("RIGHT")
+    f.edit = CC:NewButton(f, L["Edit Mode"])
+    f.edit:SetScript("OnClick", function() CC:ToggleTestEditMode() end)
+    f.edit:HookScript("OnEnter", function(widget)
+        GameTooltip:SetOwner(widget, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(L["Edit Mode"])
+        GameTooltip:AddLine(L["Tick Party Frames or Raid Frames there to see the game's own samples (your name on each)."], 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    f.edit:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    f.edit:SetShown(EditModeFrame() ~= nil)
+    f.stop = CC:NewButton(f, L["Stop"])
+    f.stop:SetScript("OnClick", function() CC:StopTestMode() end)
+    f:Hide()
+    LayoutStrip(f)
+    self.testStrip = f
+    return f
+end
+
+-- A shown frame's left, right, top and bottom in UIParent units (top and bottom down from the screen's top).
+local function Box(frame)
+    if not (frame and frame.IsShown and frame:IsShown()) then return nil end
+    local ok, l, r, t, b = pcall(function()
+        local s = (frame:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+        local left, right, top, bottom = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
+        if type(left) ~= "number" or type(right) ~= "number" or type(top) ~= "number" or type(bottom) ~= "number" then
+            return nil
+        end
+        local h = UIParent:GetHeight() or 0
+        return left * s, right * s, h - top * s, h - bottom * s
+    end)
+    if ok and l then return l, r, t, b end
+    return nil
+end
+
+-- Top center, 6 down; under the board and its tab where they are in the way (the look board's layout).
+function CC:PlaceTestStrip()
+    local f = self.testStrip
+    if not f then return end
+    local sw = f:GetWidth()
+    local sl = (UIParent:GetWidth() or 0) / 2 - sw / 2
+    local top = 6
+    -- the tab hangs under the board: once below the board, the tab may be in the way too
+    for _ = 1, 2 do
+        for _, frame in ipairs({ self.boardFrame, self.boardTab }) do
+            local l, r, ft, fb = Box(frame)
+            if l and sl < r and sl + sw > l and ft < top + STRIP_H and fb > top then
+                top = fb + 6
+            end
+        end
+    end
+    f:ClearAllPoints()
+    f:SetPoint("TOP", UIParent, "TOP", 0, -math.floor(top + 0.5))
+    f.top = top
+end
+
+local function RefreshStrip(tm)
+    local f = CC:BuildTestStrip()
+    f.clock:SetText(FightClock(tm.t or 0))
+    f.size:Refresh()
+    local hasEdit = EditModeFrame() ~= nil
+    f.edit:SetShown(hasEdit)
+    if hasEdit then f.edit:SetText(EditModeActive() and L["Close Edit Mode"] or L["Edit Mode"]) end
+    LayoutStrip(f)
+    f:Show()
+    CC:PlaceTestStrip()
+end
+
+-------------------------------------------------------------------------------
+-- The look-alikes of the game's party and raid frames (9 C)
+-------------------------------------------------------------------------------
+
+local DISC = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"
+local PARTY_W, PARTY_H, PARTY_STEP = 150, 34, 36
+local RAID_W, RAID_H, RAID_STEP_X, RAID_STEP_Y = 72, 36, 74, 38
+local DEFAULT_X, DEFAULT_Y = 30, 160   -- the look board's spot, when the game's frames give none
+
+local function ClassRGB(class)
+    local c = CC.ClassColors and CC.ClassColors[class]
+    if c then return c[1], c[2], c[3] end
+    return 0.6, 0.6, 0.6
+end
+
+local function Solid(parent, layer, sub, r, g, b, a)
+    local t = parent:CreateTexture(nil, layer, nil, sub)
+    t:SetColorTexture(r, g, b, a or 1)
+    return t
+end
+
+local function NewPartyFrame(holder)
+    local f = CreateFrame("Frame", nil, holder)
+    f:SetSize(PARTY_W, PARTY_H)
+    f.ring = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+    f.ring:SetTexture(DISC)
+    f.ring:SetSize(36, 36)
+    f.ring:SetPoint("CENTER", f, "TOPLEFT", 16, -16)
+    f.ring:SetVertexColor(0.42, 0.36, 0.28)
+    f.face = f:CreateTexture(nil, "BACKGROUND", nil, 2)
+    f.face:SetTexture(DISC)
+    f.face:SetSize(32, 32)
+    f.face:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    f.letter = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.letter:SetPoint("CENTER", f.face, "CENTER", 0, 0)
+    f.letter:SetTextColor(0, 0, 0, 0.65)
+    f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    f.name:SetPoint("TOPLEFT", f, "TOPLEFT", 40, 0)
+    f.hpBack = Solid(f, "BORDER", 0, 0.067, 0.067, 0.067)
+    f.hpBack:SetPoint("TOPLEFT", f, "TOPLEFT", 40, -14)
+    f.hpBack:SetSize(104, 10)
+    f.hp = Solid(f, "ARTWORK", 0, 0.23, 0.72, 0.29)
+    f.hp:SetPoint("TOPLEFT", f, "TOPLEFT", 40, -14)
+    f.hp:SetHeight(10)
+    f.mpBack = Solid(f, "BORDER", 0, 0.067, 0.067, 0.067)
+    f.mpBack:SetPoint("TOPLEFT", f, "TOPLEFT", 40, -25)
+    f.mpBack:SetSize(104, 5)
+    f.mp = Solid(f, "ARTWORK", 0, 0.18, 0.37, 0.88)
+    f.mp:SetPoint("TOPLEFT", f, "TOPLEFT", 40, -25)
+    f.mp:SetHeight(5)
+    f.dead = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.dead:SetPoint("TOPLEFT", f, "TOPLEFT", 40, -13)
+    f.dead:SetWidth(104)
+    f.dead:SetJustifyH("CENTER")
+    f.dead:SetText(L["Dead"])
+    return f
+end
+
+local function NewRaidFrame(holder)
+    local f = CreateFrame("Frame", nil, holder)
+    f:SetSize(RAID_W, RAID_H)
+    f.edge = Solid(f, "BACKGROUND", 0, 0, 0, 0)
+    f.edge:SetAllPoints(f)
+    f.bg = Solid(f, "BACKGROUND", 1, 0.05, 0.05, 0.05)
+    f.bg:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
+    f.bg:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
+    f.hp = Solid(f, "ARTWORK", 0, 0.3, 0.3, 0.3)
+    f.hp:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
+    f.hp:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 1, 1)
+    f.name = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.name:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -3)
+    f.name:SetPoint("RIGHT", f, "RIGHT", -3, 0)
+    f.name:SetJustifyH("LEFT")
+    f.name:SetWordWrap(false)
+    f.dead = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.dead:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 4, 3)
+    f.dead:SetText(L["Dead"])
+    return f
+end
+
+function CC:BuildTestFrames()
+    if self.testFrames then return self.testFrames end
+    local holder = CreateFrame("Frame", "CCTestFrames", UIParent)
+    holder:SetFrameStrata("LOW")
+    holder:EnableMouse(false)
+    holder:SetSize(PARTY_W, 5 * PARTY_STEP)
+    holder.label = holder:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    holder.label:SetPoint("BOTTOMLEFT", holder, "TOPLEFT", 0, 4)
+    holder.label:SetText(L["Test mode sample"])
+    holder.party, holder.raid = {}, {}
+    for i = 1, 5 do
+        local f = NewPartyFrame(holder)
+        f:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, -(i - 1) * PARTY_STEP)
+        holder.party[i] = f
+    end
+    for i = 1, 20 do
+        local f = NewRaidFrame(holder)
+        local g, r = math.floor((i - 1) / 5), (i - 1) % 5
+        f:SetPoint("TOPLEFT", holder, "TOPLEFT", g * RAID_STEP_X, -r * RAID_STEP_Y)
+        holder.raid[i] = f
+    end
+    holder:Hide()
+    self.testFrames = holder
+    return holder
+end
+
+-- A frame's top left in UIParent units (y down from the screen's top), when it is shown or placed.
+local function TopLeftOf(frame)
+    if type(frame) ~= "table" or type(frame.GetLeft) ~= "function" then return nil end
+    local ok, x, y = pcall(function()
+        if not (frame:IsShown() or (frame:GetNumPoints() or 0) > 0) then return nil end
+        local left, top = frame:GetLeft(), frame:GetTop()
+        if type(left) ~= "number" or type(top) ~= "number" then return nil end
+        local s = (frame:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+        return left * s, (UIParent:GetHeight() or 0) - top * s
+    end)
+    if ok and x then return x, y end
+    return nil
+end
+
+-- Where the game's own frames of this kind sit: their rect where shown or placed, else the game's default
+-- spot (Edit Mode's preset: beside the raid frame manager's top right), else the look board's.
+function CC:TestFramesSpot(kind)
+    local x, y
+    if kind == "party" then
+        local compact = _G["CompactPartyFrame"]
+        local shown = false
+        pcall(function() shown = compact ~= nil and compact:IsShown() and true or false end)
+        if shown then x, y = TopLeftOf(compact) end
+        if not x then x, y = TopLeftOf(_G["PartyFrame"]) end
+    else
+        x, y = TopLeftOf(_G["CompactRaidFrameContainer"])
+    end
+    if not x then
+        local manager = _G["CompactRaidFrameManager"]
+        local ok, mx, my = pcall(function()
+            if type(manager) ~= "table" then return nil end
+            local right, top = manager:GetRight(), manager:GetTop()
+            if type(right) ~= "number" or type(top) ~= "number" then return nil end
+            local s = (manager:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+            return right * s, (UIParent:GetHeight() or 0) - top * s + (kind == "party" and 7 or 5)
+        end)
+        if ok and mx then x, y = mx, my end
+    end
+    x, y = x or DEFAULT_X, y or DEFAULT_Y
+    -- on the screen, whatever was read
+    local uw, uh = UIParent:GetWidth() or 0, UIParent:GetHeight() or 0
+    local w, h = (kind == "party") and PARTY_W or (4 * RAID_STEP_X), (kind == "party") and (5 * PARTY_STEP) or (5 * RAID_STEP_Y)
+    x = math.max(0, math.min(x, uw - w))
+    y = math.max(16, math.min(y, uh - h))
+    return x, y
+end
+
+local MANA = { WARRIOR = { 0.75, 0.19, 0.13, 25 }, HUNTER = { 0.82, 0.5, 0.19, 70 } }
+
+local function PaintParty(f, p, d)
+    local r, g, b = ClassRGB(p.class)
+    local dead = d.sampleDead[p.name] == true
+    f.face:SetVertexColor(dead and r * 0.25 or r, dead and g * 0.25 or g, dead and b * 0.25 or b)
+    f.letter:SetText(p.short:sub(1, 1))
+    f.name:SetText(p.short)
+    if dead then f.name:SetTextColor(0.53, 0.53, 0.53) else f.name:SetTextColor(1, 0.82, 0) end
+    local hp = d.health[p.name] or 100
+    f.hp:SetShown(not dead and hp > 0)
+    f.hp:SetWidth(math.max(1, 104 * hp / 100))
+    f.hpBack:SetShown(not dead)
+    local m = MANA[p.class] or { 0.18, 0.37, 0.88, 85 }
+    f.mp:SetColorTexture(m[1], m[2], m[3], 1)
+    f.mp:SetWidth(104 * m[4] / 100)
+    f.mp:SetShown(not dead)
+    f.mpBack:SetShown(not dead)
+    f.dead:SetShown(dead)
+    f.isDead = dead
+end
+
+local function PaintRaid(f, p, d)
+    local r, g, b = ClassRGB(p.class)
+    local dead = d.sampleDead[p.name] == true
+    local hp = d.health[p.name] or 100
+    if dead then
+        f.hp:SetColorTexture(0.27, 0.27, 0.27, 1)
+        f.hp:SetWidth(RAID_W - 2)
+        f.name:SetTextColor(0.6, 0.6, 0.6)
+    else
+        f.hp:SetColorTexture(r * 0.72, g * 0.72, b * 0.72, 1)
+        f.hp:SetWidth(math.max(1, (RAID_W - 2) * hp / 100))
+        f.name:SetTextColor(1, 1, 1)
+    end
+    f.name:SetText(p.short)
+    f.dead:SetShown(dead)
+    f.isDead = dead
+end
+
+local function RefreshFrames(tm, d)
+    local holder = CC:BuildTestFrames()
+    local kind = tm.size == "raid" and "raid" or "party"
+    -- the game's own samples of this kind are up in Edit Mode: they show instead
+    if EditModeShows(kind) then
+        holder:Hide()
+        holder.hiddenBy = kind
+        return
+    end
+    holder.hiddenBy = nil
+    local x, y = CC:TestFramesSpot(kind)
+    holder:ClearAllPoints()
+    holder:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x, -y)
+    if kind == "party" then
+        holder:SetSize(PARTY_W, 5 * PARTY_STEP)
+    else
+        holder:SetSize(4 * RAID_STEP_X, 5 * RAID_STEP_Y)
+    end
+    for i, f in ipairs(holder.party) do
+        local p = kind == "party" and tm.group[i]
+        if p then PaintParty(f, p, d); f:Show() else f:Hide() end
+    end
+    for i, f in ipairs(holder.raid) do
+        local p = kind == "raid" and tm.group[i]
+        if p then PaintRaid(f, p, d); f:Show() else f:Hide() end
+    end
+    holder.kind = kind
+    holder:Show()
+end
+
+-------------------------------------------------------------------------------
+-- Edit Mode (the strip's button): opened only out of combat, never changed, closed on stop only if we opened it
+-------------------------------------------------------------------------------
+
+function CC:ToggleTestEditMode()
+    local tm = self.testMode
+    local emf = EditModeFrame()
+    if not (tm and emf) then return false end
+    if InCombat() then
+        Say(L["Edit Mode can't open in a fight."])
+        return false
+    end
+    if EditModeActive() then
+        HideUIPanel(emf)
+        tm.openedEditMode = nil
+    else
+        local ok, can = pcall(emf.CanEnterEditMode, emf)
+        if not (ok and can) then
+            Say(L["The game can't open Edit Mode just now."])
+            return false
+        end
+        ShowUIPanel(emf)
+        tm.openedEditMode = true
+    end
+    if self.testStrip then RefreshStrip(tm) end
+    return true
+end
+
+-------------------------------------------------------------------------------
+-- Running it
+-------------------------------------------------------------------------------
+
+-- the windows that show it: each window's own refresh, and the panel, the board and the timelines around them
+local WINDOW_REFRESH = {}
+for _, w in ipairs(CC.WINDOWS or {}) do WINDOW_REFRESH[w.refresh or "RefreshRows"] = w end
+local HOST_REFRESH = { "RefreshOnePanel", "LayoutOnePanel", "RefreshBoard", "RefreshTimelines" }
+-- what would reach the group or a player: each says nothing was sent
+local NOT_SENT = { CallRez = false, RequestRez = false, AskForMana = false, AskForCooldown = false, PostReady = false,
+    PostBuffMissing = false, SendPlanNotices = false }
+
+local function NothingSent()
+    Say(L["Test mode is on, so nothing was sent."])
+end
+
+-- In Separate a window shows the fight only while it is on (an off one stays off); in the one panel the panel
+-- says which parts show.
+local function WindowShows(w)
+    if CC.OnePanelMode and CC:OnePanelMode() then return true end
+    return CC:WindowIsOn(w) and true or false
+end
+
+local function Install(tm)
+    local s = { test = true, wrapped = {}, swapped = TEST_SWAPPED, methodNames = TEST_METHODS }
+    s.data = BuildWorld(tm, GetTime())
+    s.methods = WorldMethods(s.data)
+    local function wrap(name, make)
+        local orig = CC[name]
+        if type(orig) ~= "function" or s.wrapped[name] then return end
+        s.wrapped[name] = orig
+        CC[name] = make(orig)
+    end
+    for name, w in pairs(WINDOW_REFRESH) do
+        wrap(name, function(orig) return function(me, ...)
+            if WindowShows(w) then return me:WithSample(orig, me, ...) end
+            return orig(me, ...)
+        end end)
+    end
+    for _, name in ipairs(HOST_REFRESH) do
+        wrap(name, function(orig) return function(me, ...) return me:WithSample(orig, me, ...) end end)
+    end
+    for name, result in pairs(NOT_SENT) do
+        wrap(name, function() return function()
+            NothingSent()
+            return result
+        end end)
+    end
+    CC.sample = s
+    tm.sample = s
+end
+
+local function Uninstall(tm)
+    local s = tm.sample
+    if not s then return end
+    for name, orig in pairs(s.wrapped) do CC[name] = orig end
+    if CC.sample == s then CC.sample = nil end
+    tm.sample = nil
+end
+
+local listeners = {}
+function CC:OnTestModeChanged(fn)
+    if type(fn) == "function" then listeners[#listeners + 1] = fn end
+end
+
+local function Notify()
+    local on = CC.testMode ~= nil
+    for _, fn in ipairs(listeners) do pcall(fn, on) end
+    if CC.panelSettings and CC.panelSettings:IsShown() and CC.RefreshPanelSettings then
+        pcall(CC.RefreshPanelSettings, CC)
+    end
+end
+
+local function RedrawAll()
+    CC:RefreshAllViews()
+    for name in pairs(WINDOW_REFRESH) do CC:RefreshView(name) end
+    if CC.OnePanelMode and CC:OnePanelMode() and CC.RefreshOnePanel then CC:RefreshOnePanel(true) end
+    CC:RefreshView("RefreshBoard")
+    CC:RefreshView("RefreshTimelines")
+end
+
+-- One step: the moments passed since the last, a new world, the strip and the look-alikes.
+local function Step()
+    local tm = CC.testMode
+    if not tm then return end
+    if InCombat() then
+        CC:StopTestMode("combat")
+        return
+    end
+    if CC.sampling then return end   -- never inside a refresh
+    local now = GetTime()
+    local t = (now - tm.started) % LOOP
+    local prev = tm.t or 0
+    local moment
+    if t < prev then
+        -- a new loop: the moments left in the last one, then this one's from its start
+        Passed(prev, LOOP + 1)
+        tm.loops = tm.loops + 1
+        Passed(-1, t)
+        moment = true
+    else
+        moment = Passed(prev, t)
+    end
+    tm.t = t
+    local s = tm.sample
+    if s then
+        s.data = BuildWorld(tm, now)
+        s.methods = WorldMethods(s.data)
+    end
+    -- Edit Mode closed by the player: it is not ours to close any more
+    if tm.openedEditMode and not EditModeActive() then tm.openedEditMode = nil end
+    RefreshStrip(tm)
+    if s then RefreshFrames(tm, s.data) end
+    if moment then RedrawAll() end
+end
+CC.TestModeStep = Step
 
 function CC:TestModeOn()
     return self.testMode ~= nil
 end
 
 function CC:StartTestMode(size)
-    if InCombatLockdown() or self.inCombat then return false end
-    size = SIZES[size] and size or "party"
-    if self.testMode then
-        self.testMode.size = size
+    if InCombat() then
+        Say(L["Test mode waits until you are out of combat."])
+        return false
+    end
+    local tm = self.testMode
+    if tm then
+        size = SIZES[size] and size or tm.size
+        if size ~= tm.size then
+            tm.size = size
+            tm.group = BuildGroup(size)
+            tm.spells = GroupSpells(tm.group, size == "raid")
+            if tm.sample then
+                tm.sample.data = BuildWorld(tm, GetTime())
+                tm.sample.methods = WorldMethods(tm.sample.data)
+            end
+            RefreshStrip(tm)
+            if tm.sample then RefreshFrames(tm, tm.sample.data) end
+            RedrawAll()
+            Notify()
+        end
         return true
     end
-    self.testMode = { size = size, started = GetTime() }
+    size = SIZES[size] and size or "party"
+    -- the tour and a window's sample show made-up players of their own: they end
+    if self.tour then self:EndTour() end
+    if self.sample then self:HideSample() end
+    tm = { size = size, started = GetTime(), loops = 1, t = 0 }
+    tm.group = BuildGroup(size)
+    tm.spells = GroupSpells(tm.group, size == "raid")
+    self.testMode = tm
+    Install(tm)
+    tm.ticker = C_Timer.NewTicker(TICK, Step)
+    RefreshStrip(tm)
+    RefreshFrames(tm, tm.sample.data)
+    RedrawAll()
+    Notify()
     return true
 end
 
-function CC:StopTestMode()
+-- reason "combat": it stopped because a fight began (said in chat)
+function CC:StopTestMode(reason)
+    local tm = self.testMode
+    if not tm then return end
     self.testMode = nil
+    if tm.ticker then tm.ticker:Cancel() end
+    Uninstall(tm)
+    if self.testStrip then self.testStrip:Hide() end
+    if self.testFrames then self.testFrames:Hide() end
+    if self.testToast then self.testToast:Hide() end
+    -- Edit Mode: closed only if the strip opened it, and never in combat
+    local emf = EditModeFrame()
+    if tm.openedEditMode and emf and EditModeActive() and not (InCombatLockdown and InCombatLockdown()) then
+        HideUIPanel(emf)
+    end
+    if reason == "combat" then
+        Say(L["Test mode stopped: you are in combat."])
+    else
+        Toast(L["Test mode is off"], nil, true, 1.4)
+    end
+    RedrawAll()
+    Notify()
 end
 
 function CC:ToggleTestMode()
@@ -87,4 +993,15 @@ function CC:TestFightTime()
     local t = self.testMode
     if not t then return nil end
     return (GetTime() - (t.started or GetTime())) % CC.TEST_LOOP
+end
+
+-- A fight starting stops it at once; so does logging out (it is never saved as on either way).
+do
+    local ev = CreateFrame("Frame")
+    ev:RegisterEvent("PLAYER_REGEN_DISABLED")
+    ev:RegisterEvent("PLAYER_LOGOUT")
+    ev:SetScript("OnEvent", function(_, event)
+        if not CC.testMode then return end
+        CC:StopTestMode(event == "PLAYER_REGEN_DISABLED" and "combat" or nil)
+    end)
 end
