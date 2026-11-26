@@ -153,6 +153,29 @@ for _, st in ipairs({ "square", "thin" }) do
 	CC:SetPanelFrameFlush(f, "top")
 	check("flush top (" .. st .. "): no top edge", not shown(look.edge, "T") and shown(look.edge, "TL") and shown(look.edge, "B"))
 end
+-- pass 7: flush right (the panel on the right edge, the right tab) and bottom (the bottom dock, the up tab)
+CC:SetLook("style", "cdc")
+CC:SetPanelFrameFlush(f, "right")
+local rc, trr = look.edge.pieces.R.__coords, look.fill.pieces.TR.__coords
+check("flush right (cdc): the right corners straight, the right edge the clear middle", rc and rc[1] > 0.4 and rc[2] < 0.6
+	and trr and trr[1] > 0.4 and trr[2] < 0.6 and look.fill.pieces.TL.__coords[1] == 0 and look.flush == "right")
+check("flush right (cdc): the fill reaches the frame's right edge", math.abs(rect(look.fill.pieces.TR)[3] - rect(f)[3]) < 0.01)
+CC:SetPanelFrameFlush(f, "bottom")
+local bc = look.edge.pieces.B.__coords
+check("flush bottom (cdc): the bottom corners straight, the bottom edge the clear middle", bc and bc[3] > 0.4 and bc[4] < 0.6
+	and look.fill.pieces.BL.__coords[3] > 0.4 and look.fill.pieces.TL.__coords[3] == 0 and look.flush == "bottom")
+check("flush bottom (cdc): the fill reaches the frame's bottom", math.abs(rect(look.fill.pieces.BL)[2] - rect(f)[2]) < 0.01)
+for _, st in ipairs({ "square", "thin" }) do
+	CC:SetLook("style", st)
+	CC:SetPanelFrameFlush(f, "right")
+	check("flush right (" .. st .. "): no right edge, the top and bottom edges reach the side", not shown(look.edge, "R")
+		and shown(look.edge, "TR") and shown(look.edge, "L") and not shown(look.inset, "R") and shown(look.inset, "L"))
+	CC:SetPanelFrameFlush(f, "bottom")
+	check("flush bottom (" .. st .. "): no bottom edge", not shown(look.edge, "B") and shown(look.edge, "BL") and shown(look.edge, "T"))
+end
+CC:SetLook("style", "cdc")
+CC:SetPanelFrameFlush(f, "middle")
+check("flush: an unknown side is all round", look.flush == nil)
 CC:SetPanelFrameFlush(f, nil)
 -- the square styles
 CC:SetLook("style", "square")
@@ -611,6 +634,126 @@ check("edge tab (top): no next call: label only", tt:GetWidth() == 14 + 9 * 6 + 
 tt:SetBadge(2)
 local tbp = tt.badge.__points[#tt.badge.__points]
 check("edge tab (top): its badge at (+9, -6)", tbp[4] == 9 and tbp[5] == -6)
+-- pass 7: the right tab (the left one mirrored) and the up tab (standing on a bottom-docked panel)
+local rt = CC:NewEdgeTab(UIParent, "right")
+check("edge tab (right): 19 x 66, no edge on its right (the panel's side), corners 9, the window's fill and edge",
+	rt.side == "right" and rt:GetWidth() == 19 and rt:GetHeight() == 66 and rt.cdcLook.flush == "right" and rt.cdcLook.r == 9
+	and rt.cdcLook.fill.pieces.TL:GetTexture() == MEDIA .. "disc-9" and Same(rt.cdcLook.shownBg, 0.047, 0.047, 0.078, 0.94)
+	and Same(rt.cdcLook.shownEdge, BLUE[1], BLUE[2], BLUE[3], 0.75))
+check("edge tab (right): CDC up its length as on the left (the same Media texture, unturned)", rt.word:GetTexture() == MEDIA .. "word-cdc"
+	and Same(rt.word.__vertex, 1, 0.82, 0) and rt.word:GetHeight() == 32 and rt.word.__coords == nil)
+rt:SetBadge(1)
+local rbp = rt.badge.__points[#rt.badge.__points]
+check("edge tab (right): its badge at (-9, +7) off the top left", rt.badge:IsShown() and rbp[1] == "TOPLEFT" and rbp[4] == -9 and rbp[5] == 7)
+Enter(rt)
+check("edge tab (right): hover fill", Same(rt.cdcLook.shownBg, 0.10, 0.14, 0.25))
+Leave(rt)
+local ut = CC:NewEdgeTab(UIParent, "up")
+check("edge tab (up): 22 tall (20 above the panel, 2 into it), 14 padding, CDC in gold, no edge on its bottom, corners 9",
+	ut.side == "up" and ut:GetHeight() == 22 and ut.reach == 2 and ut:GetWidth() == 14 + 3 * 6 + 14 and ut.label:GetText() == "CDC"
+	and Same(ut.label.__textColor, 1, 0.82, 0) and ut.cdcLook.flush == "bottom" and ut.cdcLook.r == 9 and ut.nextText == nil)
+check("edge tab (up): the upper corners round, the lower ones straight", ut.cdcLook.fill.pieces.TL.__coords[3] == 0
+	and ut.cdcLook.fill.pieces.BL.__coords[3] > 0.4 and ut.cdcLook.edge.pieces.B.__coords[3] > 0.4)
+check("edge tab (up): an opaque fill, the panel's edge doesn't show through", Same(ut.cdcLook.shownBg, 0.047, 0.047, 0.078, 1)
+	and Same(ut.cdcLook.shownEdge, BLUE[1], BLUE[2], BLUE[3], 0.75))
+ut:SetBadge(2)
+local ubp = ut.badge.__points[#ut.badge.__points]
+check("edge tab (up): its badge at (+9, +7) off the top right", ut.badge:IsShown() and ubp[1] == "TOPRIGHT" and ubp[4] == 9 and ubp[5] == 7)
+ut:SetNext("0:41")
+check("edge tab (up): no next-call text", ut:GetWidth() == 14 + 3 * 6 + 14)
+Enter(ut)
+check("edge tab (up): hover fill", Same(ut.cdcLook.shownBg, 0.10, 0.14, 0.25))
+Leave(ut)
+check("edge tab: an unknown side is the left one", CC:NewEdgeTab(UIParent, "down").side == "left")
+for _, st in ipairs({ "square", "thin", "cdc" }) do
+	CC:SetLook("style", st)
+	local sq = st ~= "cdc"
+	check("edge tabs (" .. st .. "): right flush right, up flush bottom, the edge kept off that side",
+		rt.cdcLook.style == st and ut.cdcLook.style == st and rt.cdcLook.flush == "right" and ut.cdcLook.flush == "bottom"
+		and (not sq or (not shown(rt.cdcLook.edge, "R") and shown(rt.cdcLook.edge, "L") and not shown(ut.cdcLook.edge, "B")
+		and shown(ut.cdcLook.edge, "T"))))
+end
+-- the edge glow: a 4 unit ACCENT 0.6 strip along a screen edge or a stretch of it
+local gl = CC:NewEdgeGlow()
+check("edge glow: hidden at first, ACCENT 0.6", not gl:IsShown() and Same(gl.tex.__vertex, BLUE[1], BLUE[2], BLUE[3], 0.6))
+local UW, UH = UIParent:GetWidth(), UIParent:GetHeight()
+gl:ShowAlong("left")
+local gr = rect(gl)
+check("edge glow: the whole left edge, 4 wide", gl:IsShown() and math.abs(gr[1]) < 0.01 and math.abs(gr[3] - 4) < 0.01
+	and math.abs(gr[4] - gr[2] - UH) < 0.01, table.concat(gr, ","))
+gl:ShowAlong("right", 100, 300)
+gr = rect(gl)
+check("edge glow: a stretch of the right edge", math.abs(gr[3] - UW) < 0.01 and math.abs(gr[3] - gr[1] - 4) < 0.01
+	and math.abs(gr[4] - (UH - 100)) < 0.01 and math.abs(gr[2] - (UH - 300)) < 0.01, table.concat(gr, ","))
+gl:ShowAlong("bottom", 0, 400)
+gr = rect(gl)
+check("edge glow: the bottom left of the bars", math.abs(gr[2]) < 0.01 and math.abs(gr[4] - 4) < 0.01 and math.abs(gr[3] - 400) < 0.01)
+CC:SetLook("accent", "custom")
+CC:SetLook("accentRGB", { 1, 0, 0 })
+CC:ApplyLook()
+check("edge glow: follows the accent", Same(gl.tex.__vertex, 1, 0, 0, 0.6))
+CC:SetLook("accent", "blue")
+CC:ApplyLook()
+gl:Hide()
+-- the action bars' rect: the main bar and the bottom bars touching it, else the center third, 90 tall
+local realBars = {}
+for _, n in ipairs({ "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight" }) do
+	realBars[n] = rawget(_G, n)
+	_G[n] = nil
+end
+local l0, r0, t0 = CC:ActionBarsRect()
+check("action bars: none found: the center third, 90 tall", math.abs(l0 - UW / 3) < 0.01 and math.abs(r0 - UW * 2 / 3) < 0.01 and t0 == 90,
+	string.format("%.1f %.1f %.1f", l0, r0, t0))
+local function Bar(name, w, h, x, y, scale)
+	local b = CreateFrame("Frame", name, UIParent)
+	b:SetSize(w, h)
+	if scale then b:SetScale(scale) end
+	b:SetPoint("BOTTOM", UIParent, "BOTTOM", x, y)
+	_G[name] = b
+	return b
+end
+local mb = Bar("MainActionBar", 500, 45, 0, 20)
+local l1, r1, t1 = CC:ActionBarsRect()
+check("action bars: the main bar (MainActionBar)", math.abs(l1 - (UW / 2 - 250)) < 0.01 and math.abs(r1 - (UW / 2 + 250)) < 0.01
+	and math.abs(t1 - 65) < 0.01, string.format("%.1f %.1f %.1f", l1, r1, t1))
+local bl = Bar("MultiBarBottomLeft", 500, 45, 0, 70)
+local br = Bar("MultiBarBottomRight", 300, 45, 380, 20)
+local l2, r2, t2 = CC:ActionBarsRect()
+check("action bars: the bottom bars touching it join", math.abs(l2 - (UW / 2 - 250)) < 0.01 and math.abs(r2 - (UW / 2 + 530)) < 0.01
+	and math.abs(t2 - 115) < 0.01, string.format("%.1f %.1f %.1f", l2, r2, t2))
+br:Hide()
+bl:ClearAllPoints()
+bl:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 10, -10)
+local l3, r3, t3 = CC:ActionBarsRect()
+check("action bars: a hidden bar and a bar moved to the top are left out", math.abs(r3 - (UW / 2 + 250)) < 0.01 and math.abs(t3 - 65) < 0.01,
+	string.format("%.1f %.1f %.1f", l3, r3, t3))
+mb:SetScale(0.8)
+local l4, r4, t4 = CC:ActionBarsRect()
+check("action bars: a scaled bar in UIParent units", math.abs((r4 - l4) - 400) < 0.01 and math.abs(t4 - 52) < 0.01,
+	string.format("%.1f %.1f %.1f", l4, r4, t4))
+mb:SetScale(1)
+mb:Hide()
+local mm = Bar("MainMenuBar", 1024, 53, 0, 0)
+local l5, r5 = CC:ActionBarsRect()
+check("action bars: the Classic family's MainMenuBar when MainActionBar is hidden", math.abs((r5 - l5) - 1024) < 0.01, r5 - l5)
+mm:ClearAllPoints()
+mm:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0)
+mm:SetWidth(200)
+local l6, _, t6 = CC:ActionBarsRect()
+check("action bars: a main bar off the center line: the fallback", math.abs(l6 - UW / 3) < 0.01 and t6 == 90)
+_G.MainActionBar = { IsVisible = function() error("hidden value") end }
+local l7, _, t7 = CC:ActionBarsRect()
+check("action bars: a frame that errors on read is skipped, no error", math.abs(l7 - UW / 3) < 0.01 and t7 == 90)
+local realICL = InCombatLockdown
+InCombatLockdown = function() return true end
+mm:SetWidth(1024)
+mm:ClearAllPoints()
+mm:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 0)
+local l8, r8 = CC:ActionBarsRect()
+check("action bars: read in combat the same way", math.abs((r8 - l8) - 1024) < 0.01)
+InCombatLockdown = realICL
+mm:Hide()
+for n, v in pairs(realBars) do _G[n] = v end
 -- color swatch, against a stub picker that does what this client's ColorPickerFrame does
 local swatchC = { 0.33, 0.64, 1 }
 local sw = CC:NewColorSwatch(UIParent, function() return swatchC[1], swatchC[2], swatchC[3] end,

@@ -47,5 +47,6 @@ PlanSuggest.lua
 PlanEditor.lua
 PlanRoster.lua
 Tour.lua
+TestMode.lua
 Setups.lua
 Panel.lua

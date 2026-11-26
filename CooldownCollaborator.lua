@@ -275,7 +275,11 @@ local DEFAULTS = {
     activePlans      = {},            -- [CC:PlanKey(boss, difficulty)] = plan name: the active plan for that boss
     panel = {                         -- the one left panel (Panel.lua) or, with mode "separate", today's windows
         mode  = "panel",              -- "panel": every part in one panel; "separate": each its own window
-        edge  = "left",               -- "left": docked on the left edge; "loose": where it was dragged (x, y)
+        edge  = "left",               -- "left" or "right": docked on that screen edge; "bottom": on the bottom edge beside
+                                      -- the action bars (bottomSide); "loose": where it was dragged (x, y)
+        -- along = nil,               -- where along its edge, UI units at scale 1 (nil: the default spot). Left / right:
+                                      -- the panel's top from the screen's top (default 0.3 of the height); bottom: its left x
+        bottomSide = "left",          -- on the bottom edge: "left" or "right" of the action bars (CC:ActionBarsRect)
         x     = 0,
         y     = 0,
         width = "normal",             -- "narrow", "normal" or "wide"
@@ -291,7 +295,8 @@ local DEFAULTS = {
     },
     board = {                         -- the command board on the top edge (Board.lua), leaders and assists
         state = "docked",             -- "docked", "closed" (its edge tab only) or "loose"
-        x     = 0,
+        -- along = nil,               -- docked: its left x along the top edge, UI units at scale 1 (nil: centered)
+        x     = 0,                    -- loose: its top's offset from the screen's top center (x, y)
         y     = 0,
         scale = 1,                    -- the Looks' Board size: 0.8 to 1.5
     },
@@ -343,6 +348,20 @@ function CC:FillDefaults(saved, defaults, nested)
     end
 end
 
+-- The panel's and the board's places along their edges (pass 7), each checked: a save from before them keeps
+-- its edge ("left" or "loose") and gets the default spot; a bad value is the default. Test mode has no key:
+-- it is never saved as on (TestMode.lua).
+CC.PANEL_EDGES = { left = true, right = true, bottom = true, loose = true }
+function CC:CheckEdgeSettings(db)
+    local panel, board = type(db) == "table" and db.panel, type(db) == "table" and db.board
+    if type(panel) == "table" then
+        if not CC.PANEL_EDGES[panel.edge] then panel.edge = "left" end
+        if panel.bottomSide ~= "left" and panel.bottomSide ~= "right" then panel.bottomSide = "left" end
+        if type(panel.along) ~= "number" or panel.along ~= panel.along then panel.along = nil end
+    end
+    if type(board) == "table" and (type(board.along) ~= "number" or board.along ~= board.along) then board.along = nil end
+end
+
 function CC:Init()
     self:ComputeStartPlaces()   -- the dead list, externals, mana and burst windows start by this screen's size
     if not CooldownCollaboratorDB then
@@ -350,6 +369,7 @@ function CC:Init()
     end
     self.db = CooldownCollaboratorDB
     self:FillDefaults(self.db, DEFAULTS)
+    self:CheckEdgeSettings(self.db)
     if self.TrimPulls then self:TrimPulls() end
     self:MoveOldPlaces()
     -- a saved guildSync that isn't exactly true (a stray 0, 1 or "false") is off, as its checkbox shows it

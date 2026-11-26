@@ -780,11 +780,13 @@ function CC:RoundLook(f, borderR, borderG, borderB, fillR, fillG, fillB, fillA)
 end
 
 -- A styled window sitting against a screen edge loses its curve and its edge on that side in every style
--- ("left": the docked panel and its tab; "top": the docked board and its tab; nil: all round).
+-- ("left" / "right": the panel docked on that edge, and the CDC tab's side against the panel; "top": the docked
+-- board and its tab; "bottom": the panel on the bottom edge, and the CDC tab standing on its top; nil: all round).
+local FLUSH_SIDES = { left = true, right = true, top = true, bottom = true }
 function CC:SetPanelFrameFlush(f, side)
     local look = f and f.cdcLook
     if not look then return end
-    side = (side == "left" or side == "top") and side or nil
+    side = FLUSH_SIDES[side] and side or nil
     if look.flush == side then return end
     look.flush = side
     LayoutLook(f)
@@ -1781,41 +1783,63 @@ end
 
 ---------------------------------------------------------------- edge tab (element 6)
 
--- Part of the frame: the window's fill and ACCENT edge, no edge on the screen's side (flush), outer corners 9,
+-- Part of the frame: the window's fill and ACCENT edge, no edge on the side it meets (flush), outer corners 9,
 -- hover fill (0.10, 0.14, 0.25). side "left": 19 x 66, "CDC" in gold written up its length (Media word-cdc:
 -- FontString:SetRotation is not used, it could not be confirmed on every client), its badge at (+9, +7) off
--- the top right. side "top": 20 tall, 14 padding, tab:SetLabel(caps text) in gold, tab:SetNext(text, late)
--- in light text (red when late), its badge at (+9, -6). tab:SetBadge(n). The lane places it, overlapping the
--- window's edge by 1 unit.
+-- the top right. side "right": the left one mirrored, for a panel on the right edge (the tab on the panel's
+-- left, screen-inner side): 19 x 66, "CDC" read bottom to top as on the left, no edge on its right side (the
+-- side against the panel), its badge at (-9, +7) off the top left. side "top": 20 tall, 14 padding,
+-- tab:SetLabel(caps text) in gold, tab:SetNext(text, late) in light text (red when late), its badge at (+9, -6).
+-- side "up": a tab standing on a bottom-docked panel's top edge (the board's tab mirrored): horizontal "CDC"
+-- in gold (tab:SetLabel to change it), 14 padding, upper corners 9, no edge on its bottom side; 22 tall: 20
+-- above the panel and t.reach (2) units into it, its fill opaque so the panel's edge and inner line don't show
+-- through (the look board's s-up tab); its badge at (+9, +7) off the top right. tab:SetBadge(n). The lane
+-- places it: left / top / right overlap the window's edge by its Edge size; "up" with its bottom t.reach units
+-- below the panel's top.
+local TAB_SIDES = { left = "left", right = "right", top = "top", up = "up" }
+local TAB_FLUSH = { left = "left", right = "right", top = "top", up = "bottom" }
 function CC:NewEdgeTab(parent, side)
-    side = side == "top" and "top" or "left"
+    side = TAB_SIDES[side] or "left"
     local t = CreateFrame("Button", nil, parent or UIParent, CC.BackdropTemplate)
     t.side = side
     CC:StylePanelFrame(t, CC.ACCENT_BLUE[1], CC.ACCENT_BLUE[2], CC.ACCENT_BLUE[3])
-    CC:SetPanelFrameFlush(t, side)
+    CC:SetPanelFrameFlush(t, TAB_FLUSH[side])
     CC:SetLookRadius(t, 9)
     t.badge = CC:NewBadge(t)
     t.badge:Hide()
-    if side == "left" then
+    if side == "left" or side == "right" then
         t:SetSize(19, 66)
         t.word = t:CreateTexture(nil, "ARTWORK")
         t.word:SetSize(8, 32)
         t.word:SetPoint("CENTER", t, "CENTER", 0, 0)
         t.word:SetTexture(MEDIA .. "word-cdc")
         t.word:SetVertexColor(LC.gold[1], LC.gold[2], LC.gold[3], 1)
-        t.badge:SetPoint("TOPRIGHT", t, "TOPRIGHT", 9, 7)
+        if side == "left" then t.badge:SetPoint("TOPRIGHT", t, "TOPRIGHT", 9, 7)
+        else t.badge:SetPoint("TOPLEFT", t, "TOPLEFT", -9, 7) end
     else
-        t:SetHeight(20)
+        t:SetHeight(side == "up" and 22 or 20)
         t.label = KitText(t, "GameFontNormalSmall", nil, LC.gold)
-        t.label:SetPoint("LEFT", t, "LEFT", 14, 0)
-        t.nextText = KitText(t, "GameFontHighlightSmall", nil, LC.light)
-        t.nextText:SetPoint("LEFT", t.label, "RIGHT", 6, 0)
-        t.badge:SetPoint("TOPRIGHT", t, "TOPRIGHT", 9, -6)
+        if side == "up" then
+            t.reach = 2
+            local w = CC.LOOK_WINDOW_FILL
+            if t.cdcLook then
+                t.cdcLook.bg = { w[1], w[2], w[3], 1 }
+                t:SetBackdrop(CC.ROUND_LOOK)
+            end
+            -- the label centered in the 20 units above the panel
+            t.label:SetPoint("LEFT", t, "LEFT", 14, t.reach / 2)
+            t.badge:SetPoint("TOPRIGHT", t, "TOPRIGHT", 9, 7)
+        else
+            t.label:SetPoint("LEFT", t, "LEFT", 14, 0)
+            t.nextText = KitText(t, "GameFontHighlightSmall", nil, LC.light)
+            t.nextText:SetPoint("LEFT", t.label, "RIGHT", 6, 0)
+            t.badge:SetPoint("TOPRIGHT", t, "TOPRIGHT", 9, -6)
+        end
     end
     function t.Fit(wd)
-        if wd.side ~= "top" then return end
+        if wd.side ~= "top" and wd.side ~= "up" then return end
         local w = 14 + TextWidth(wd.label) + 14
-        if wd.nextText:IsShown() and (wd.nextText:GetText() or "") ~= "" then w = w + 6 + TextWidth(wd.nextText) end
+        if wd.nextText and wd.nextText:IsShown() and (wd.nextText:GetText() or "") ~= "" then w = w + 6 + TextWidth(wd.nextText) end
         wd:SetWidth(math.floor(w + 0.5))
     end
     function t.SetLabel(wd, text)
@@ -1837,7 +1861,101 @@ function CC:NewEdgeTab(parent, side)
     function t.Restyle(wd) wd:Fit() end
     t:SetScript("OnEnter", function(wd) CC:SetLookHover(wd, 0.10, 0.14, 0.25) end)
     t:SetScript("OnLeave", function(wd) CC:SetLookHover(wd, nil) end)
+    if side == "up" then t:SetLabel(L["CDC"]) end
     return Kit(t)
+end
+
+---------------------------------------------------------------- edge glow (pass 7, 1 C)
+
+-- While the panel is dragged, the edge it would dock on glows: a 4 unit ACCENT 0.6 strip on UIParent.
+-- glow:ShowAlong(side, from, to): side "left" | "right" | "top" | "bottom" of the screen, from / to the stretch
+-- along it in UIParent units (left / right: from the screen's top down; top / bottom: from the left; nil: the
+-- whole edge). glow:Hide(). Pure placement on CDC's own frame; the caller keeps it out of combat lockdown rules
+-- as it does its own frames.
+CC.EDGE_GLOW = 4
+function CC:NewEdgeGlow()
+    local g = CreateFrame("Frame", nil, UIParent)
+    g:SetFrameStrata("HIGH")
+    g:EnableMouse(false)
+    g.tex = g:CreateTexture(nil, "ARTWORK")
+    g.tex:SetAllPoints(g)
+    g.tex:SetTexture(WHITE)
+    CC:TintAccent(g.tex, 0.6)
+    g:Hide()
+    function g.ShowAlong(wd, side, from, to)
+        local uw, uh = UIParent:GetWidth() or 0, UIParent:GetHeight() or 0
+        local n = CC.EDGE_GLOW
+        wd:ClearAllPoints()
+        if side == "left" or side == "right" then
+            local a, b = from or 0, to or uh
+            wd:SetSize(n, math.max(1, b - a))
+            wd:SetPoint(side == "left" and "TOPLEFT" or "TOPRIGHT", UIParent, side == "left" and "TOPLEFT" or "TOPRIGHT", 0, -a)
+        else
+            local a, b = from or 0, to or uw
+            wd:SetSize(math.max(1, b - a), n)
+            wd:SetPoint(side == "top" and "TOPLEFT" or "BOTTOMLEFT", UIParent, side == "top" and "TOPLEFT" or "BOTTOMLEFT", a, 0)
+        end
+        wd.side, wd.from, wd.to = side, from, to
+        wd:Show()
+    end
+    return g
+end
+
+---------------------------------------------------------------- the action bars' rect (pass 7, the bottom dock)
+
+-- The game's main action bar area, read from Blizzard's own frames (wow-ui-source, all five clients at
+-- 12.1.5 / 5.5.4 / 2.5.6 / 1.15.9 / 1.60.1): every client has MainActionBar (Blizzard_ActionBar
+-- MainActionBar.xml, parent UIParent) and MultiBarBottomLeft / MultiBarBottomRight (Shared/MultiActionBars.xml);
+-- the Classic family (Era, TBC, MoP) also has MainMenuBar (Classic/MainMenuBar.xml, the bar's art). The main
+-- bar (MainActionBar, else MainMenuBar) counts when it is shown with its bottom low on the screen and crossing
+-- the screen's center line; then the bottom bars touching it join the union. Returns left, right, top in
+-- UIParent units. None found or shown (or ElvUI / Bartender hide them): the center third of the screen's
+-- width, 90 tall. Pure reads (rects, shown), safe in combat; each frame is read inside a pcall, so a hidden
+-- value or a missing method only drops that frame.
+local BAR_MAIN = { "MainActionBar", "MainMenuBar" }
+local BAR_MORE = { "MultiBarBottomLeft", "MultiBarBottomRight" }
+CC.ACTION_BARS_FALLBACK_H = 90
+
+local function BarRect(name, uh, us)
+    local f = rawget(_G, name)
+    if type(f) ~= "table" or type(f.IsVisible) ~= "function" then return nil end
+    local ok, l, r, t, b = pcall(function()
+        if not f:IsVisible() then return nil end
+        local fl, fr, ft, fb = f:GetLeft(), f:GetRight(), f:GetTop(), f:GetBottom()
+        if type(fl) ~= "number" or type(fr) ~= "number" or type(ft) ~= "number" or type(fb) ~= "number" then return nil end
+        local k = f:GetEffectiveScale() / us
+        fl, fr, ft, fb = fl * k, fr * k, ft * k, fb * k
+        if fr - fl < 1 or ft - fb < 1 or fb > uh * 0.35 then return nil end
+        return fl, fr, ft, fb
+    end)
+    if not ok or not l then return nil end
+    return l, r, t, b
+end
+
+function CC:ActionBarsRect()
+    local uw, uh = UIParent:GetWidth() or 0, UIParent:GetHeight() or 0
+    local us = UIParent:GetEffectiveScale() or 1
+    if us <= 0 then us = 1 end
+    local left, right, top
+    for _, name in ipairs(BAR_MAIN) do
+        local l, r, t = BarRect(name, uh, us)
+        if l and l <= uw / 2 and r >= uw / 2 then
+            left, right, top = l, r, t
+            break
+        end
+    end
+    if left then
+        for _ = 1, 2 do   -- twice: a bar can touch the union only through the other one
+            for _, name in ipairs(BAR_MORE) do
+                local l, r, t = BarRect(name, uh, us)
+                if l and l <= right + 8 and r >= left - 8 then
+                    left, right, top = math.min(left, l), math.max(right, r), math.max(top, t)
+                end
+            end
+        end
+        return left, right, top
+    end
+    return uw / 3, uw * 2 / 3, CC.ACTION_BARS_FALLBACK_H
 end
 
 ---------------------------------------------------------------- color swatch

@@ -200,5 +200,51 @@ check("looks: gold -> a custom accent of gold, large -> 1.15", db.look.accent ==
 CC:ApplyProfile({})
 check("looks: a profile without them is the defaults", db.look.style == "cdc" and db.look ~= D.look)
 
+---------------------------------------------------------------- pass 7: the edges, the board's slide, test mode
+check("pass 7: DEFAULTS: the panel on the left, bottomSide left, along and the board's along nil (the default spot, centered)",
+	D.panel.edge == "left" and D.panel.bottomSide == "left" and D.panel.along == nil and D.board.along == nil)
+check("pass 7: the 2.0.0 save: edge left, bottomSide filled, no along", db.panel.edge == "left" and db.panel.bottomSide == "left"
+	and db.panel.along == nil and db.board.along == nil, tostring(db.panel.bottomSide))
+local function Upgraded(panel, board)
+	local t = { panel = panel, board = board or {} }
+	CC:FillDefaults(t, { panel = D.panel, board = D.board })
+	CC:CheckEdgeSettings(t)
+	return t
+end
+local up = Upgraded({ edge = "loose", x = 120, y = -300 }, { state = "loose", x = 40, y = -90 })
+check("pass 7: an old loose save stays loose where it was, the new keys default", up.panel.edge == "loose" and up.panel.x == 120
+	and up.panel.y == -300 and up.panel.bottomSide == "left" and up.panel.along == nil and up.board.state == "loose"
+	and up.board.x == 40 and up.board.along == nil)
+up = Upgraded({ edge = "left" })
+check("pass 7: an old left save stays on the left", up.panel.edge == "left" and up.panel.along == nil)
+for _, e in ipairs({ "right", "bottom" }) do
+	up = Upgraded({ edge = e, along = 210, bottomSide = "right" }, { along = 300 })
+	check("pass 7: " .. e .. " and its spot are kept", up.panel.edge == e and up.panel.along == 210 and up.panel.bottomSide == "right"
+		and up.board.along == 300)
+end
+up = Upgraded({ edge = "top", along = "x", bottomSide = "middle" }, { along = 0 / 0 })
+check("pass 7: bad values are the defaults", up.panel.edge == "left" and up.panel.along == nil and up.panel.bottomSide == "left"
+	and up.board.along == nil)
+-- test mode's outline (TestMode.lua): state in CC.testMode only, never in the save
+check("test mode: off at login, no saved key", CC:TestModeOn() == false and CC.testMode == nil and db.testMode == nil
+	and CC:TestModeSize() == nil and CC:TestFightTime() == nil)
+check("test mode: starts as Party", CC:StartTestMode() == true and CC:TestModeOn() and CC:TestModeSize() == "party"
+	and CC:TestFightTime() == 0)
+Advance(50)
+local ft = CC:TestFightTime()
+check("test mode: the fight clock loops (45 s)", ft and math.abs(ft - 5) < 0.01, ft)
+check("test mode: Raid picked while on", CC:StartTestMode("raid") and CC:TestModeSize() == "raid")
+local saved = false
+for k in pairs(db) do if tostring(k):lower():find("test") then saved = k end end
+check("test mode: nothing saved", not saved, saved)
+check("test mode: toggle stops it", CC:ToggleTestMode() == false and not CC:TestModeOn() and CC.testMode == nil)
+local realICL = InCombatLockdown
+InCombatLockdown = function() return true end
+check("test mode: refused in combat", CC:StartTestMode("raid") == false and not CC:TestModeOn())
+InCombatLockdown = realICL
+check("test mode: toggle starts it (Party), a bad size is Party", CC:ToggleTestMode() == true and CC:TestModeSize() == "party")
+CC:StopTestMode()
+check("test mode: stopped", not CC:TestModeOn())
+
 check("no Lua errors", #ERRORS == 0, ERRORS[1])
 OUT(string.format("RESULT schema %s %s: checks %d, fails %d, lua errors %d", HARNESS_TOCFILE, FLAVOR, checks, fails, #ERRORS))
