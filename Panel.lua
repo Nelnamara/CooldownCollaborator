@@ -1191,8 +1191,10 @@ end
 function CC:PanelBottomRange(w, side, onBars)
     local uw = UIParent:GetWidth()
     local bl, br = self:ActionBarsRect()
+    -- the screen's left end for CDC: past Blizzard's raid frame manager while it shows, as on the left edge
+    local left = DockLeft()
     if onBars then
-        local lo = math.min(math.max(0, bl), math.max(0, uw - w))
+        local lo = math.min(math.max(left, bl), math.max(left, uw - w))
         return lo, math.max(lo, math.min(uw, br) - w)
     end
     if side == "right" then
@@ -1200,7 +1202,7 @@ function CC:PanelBottomRange(w, side, onBars)
         return math.min(lo, math.max(0, uw - w)), math.max(0, uw - w)
     end
     local hi = bl - GAP_BARS - w
-    return 0, math.max(0, hi)
+    return left, math.max(left, hi)
 end
 
 -- Places are kept in UIParent's units; a frame's own offsets are in its own scale.
