@@ -829,6 +829,7 @@ function CC:ApplyProfile(snap)
         db[k] = CopyValue(v)
     end
     self:FillDefaults(db, CC.DEFAULTS)   -- a profile saved before a newer nested setting gets its default
+    self:CheckEdgeSettings(db)           -- and a bad edge, place along it or side is the default
     self:LoadCustomSpells()
     local own = db.charPlaces and db.charPlaces[self:FullName("player")]
     self:ApplyPlaces(own or snap.places or defaults.places)
@@ -1380,9 +1381,11 @@ function CC:PostReady()
         print("|cFF54a3ffCDC|r " .. L["Nothing to post for the spells picked."])
         return false
     end
-    ---@diagnostic disable-next-line: deprecated
-    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    for _, l in ipairs(lines) do pcall(send, l, channel) end
+    -- through CC:SendChat (Comms.lua): in test mode nothing goes out, and it says so once
+    for _, l in ipairs(lines) do
+        local _, why = self:SendChat(l, channel)
+        if why == "test" then return false end
+    end
     return true
 end
 

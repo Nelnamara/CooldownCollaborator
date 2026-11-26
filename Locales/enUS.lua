@@ -266,6 +266,7 @@ L["Plan, next up"] = true
 L["%d of %d run CDC"] = true
 L["Put back on the edge"] = true
 L["next %s"] = true
+L["pull %d"] = true
 L["The raid lead board is for the group's leader and assists."] = true
 
 -- Strips.lua
@@ -334,7 +335,6 @@ L["Best kill %s"] = true
 L["from DBM"] = true
 L["Wipes %s"] = true
 L["from BigWigs"] = true
-L["pull %d"] = true
 L["no pulls"] = true
 L["Tonight %s"] = true
 L["Longest %s"] = true
@@ -949,7 +949,5 @@ L["Raid lead and Before the pull always show for leaders and assists."] = true
 L["The fight timeline shows the leader's plan against the raid's cooldowns."] = true
 L["Back to the leader set"] = true
 L["Back to the raid member set"] = true
-L["Stop test mode"] = true
-L["Test mode"] = true
 L["Put them all back (%d loose)"] = true
 L["Drag a part out by its grip to make it its own window."] = true

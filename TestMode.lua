@@ -800,9 +800,10 @@ end
 local WINDOW_REFRESH = {}
 for _, w in ipairs(CC.WINDOWS or {}) do WINDOW_REFRESH[w.refresh or "RefreshRows"] = w end
 local HOST_REFRESH = { "RefreshOnePanel", "LayoutOnePanel", "RefreshBoard", "RefreshTimelines" }
--- what would reach the group or a player: each says nothing was sent
-local NOT_SENT = { CallRez = false, RequestRez = false, AskForMana = false, AskForCooldown = false, PostReady = false,
-    PostBuffMissing = false, SendPlanNotices = false }
+-- what would reach the group or a player: each says nothing was sent (Post ready and the plan notices go
+-- through CC:SendChat and the send queue, whose guards drop them)
+local NOT_SENT = { CallRez = false, RequestRez = false, AskForMana = false, AskForCooldown = false,
+    PostBuffMissing = false }
 
 local function NothingSent()
     Say(L["Test mode is on, so nothing was sent."])

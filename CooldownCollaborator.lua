@@ -280,6 +280,8 @@ local DEFAULTS = {
         -- along = nil,               -- where along its edge, UI units at scale 1 (nil: the default spot). Left / right:
                                       -- the panel's top from the screen's top (default 0.3 of the height); bottom: its left x
         bottomSide = "left",          -- on the bottom edge: "left" or "right" of the action bars (CC:ActionBarsRect)
+        -- lastEdge = nil,            -- loose: the edge it came off ("left", "right" or "bottom"), where docking it again
+                                      -- puts it (nil: the left)
         x     = 0,
         y     = 0,
         width = "normal",             -- "narrow", "normal" or "wide"
@@ -358,6 +360,7 @@ function CC:CheckEdgeSettings(db)
         if not CC.PANEL_EDGES[panel.edge] then panel.edge = "left" end
         if panel.bottomSide ~= "left" and panel.bottomSide ~= "right" then panel.bottomSide = "left" end
         if type(panel.along) ~= "number" or panel.along ~= panel.along then panel.along = nil end
+        if panel.lastEdge ~= "left" and panel.lastEdge ~= "right" and panel.lastEdge ~= "bottom" then panel.lastEdge = nil end
     end
     if type(board) == "table" and (type(board.along) ~= "number" or board.along ~= board.along) then board.along = nil end
 end

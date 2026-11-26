@@ -140,6 +140,25 @@ check("tab: RAID LEAD, no next call before the pull, no badge", Plain(tab.label:
 	and not tab.nextText:IsShown() and not tab.badge:IsShown())
 check("tab: the kit's top edge tab, flush on its top, corners 9, 20 tall", tab.side == "top" and tab.cdcLook.flush == "top"
 	and tab.cdcLook.r == 9 and tab:GetHeight() == 20 and tab:GetParent() == UIParent)
+-- pass 7: before the pull, the pull countdown on the tab (the Essentials banner: a real countdown, or test mode's)
+CC:StartEssentialsBanner(true, 5)
+Tick()
+check("tab: a pull countdown shows pull N", tab.nextText:IsShown() and Plain(tab.nextText:GetText()) == "pull 5",
+	Plain(tab.nextText:GetText()))
+Advance(2)
+check("tab: the countdown counts down", Plain(tab.nextText:GetText()) == "pull 3", Plain(tab.nextText:GetText()))
+CC:StopEssentialsBanner(true)
+Tick()
+check("tab: no countdown, no pull N", not tab.nextText:IsShown(), Plain(tab.nextText:GetText()))
+CC:StartEssentialsBanner(true, nil)
+Tick()
+check("tab: a countdown of unknown length shows no pull N", not tab.nextText:IsShown(), Plain(tab.nextText:GetText()))
+CC:StopEssentialsBanner(true)
+CC:StartEssentialsBanner(false, 30)
+Tick()
+check("tab: a ready check shows no pull N", not tab.nextText:IsShown(), Plain(tab.nextText:GetText()))
+CC:StopEssentialsBanner(false)
+Tick()
 
 Click(f.close)
 check("x puts it away: the tab alone, on the top edge", db.board.state == "closed" and not f:IsShown() and tab:IsShown()
@@ -341,6 +360,15 @@ Tick()
 l = Lines(planCol)
 check("plan: a learned cast takes its time", l[3]:find("^2:30"), table.concat(l, " | "))
 check("plan: Post plan and Edit plan", Has(l, "%[Post plan%] %[Edit plan%]"), l[#l])
+do   -- test mode's made-up dead (CC.sampleDead) count as dead for the plan's calls
+	local calls = CC:BoardPlanCalls()
+	local owner = calls and calls[1] and calls[1].owner
+	check("plan: a call's owner alive before", owner ~= nil and calls[1].dead == false, tostring(owner))
+	CC.sampleDead = owner and { [owner] = true } or nil
+	calls = CC:BoardPlanCalls()
+	check("plan: test mode's sample dead marks the call dead", calls and calls[1].dead == true)
+	CC.sampleDead = nil
+end
 
 local sentBefore = #SENT
 local postRow = planCol.rows[planCol.used]

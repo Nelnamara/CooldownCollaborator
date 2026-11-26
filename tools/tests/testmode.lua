@@ -221,8 +221,19 @@ check("send guard: chat dropped, said once", ok == false and why == "test" and #
 CC:RequestRez()
 CC:AskForCooldown({ name = "Real-Realm", spellID = swID })
 CC:AskForMana()
-if CC.PostReady then CC:PostReady() end
-check("asks, rez calls and posts send nothing", #CHATSENT == nChat and #SENT == nSent and Last(PRINTS):find("nothing was sent") ~= nil)
+check("asks and rez calls send nothing", #CHATSENT == nChat and #SENT == nSent and Last(PRINTS):find("nothing was sent") ~= nil)
+-- Post ready goes through CC:SendChat (no wrap of its own): in a group its lines are dropped, said once
+do
+	local gc, pl = CC.GroupChannel, CC.PostLines
+	CC.GroupChannel = function() return "PARTY" end
+	CC.PostLines = function() return { "line one", "line two" } end
+	local nPrints = #PRINTS
+	local posted = CC:PostReady()
+	local said = 0
+	for i = nPrints + 1, #PRINTS do if tostring(PRINTS[i]):find("nothing was sent") then said = said + 1 end end
+	check("Post ready in a group: nothing sent, said once", posted == false and #CHATSENT == nChat and said == 1, said)
+	CC.GroupChannel, CC.PostLines = gc, pl
+end
 
 ---------------------------------------------------------------- Raid
 check("raid: the size changes while on", CC:StartTestMode("raid") == true and CC:TestModeSize() == "raid")

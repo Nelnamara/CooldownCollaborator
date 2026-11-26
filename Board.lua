@@ -218,6 +218,7 @@ function CC:BoardLust()
 end
 
 local function IsDeadName(name)
+    if CC.sampleDead and CC.sampleDead[name] then return true end   -- test mode's made-up dead (TestMode.lua)
     local unit = CC:UnitTokenFor(name)
     if not unit then return false end
     local ok, dead = pcall(function() return UnitIsDeadOrGhost(unit) and true or false end)
@@ -1342,6 +1343,11 @@ local function LayoutTab(t, f, dead, state)
             nx = string.format(L["next %s"], Countdown(first.when))
             late = (first.late or first.dead) and true or false
         end
+    end
+    -- before the pull: the pull countdown (a real one from the Essentials banner, or test mode's made-up one)
+    local banner = CC.essentialsBanner
+    if not CC.inEncounter and banner and banner.pull and banner.known and banner.endsAt then
+        nx = string.format(L["pull %d"], math.max(1, math.ceil(banner.endsAt - GetTime())))
     end
     t:SetNext(nx, late)
     t:SetBadge(#dead)

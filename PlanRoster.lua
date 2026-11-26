@@ -223,12 +223,9 @@ local function WhisperText(bossName, rows)
     return bossName and string.format(pattern, bossName, calls) or string.format(pattern, calls)
 end
 
--- Every client has C_ChatInfo.SendChatMessage; the bare global is a deprecation fallback.
+-- Through CC:SendChat (Comms.lua), the one chat path: in test mode nothing goes out.
 local function Whisper(text, target)
-    ---@diagnostic disable-next-line: deprecated
-    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    if not send then return false end
-    return pcall(send, text, "WHISPER", nil, target)
+    return CC:SendChat(text, "WHISPER", target)
 end
 
 CC.planNotices = CC.planNotices or {}   -- waiting for the end of combat or the encounter: { target, boss, rows }

@@ -225,6 +225,23 @@ end
 up = Upgraded({ edge = "top", along = "x", bottomSide = "middle" }, { along = 0 / 0 })
 check("pass 7: bad values are the defaults", up.panel.edge == "left" and up.panel.along == nil and up.panel.bottomSide == "left"
 	and up.board.along == nil)
+check("pass 7: lastEdge in DEFAULTS as nil (the left)", D.panel.lastEdge == nil and db.panel.lastEdge == nil)
+for _, e in ipairs({ "left", "right", "bottom" }) do
+	up = Upgraded({ edge = "loose", lastEdge = e })
+	check("pass 7: lastEdge " .. e .. " is kept", up.panel.lastEdge == e)
+end
+for _, bad in ipairs({ "loose", "top", 3 }) do
+	up = Upgraded({ edge = "loose", lastEdge = bad })
+	check("pass 7: a bad lastEdge (" .. tostring(bad) .. ") is nil", up.panel.lastEdge == nil)
+end
+CC:ApplyProfile({ panel = { mode = "panel", edge = "top", along = "x", bottomSide = "middle", lastEdge = "loose" },
+	board = { state = "docked", along = 0 / 0 } })
+check("pass 7: a profile's bad edge settings are checked when applied", db.panel.edge == "left" and db.panel.along == nil
+	and db.panel.bottomSide == "left" and db.panel.lastEdge == nil and db.board.along == nil)
+CC:ApplyProfile({ panel = { mode = "panel", edge = "right", along = 200, bottomSide = "right", lastEdge = "bottom" } })
+check("pass 7: a profile's good edge settings are kept", db.panel.edge == "right" and db.panel.along == 200
+	and db.panel.bottomSide == "right" and db.panel.lastEdge == "bottom")
+CC:ApplyProfile({})
 -- test mode's outline (TestMode.lua): state in CC.testMode only, never in the save
 check("test mode: off at login, no saved key", CC:TestModeOn() == false and CC.testMode == nil and db.testMode == nil
 	and CC:TestModeSize() == nil and CC:TestFightTime() == nil)
