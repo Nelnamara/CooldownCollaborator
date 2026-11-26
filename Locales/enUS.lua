@@ -549,7 +549,7 @@ L["ElvUI's skin is in use: these looks are off while ElvUI is loaded."] = true
 L["Layout"] = true
 L["One panel"] = true
 L["Separate"] = true
-L["One panel: every window is a part of one panel on the left. Separate: every window is its own window. /cdc panel or /cdc separate switches too."] = true
+L["One panel: every window is a part of one panel, docked on a screen edge or loose. Separate: every window is its own window. /cdc panel or /cdc separate switches too."] = true
 L["Panel"] = true
 L["Show ready cooldowns"] = true
 L["Lock windows"] = true
@@ -926,7 +926,7 @@ L["Every part is its own window in the Separate style; /cdc panel puts them in o
 L["1 part is back in the panel."] = true
 L["%d parts are back in the panel."] = true
 L["No part is out of the panel."] = true
-L["One panel: every part is back in the panel on the left."] = true
+L["One panel: every part is back in the panel."] = true
 L["Separate windows: every part is its own window again. /cdc panel brings them back."] = true
 L["Width"] = true
 L["Narrow"] = true

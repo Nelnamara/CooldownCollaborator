@@ -1573,7 +1573,7 @@ function CC:OpenOptions()
     }, 110, function() return CC.panelQueuedMode or (CC:OnePanelMode() and "panel" or "separate") end,
         function(v) CC:SetPanelMode(v) end)
     y = y - layoutH - 4
-    NewNote(d, 4, y, CAW - 40, L["One panel: every window is a part of one panel on the left. Separate: every window is its own window. /cdc panel or /cdc separate switches too."])
+    NewNote(d, 4, y, CAW - 40, L["One panel: every window is a part of one panel, docked on a screen edge or loose. Separate: every window is its own window. /cdc panel or /cdc separate switches too."])
     y = y - 34
 
     NewHeader(d, y, L["Panel"]); y = y - 24

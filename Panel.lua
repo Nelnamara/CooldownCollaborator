@@ -2309,7 +2309,7 @@ function CC:SetPanelMode(mode)
         db.mode = mode
         if mode == "panel" then
             db.closed, db.away, db.folded = false, false, false
-            print(TAG .. L["One panel: every part is back in the panel on the left."])
+            print(TAG .. L["One panel: every part is back in the panel."])
         else
             print(TAG .. L["Separate windows: every part is its own window again. /cdc panel brings them back."])
         end
