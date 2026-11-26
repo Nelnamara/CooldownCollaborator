@@ -1015,7 +1015,12 @@ function Part.Update(part)
     if part.bar:IsShown() then
         local pct
         part.bar:SetStatusBarColor(0.91, 0.29, 0.23)   -- a texture change can drop the fill's color
-        if fighting then
+        if fighting and f.test then
+            -- test mode's made-up boss (TestMode.lua): a plain percent, no boss1
+            part.bar:SetMinMaxValues(0, 100)
+            part.bar:SetValue(f.pct or 100)
+            pct = f.pct
+        elseif fighting then
             if not pcall(FeedBar, part.bar) then
                 part.bar:SetMinMaxValues(0, 100)
                 part.bar:SetValue(f.pct or 100)
@@ -1051,7 +1056,7 @@ local function PartKey(encounter, difficulty)
     return tostring(encounter) .. ":" .. tostring(difficulty) .. ":" .. tostring(known and known.pulls or 0)
 end
 
-local function OnTick(part, elapsed)
+local function Tick(part, elapsed)
     part.elapsed = (part.elapsed or 0) + elapsed
     if part.elapsed < TICK then return end
     part.elapsed = 0
@@ -1063,6 +1068,13 @@ local function OnTick(part, elapsed)
         return
     end
     Part.Update(part)
+end
+
+-- The part's own redraw reads the boss through test mode's sample while it runs (TestMode.lua), as the
+-- windows' refreshes do, so its made-up fight shows here too.
+local function OnTick(part, elapsed)
+    if CC.sample and CC.sample.test then return CC:WithSample(Tick, part, elapsed) end
+    return Tick(part, elapsed)
 end
 
 -- Lays the part out for the width; returns its height.

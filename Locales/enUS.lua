@@ -505,6 +505,9 @@ L["Puts it back in its place in the panel; its own window's place is reset too."
 L["Moves the window back to where it starts."] = true
 L["Show it now"] = true
 L["Shows the window with made-up players for 20 seconds, even on your own. Nothing is sent to your group."] = true
+L["Test mode"] = true
+L["A made-up fight runs through CDC's windows, solo or in a group, until you stop it. Nothing is sent to your group. Also /cdc test."] = true
+L["Stop test mode"] = true
 L["%d. %s"] = true
 L["Take the tour"] = true
 L["Report a problem"] = true
@@ -821,6 +824,30 @@ L["It's off now. Switch it on with the panel's gear."] = true
 L["It's off now. Switch it on in Settings \226\128\186 Getting Started."] = true
 L["The tour waits until you are out of combat."] = true
 
+-- TestMode.lua
+L["Normal"] = true
+L["Pull"] = true
+L["%s has died"] = true
+L["%s casts %s"] = true
+L["on %s \194\183 Battle Rez %d ready"] = true
+L["%s asks for %s"] = true
+L["a made-up fight \194\183 it starts over in a moment"] = true
+L["pull in %d"] = true
+L["a made-up fight, nothing is sent to your group"] = true
+L["Party"] = true
+L["Raid"] = true
+L["Edit Mode"] = true
+L["Tick Party Frames or Raid Frames there to see the game's own samples (your name on each)."] = true
+L["Stop"] = true
+L["Close Edit Mode"] = true
+L["Test mode sample"] = true
+L["Edit Mode can't open in a fight."] = true
+L["The game can't open Edit Mode just now."] = true
+L["Test mode is on, so nothing was sent."] = true
+L["Test mode waits until you are out of combat."] = true
+L["Test mode stopped: you are in combat."] = true
+L["Test mode is off"] = true
+
 -- Setups.lua
 L["%d default spell ticked or unticked (%d unticked afterwards)"] = true
 L["%d default spells ticked or unticked (%d unticked afterwards)"] = true
@@ -900,7 +927,6 @@ L["One panel: every part is back in the panel on the left."] = true
 L["Separate windows: every part is its own window again. /cdc panel brings them back."] = true
 L["Width"] = true
 L["Narrow"] = true
-L["Normal"] = true
 L["Wide"] = true
 L["Sits on"] = true
 L["Left"] = true

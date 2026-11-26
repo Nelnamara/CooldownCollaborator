@@ -791,13 +791,9 @@ function CC:MergeRestored()
     if changed then self:RefreshAllViews() end
 end
 
--- Every client has C_ChatInfo.SendChatMessage; the bare SendChatMessage now lives only in
--- Blizzard's deprecation fallbacks (on unless a player turns them off).
+-- Chat goes out through CC:SendChat (Comms.lua), which sends nothing in test mode.
 local function SendChat(msg, chatType)
-    -- Deliberate fallback to the old global.
-    ---@diagnostic disable-next-line: deprecated
-    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    if send then send(msg, chatType) end
+    CC:SendChat(msg, chatType)
 end
 
 -- Announce who should rez a dead player, naming the specific provider whose
@@ -1365,6 +1361,9 @@ SlashCmdList["COOLDOWNCOLLABORATOR"] = function(msg)
         CC:ShowReport()
     elseif cmd == "tour" then
         CC:StartTour(true)
+    elseif cmd == "test" then
+        -- test mode (TestMode.lua): a made-up fight through the windows, nothing sent; again stops it
+        CC:ToggleTestMode()
     elseif cmd == "nexthit" then
         -- /cdc nexthit <seconds or M:SS> | off: the Lane view's look-ahead (Lanes.lua)
         CC:NextHitCommand(msg:match("^%s*%S+%s*(.-)%s*$") or "")

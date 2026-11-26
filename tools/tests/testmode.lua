@@ -1,0 +1,360 @@
+-- Test mode (TestMode.lua, pass 7): start, stop and toggle (/cdc test, Getting Started); refused in combat and
+-- stopped by it; the made-up fight's moments (pull countdown, the clock, the boss, the death at 18, the Rebirth
+-- at 24, back at 26, the ask at 30, the kill at 40, the loop); Party (5) and Raid (20); nothing sent (the send
+-- queue's guard, chat, asks, rez calls, posts); nothing kept (the saved settings are the same after); the strip's
+-- parts and its place under the board; the look-alike party and raid frames, their place and their hiding under
+-- Edit Mode's own samples; Edit Mode closed on stop only when the strip opened it; a client without Edit Mode.
+-- node tools/tests/run.js <addon folder> <interface> tools/tests/testmode.lua <toc file>
+dofile(HARNESS_DIR .. "/wow.lua")
+local checks, fails = 0, 0
+local function check(label, ok, detail)
+	checks = checks + 1
+	if not ok then fails = fails + 1 end
+	OUT(string.format("  %-4s %s %s", ok and "ok" or "FAIL", label, detail ~= nil and tostring(detail) or ""))
+end
+OUT(string.format("[testmode %s %s]", HARNESS_TOCFILE, FLAVOR))
+
+local combat = false
+function InCombatLockdown() return combat end
+
+-- Edit Mode as Blizzard's EditModeManager.lua has it on every client (Shared): ShowUIPanel shows the frame and its
+-- OnShow enters Edit Mode; HideUIPanel hides it and leaves. The two account settings are the player's ticks.
+SHOW_PARTY, SHOW_RAID = false, false
+local panelCalls = {}
+function ShowUIPanel(f)
+	panelCalls[#panelCalls + 1] = "show"
+	f:Show()
+	if f.OnShowEnter then f:OnShowEnter() end
+end
+function HideUIPanel(f)
+	panelCalls[#panelCalls + 1] = "hide"
+	f:Hide()
+	if f.OnHideExit then f:OnHideExit() end
+end
+local function MakeEditMode()
+	local emf = CreateFrame("Frame", "EditModeManagerFrame", UIParent)
+	emf.editModeActive = false
+	function emf.OnShowEnter(s) s.editModeActive = true end
+	function emf.OnHideExit(s) s.editModeActive = false end
+	function emf.CanEnterEditMode() return true end
+	function emf.IsEditModeActive(s) return s.editModeActive end
+	function emf.ArePartyFramesForcedShown(s) return s:IsEditModeActive() and SHOW_PARTY end
+	function emf.AreRaidFramesForcedShown(s) return s:IsEditModeActive() and SHOW_RAID end
+	emf:Hide()
+	EditModeManagerFrame = emf
+	return emf
+end
+local emf = MakeEditMode()
+
+LoadTOC(HARNESS_TOCFILE)
+for id, d in pairs(CC.SpellData) do
+	SPELLINFO[id] = { d.name, d.icon }
+	for _, r in ipairs(d.ranks or {}) do SPELLINFO[r] = { d.name, d.icon } end
+end
+Login()
+RunTimers()
+CC.db.tourDone = true
+check("loads: no Lua errors", #ERRORS == 0, ERRORS[1])
+check("the API is there", type(CC.StartTestMode) == "function" and type(CC.StopTestMode) == "function"
+	and type(CC.ToggleTestMode) == "function" and type(CC.TestFightTime) == "function" and CC.TEST_LOOP == 45)
+
+-- the saved settings as text (sorted keys), to see that test mode keeps nothing
+local function Dump(v, seen)
+	seen = seen or {}
+	if type(v) ~= "table" then return tostring(v) end
+	if seen[v] then return "<cycle>" end
+	seen[v] = true
+	local keys = {}
+	for k in pairs(v) do keys[#keys + 1] = k end
+	table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+	local out = {}
+	for _, k in ipairs(keys) do
+		if type(v[k]) ~= "function" then out[#out + 1] = tostring(k) .. "=" .. Dump(v[k], seen) end
+	end
+	return "{" .. table.concat(out, ",") .. "}"
+end
+local function Plain(t) return (tostring(t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+local function Last(list) return list[#list] or "" end
+local function InSample(fn) return CC:WithSample(fn) end
+local function T() return CC:TestFightTime() end
+-- the clock moves to loop second s (from where it is), the test ticker running on the way
+local function To(s)
+	local t = T()
+	local dt = s - t
+	if dt < 0 then dt = dt + CC.TEST_LOOP end
+	Advance(dt)
+end
+
+-- a group of two real players, so a send has a channel
+GROUP = { { unit = "party1", name = "Real", realm = "Realm", class = "WARRIOR", guid = "Player-1-0000099" } }
+FireEvent("GROUP_ROSTER_UPDATE")
+RunTimers()
+local before = Dump(CC.db)
+local origRefresh = CC.RefreshRows
+local origRequestRez = CC.RequestRez
+
+---------------------------------------------------------------- refused in combat
+combat = true
+local nPrints = #PRINTS
+check("start: refused in combat", CC:StartTestMode() == false and CC.testMode == nil)
+check("start: the refusal says so in chat", #PRINTS > nPrints and Last(PRINTS):find("out of combat") ~= nil, Last(PRINTS))
+combat = false
+
+---------------------------------------------------------------- start (party)
+check("start: on out of combat", CC:StartTestMode() == true and CC:TestModeOn() and CC:TestModeSize() == "party")
+check("start: no saved key holds it", CC.db.testMode == nil and Dump(CC.db) == before)
+check("start: built on the sample path (CC.sample.test)", CC.sample ~= nil and CC.sample.test == true and CC.sample.window == nil)
+local names = InSample(function() return CC:GetActiveGroupNames() end)
+local n = 0
+for _ in pairs(names) do n = n + 1 end
+local me = CC:FullName("player")
+check("party: 5 players, you among them", n == 5 and names[me] == true, n)
+local strip = CC.testStrip
+check("strip: shown", strip ~= nil and strip:IsShown())
+check("strip: its parts", Plain(strip.title:GetText()) == "Test mode" and strip.text:GetText():find("nothing is sent") ~= nil
+	and #strip.size.choices == 2 and strip.stop:IsShown() and strip.stop:GetText() == "Stop", strip.text:GetText())
+check("strip: Edit Mode where the client has it", strip.edit:IsShown() and strip.edit:GetText() == "Edit Mode")
+check("strip: the clock counts to the pull", strip.clock:GetText() == "pull in 5", strip.clock:GetText())
+check("strip: the size row says Party", strip.size.buttons[1].on == true and strip.size.buttons[2].on ~= true)
+check("strip: 26 tall, top center", strip:GetHeight() == 26 and strip.top == 6, strip.top)
+check("the one panel shows it, solo", CC:OnePanelMode() and CC.onePanel ~= nil and CC.onePanel:IsShown())
+local frames = CC.testFrames
+check("look-alikes: party frames shown, labeled", frames:IsShown() and frames.kind == "party"
+	and frames.label:GetText() == "Test mode sample")
+local shownParty, shownRaid = 0, 0
+for _, f in ipairs(frames.party) do if f:IsShown() then shownParty = shownParty + 1 end end
+for _, f in ipairs(frames.raid) do if f:IsShown() then shownRaid = shownRaid + 1 end end
+check("look-alikes: 5 party frames, no raid frames", shownParty == 5 and shownRaid == 0, shownParty .. "/" .. shownRaid)
+check("look-alikes: 150 x 34 each, 36 apart", frames.party[1]:GetWidth() == 150 and frames.party[1]:GetHeight() == 34)
+
+---------------------------------------------------------------- the moments
+Advance(1)
+local banner = InSample(function() return CC.essentialsBanner end)
+check("0..5: the pull countdown on the Essentials banner", banner ~= nil and banner.pull == true and banner.known == true
+	and math.ceil(banner.endsAt - GetTime()) == 4, banner and (banner.endsAt - GetTime()))
+check("0..5: no fight clock yet", InSample(function() return CC:FightTime() end) == nil)
+To(7)
+local ft = InSample(function() return CC:FightTime() end)
+check("from 5: the fight clock runs from the pull", ft ~= nil and math.abs(ft - 2) < 0.6, ft)
+check("from 5: in the encounter, the strip's clock", InSample(function() return CC.inEncounter end) == true
+	and strip.clock:GetText() == "0:02", strip.clock:GetText())
+local fight = InSample(function() return CC.bossFight end)
+check("the boss Rethilgore, health draining", fight ~= nil and fight.name == "Rethilgore" and fight.pct < 100 and fight.pct > 90,
+	fight and fight.pct)
+check("nothing real: outside a refresh the group's tables are its own", CC.bossFight == nil and CC.inEncounter ~= true
+	and CC.essentialsBanner == nil)
+check("the toast said Pull", CC.testToast ~= nil and CC.testToast.head:GetText() == "Pull")
+-- the boss part: its own tick reads the made-up boss
+local part = CC.PART_BUILDERS.boss(UIParent)
+part:Show()
+part.__scripts.OnUpdate(part, 0.3)
+check("boss part: its own tick shows Rethilgore", part.name:GetText() == "Rethilgore", part.name:GetText())
+check("boss part: the health bar has the made-up percent", part.bar.__max == 100 and part.bar.__value == fight.pct,
+	tostring(part.bar.__value))
+-- Shield Wall at 8
+local swID = 871
+To(9)
+local sw = InSample(function()
+	for name, e in pairs(CC.state) do if e.spells[swID] and CC:ShortName(name) == "Brakka" then return CC:GetRemaining(name, swID) end end
+end)
+check("8: Brakka's Shield Wall used, counting down", sw ~= nil and sw > 0, sw)
+local rows = InSample(function() return CC:BuildRowData() end)
+local cooling = 0
+for _, r in ipairs(rows) do if r.remaining > 0 then cooling = cooling + 1 end end
+check("the main panel's rows: something cooling", cooling >= 1, cooling)
+
+To(19)
+local dead = InSample(function() return CC:DeadList() end)
+check("18: Torvald dead (Dead list)", #dead == 1 and CC:ShortName(dead[1].name) == "Torvald", #dead)
+check("18: the dead count the panel's badges read", InSample(function() return CC:PanelPartBadge("dead") end) == 1)
+local torvald = dead[1] and dead[1].name
+check("18: his rows grey (dead)", InSample(function() return CC:OwnerState(torvald) end) == "dead")
+local torvaldFrame
+for _, f in ipairs(frames.party) do if f.name:GetText() == "Torvald" then torvaldFrame = f end end
+check("18: his look-alike grey, Dead", torvaldFrame ~= nil and torvaldFrame.isDead == true and torvaldFrame.dead:IsShown())
+check("18: the toast says so", CC.testToast.head:GetText() == "Torvald has died", CC.testToast.head:GetText())
+check("nothing real: CC.deaths outside a refresh is the group's", next(CC.deaths or {}) == nil)
+
+To(25)
+local rebirth = InSample(function()
+	for name, e in pairs(CC.state) do if CC:ShortName(name) == "Lunastra" and e.spells[20484] then return CC:GetRemaining(name, 20484) end end
+end)
+check("24: Lunastra's Rebirth used", rebirth ~= nil and rebirth > 0, rebirth)
+if (CC.tocversion or 0) >= 50000 then
+	check("24: Battle Rez to 0 ready", InSample(function() return (CC:RezPool()) end) == 0)
+else
+	local ready = InSample(function()
+		local r = 0
+		for _, e in ipairs(CC:GetCapabilityStatus("BATTLEREZ")) do if e.ready and e.alive ~= false then r = r + 1 end end
+		return r
+	end)
+	check("24: Battle Rez to 0 ready (no pool: nobody ready)", ready == 0, ready)
+end
+check("24: the toast names the Rebirth", CC.testToast.head:GetText():find("Lunastra casts") ~= nil, CC.testToast.head:GetText())
+To(27)
+check("26: Torvald back", #InSample(function() return CC:DeadList() end) == 0 and not torvaldFrame.isDead)
+To(31)
+check("30: the ask", CC.testToast.head:GetText():find("Brightmane asks for") ~= nil, CC.testToast.head:GetText())
+To(41)
+local last = InSample(function() return CC.bossLast end)
+check("40: the kill", last ~= nil and last.success == true and InSample(function() return CC.inEncounter end) == false
+	and strip.clock:GetText() == "defeated", strip.clock:GetText())
+check("40: Rethilgore defeated", CC.testToast.head:GetText() == "Rethilgore defeated", CC.testToast.head:GetText())
+To(1)
+check("45: it starts over (a second pull, cooldowns ready again)", CC.testMode.loops == 2 and T() < 5
+	and InSample(function()
+		for name, e in pairs(CC.state) do if CC:ShortName(name) == "Brakka" and e.spells[swID] then return CC:GetRemaining(name, swID) end end
+		return 0
+	end) == 0)
+check("the plan: the made-up plan is active inside a refresh only", InSample(function() return CC:ActivePlanName() end) == "Test mode"
+	and CC:ActivePlanName() ~= "Test mode")
+
+---------------------------------------------------------------- nothing sent
+local nSent, nChat = #SENT, #CHATSENT
+CC:QueueSend(CC.PREFIX, "H:2:test", {})
+RunTimers()
+Advance(1)
+check("send guard: the send queue drops addon messages", #SENT == nSent, #SENT - nSent)
+local ok, why = CC:SendChat("hi", "PARTY")
+check("send guard: chat dropped, said once", ok == false and why == "test" and #CHATSENT == nChat
+	and Last(PRINTS):find("nothing was sent") ~= nil)
+CC:RequestRez()
+CC:AskForCooldown({ name = "Real-Realm", spellID = swID })
+CC:AskForMana()
+if CC.PostReady then CC:PostReady() end
+check("asks, rez calls and posts send nothing", #CHATSENT == nChat and #SENT == nSent and Last(PRINTS):find("nothing was sent") ~= nil)
+
+---------------------------------------------------------------- Raid
+check("raid: the size changes while on", CC:StartTestMode("raid") == true and CC:TestModeSize() == "raid")
+names = InSample(function() return CC:GetActiveGroupNames() end)
+n = 0
+for _ in pairs(names) do n = n + 1 end
+check("raid: 20 players", n == 20, n)
+shownParty, shownRaid = 0, 0
+for _, f in ipairs(frames.party) do if f:IsShown() then shownParty = shownParty + 1 end end
+for _, f in ipairs(frames.raid) do if f:IsShown() then shownRaid = shownRaid + 1 end end
+check("raid: 4 x 5 raid look-alikes of 72 x 36", shownRaid == 20 and shownParty == 0 and frames.raid[1]:GetWidth() == 72
+	and frames.raid[1]:GetHeight() == 36, shownParty .. "/" .. shownRaid)
+check("raid: the size row says Raid", strip.size.buttons[2].on == true)
+local hasLust = CC.SpellData[2825] ~= nil
+local lustSeen = InSample(function()
+	for _, e in pairs(CC.state) do if e.spells and e.spells[2825] then return true end end
+	return false
+end)
+check("raid: Bloodlust only where the client has it", lustSeen == hasLust, tostring(hasLust))
+local unknown = InSample(function()
+	for _, e in pairs(CC.state) do for id in pairs(e.spells or {}) do if not CC.SpellData[id] then return id end end end
+end)
+check("every spell shown is this client's own", unknown == nil, unknown)
+To(32)
+local raidDead = InSample(function() return CC:DeadList() end)
+check("raid: Quill dead at 31 too (Torvald back by then)", #raidDead == 1 and CC:ShortName(raidDead[1].name) == "Quill", #raidDead)
+
+---------------------------------------------------------------- the strip under the board
+CC:OpenBoard()
+CC:RefreshBoard()
+CC.TestModeStep()
+local bf = CC.boardFrame
+if bf and bf:IsShown() then
+	local h = UIParent:GetHeight()
+	local boardBottom = h - bf:GetBottom()
+	check("strip: below the board where it is in the way", strip.top >= boardBottom + 6, strip.top .. " vs " .. boardBottom)
+else
+	check("strip: the board showed for the check", false)
+end
+
+---------------------------------------------------------------- Edit Mode
+check("Edit Mode: closed to begin with", not emf:IsEditModeActive())
+CC:ToggleTestEditMode()
+check("Edit Mode: the strip opens it (ShowUIPanel)", emf:IsEditModeActive() and Last(panelCalls) == "show"
+	and strip.edit:GetText() == "Close Edit Mode")
+SHOW_PARTY = true
+CC.TestModeStep()
+check("Edit Mode: Party Frames ticked, the raid look-alikes stay", frames:IsShown() and frames.kind == "raid")
+SHOW_RAID = true
+CC.TestModeStep()
+check("Edit Mode: Raid Frames ticked, the raid look-alikes hide", not frames:IsShown() and frames.hiddenBy == "raid")
+CC:StartTestMode("party")
+check("Edit Mode: party with Party Frames ticked, hidden", not frames:IsShown() and frames.hiddenBy == "party")
+SHOW_PARTY, SHOW_RAID = false, false
+CC.TestModeStep()
+check("Edit Mode: unticked, the look-alikes come back", frames:IsShown())
+local calls = #panelCalls
+
+---------------------------------------------------------------- stop
+CC:StopTestMode()
+check("stop: off", CC.testMode == nil and not CC:TestModeOn() and CC:TestModeSize() == nil and CC:TestFightTime() == nil)
+check("stop: the sample and its wraps are gone", CC.sample == nil and CC.RefreshRows == origRefresh and CC.RequestRez == origRequestRez)
+check("stop: strip and look-alikes hidden", not strip:IsShown() and not frames:IsShown())
+check("stop: Edit Mode closed, as the strip opened it", not emf:IsEditModeActive() and #panelCalls == calls + 1
+	and Last(panelCalls) == "hide")
+check("stop: nothing kept (the saved settings are as before)", Dump(CC.db) == before)
+check("stop: no made-up plan, boss time or pull saved", CC.db.plans["Test mode"] == nil
+	and (CC.db.bossTimes or {})[900045] == nil and #(CC.db.pulls or {}) == 0)
+nSent = #SENT
+CC:QueueSend(CC.PREFIX, "H:2:after", {})
+RunTimers()
+check("stop: sends go out again", #SENT == nSent + 1, #SENT - nSent)
+
+-- Edit Mode the player opened: left open
+ShowUIPanel(emf)
+CC:StartTestMode()
+calls = #panelCalls
+CC:StopTestMode()
+check("stop: Edit Mode the player opened stays open", emf:IsEditModeActive() and #panelCalls == calls)
+HideUIPanel(emf)
+
+---------------------------------------------------------------- toggles: /cdc test, Getting Started
+check("toggle: on, then off", CC:ToggleTestMode() == true and CC:ToggleTestMode() == false and CC.testMode == nil)
+SlashCmdList["COOLDOWNCOLLABORATOR"]("test")
+check("/cdc test: on", CC:TestModeOn())
+SlashCmdList["COOLDOWNCOLLABORATOR"]("test")
+check("/cdc test: again, off", not CC:TestModeOn())
+CC:OpenOptions()
+local btn = CC.startPage and CC.startPage.testBtn
+check("Getting Started: a Test mode button", btn ~= nil and btn:GetText() == "Test mode")
+if btn then
+	btn.__scripts.OnClick(btn, "LeftButton")
+	check("Getting Started: it starts test mode and reads Stop test mode", CC:TestModeOn() and btn:GetText() == "Stop test mode")
+	CC.optionsFrame:Hide()
+	check("closing Settings leaves test mode on (it isn't a window's sample)", CC:TestModeOn())
+	btn.__scripts.OnClick(btn, "LeftButton")
+	check("Getting Started: again, off", not CC:TestModeOn() and btn:GetText() == "Test mode")
+end
+
+---------------------------------------------------------------- stops in combat
+CC:StartTestMode()
+combat = true
+nPrints = #PRINTS
+FireEvent("PLAYER_REGEN_DISABLED")
+check("combat: it stops by itself", CC.testMode == nil and CC.sample == nil)
+check("combat: says so", #PRINTS > nPrints and Last(PRINTS):find("in combat") ~= nil, Last(PRINTS))
+FireEvent("PLAYER_REGEN_ENABLED")
+combat = false
+-- a sample or the tour replaces it
+CC:StartTestMode()
+CC:ShowSample("main")
+check("a window's sample replaces test mode", CC.testMode == nil and CC.sample ~= nil and not CC.sample.test)
+CC:HideSample()
+
+---------------------------------------------------------------- the game's frames' spot
+local pf = CreateFrame("Frame", "PartyFrame", UIParent)
+pf:SetSize(120, 200)
+pf:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 140, -220)
+pf:Show()
+local x, y = CC:TestFramesSpot("party")
+check("look-alikes: at the game's party frames' spot", math.abs(x - 140) < 1 and math.abs(y - 220) < 1, x .. "," .. y)
+PartyFrame = nil
+local rx, ry = CC:TestFramesSpot("raid")
+check("look-alikes: the default spot without the game's frames", rx == 30 and ry == 160, rx .. "," .. ry)
+
+---------------------------------------------------------------- a client without Edit Mode
+EditModeManagerFrame = nil
+CC:StartTestMode()
+check("no Edit Mode: the strip has no Edit Mode button", not CC.testStrip.edit:IsShown())
+check("no Edit Mode: its button does nothing", CC:ToggleTestEditMode() == false)
+check("no Edit Mode: the look-alikes show", CC.testFrames:IsShown())
+CC:StopTestMode()
+
+check("no Lua errors", #ERRORS == 0, ERRORS[1])
+OUT(string.format("RESULT testmode %s %s: checks %d, fails %d, lua errors %d", HARNESS_TOCFILE, FLAVOR, checks, fails, #ERRORS))

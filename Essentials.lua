@@ -3627,10 +3627,10 @@ function CC:PostBuffMissing(key)
     end
     if #count.unknown > 0 then cur = cur .. string.format(L["; %d not known"], #count.unknown) end
     msgs[#msgs + 1] = cur
-    -- Deliberate fallback to the old global.
-    ---@diagnostic disable-next-line: deprecated
-    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    for _, msg in ipairs(msgs) do send(msg, channel) end
+    -- through CC:SendChat (Comms.lua): nothing goes out in test mode
+    for _, msg in ipairs(msgs) do
+        if not self:SendChat(msg, channel) and self.testMode then break end
+    end
 end
 
 -------------------------------------------------------------------------------

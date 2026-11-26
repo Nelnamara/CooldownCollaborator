@@ -139,6 +139,12 @@ end
 
 CC.UnitMark = UnitMark   -- Roster.lua's OwnerState reads a name's state through it
 
+-- A group member's mark by name: test mode's made-up dead (CC.sampleDead, TestMode.lua), else the unit's.
+local function NameMark(units, name)
+    if CC.sampleDead and CC.sampleDead[name] then return "DEAD" end
+    return UnitMark(units[name])
+end
+
 -- What a state shows as; the codes DEAD and OFFLINE themselves stay as data.
 local STATE_WORD = { DEAD = L["DEAD"], OFFLINE = L["OFFLINE"] }
 
@@ -358,7 +364,7 @@ function CC:BuildPanelData()
     local units = GroupUnits()
     local members = self:PanelMembers()
     local out = { rotation = {}, running = {}, folded = {}, greyed = {},
-        wide = (GetNumGroupMembers() or 0) >= WIDE_FROM }
+        wide = (self.sampleCount or GetNumGroupMembers() or 0) >= WIDE_FROM }   -- test mode's group size (TestMode.lua)
     local rows, hiddenReady = self:BuildRowData()
     out.hiddenReady = hiddenReady
     out.any = #rows > 0
@@ -386,7 +392,7 @@ function CC:BuildPanelData()
                     class = classTag or "UNKNOWN"
                 end
                 local row = { name = name, class = class, spellID = spellID, data = data, remaining = remaining,
-                    usedAt = usedAt, place = place, state = UnitMark(units[name]),
+                    usedAt = usedAt, place = place, state = NameMark(units, name),
                     effectLeft = remaining > 0 and EffectLeft(data, usedAt, now) or nil }
                 if remaining <= 0 then
                     row.guessed = self:IsGuessedReady(name, spellID)
@@ -404,7 +410,7 @@ function CC:BuildPanelData()
     local foldedBy = {}
     for _, row in ipairs(rows) do
         if not taken[row.name .. "\t" .. row.spellID] then
-            row.state = UnitMark(units[row.name])
+            row.state = NameMark(units, row.name)
             if row.remaining > 0 then
                 row.effectLeft = EffectLeft(row.data, row.usedAt, now)
                 out.running[#out.running + 1] = row
@@ -538,13 +544,10 @@ end
 -- spell or a dead or offline owner's.
 -------------------------------------------------------------------------------
 
--- Every client has C_ChatInfo.SendChatMessage; the bare global is a deprecation fallback.
+-- Through CC:SendChat (Comms.lua), which sends nothing in test mode (and says so itself).
 local function SendChatLine(msg, chatType, target)
-    ---@diagnostic disable-next-line: deprecated
-    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    if not send then return false end
-    local ok = pcall(send, msg, chatType, nil, target)
-    if not ok then print("|cFF54a3ffCDC|r " .. L["The game didn't let that message go out just now."]) end
+    local ok, why = CC:SendChat(msg, chatType, target)
+    if not ok and why ~= "test" then print("|cFF54a3ffCDC|r " .. L["The game didn't let that message go out just now."]) end
     return ok
 end
 
