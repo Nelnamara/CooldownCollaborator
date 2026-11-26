@@ -189,7 +189,9 @@ local DEFAULTS = {
     minDuration    = 60,
     showReady      = true,
     alpha          = 0.9,
-    minimapAngle   = 225,
+    -- upper left: clear of WhisperCast (200), CDTL3 and most LibDBIcon buttons (225), Forever's own (57, 315) and
+    -- the coordinates under the minimap (270); a saved angle (a drag) is kept
+    minimapAngle   = 160,
     minimapHide    = false,
     customSpells     = {},    -- [spellID] = { name, duration, icon }
     disabledSpells   = {},    -- [spellID] = true when user unchecks a default spell

@@ -14,7 +14,7 @@ end
 
 local function Place(btn)
     btn:ClearAllPoints()
-    btn:SetPoint("CENTER", Minimap, "CENTER", AngleToOffset(CC.db.minimapAngle or 225))
+    btn:SetPoint("CENTER", Minimap, "CENTER", AngleToOffset(CC.db.minimapAngle or 160))
 end
 
 -- Placed again at PLAYER_LOGIN: the button is built at ADDON_LOADED, when Forever's minimap
