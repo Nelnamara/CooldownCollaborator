@@ -186,7 +186,8 @@ CC:SetPanelWidth("normal")
 CC:SetPanelEdge("loose")
 r = Rect(p)
 check("edge: loose, off the edge", db.panel.edge == "loose" and r[1] > 20 and db.panel.x == math.floor(r[1] + 0.5), r[1])
-DragWidget(p, 200, -50)
+-- (pass 7: moved up, not down: within NEAR 60 of the bottom edge it would dock there)
+DragWidget(p, 200, 40)
 r = Rect(p)
 check("edge: dragged by its title, its place kept", db.panel.edge == "loose" and math.abs(r[1] - db.panel.x) < 1
 	and math.abs((r[4] - SCREEN_H) - db.panel.y) < 1, string.format("%.0f %s", r[1], tostring(db.panel.x)))
@@ -807,6 +808,302 @@ CC:ResetPanelSet()
 tlPart.Refresh = tlRefresh
 -- the drop glow: an ACCENT ring round the panel
 check("loose: the drop glow sits round the panel, hidden", p.glow and not p.glow:IsShown() and p.glow.__anchors[1][2] == p)
+
+---------------------------------------------------------------- pass 7: the edges (RL7_SPEC section 1)
+CC:SetPanelScale(1)
+db.panel.orb = nil
+CC:SetPanelEdge("left")
+Layout()
+local function Near(a, b, tol) return a and b and math.abs(a - b) <= (tol or 1) end
+-- an old save: edge "left", no along: placed exactly as before
+db.panel.along = nil
+CC:PlaceOnePanel()
+Layout()
+r = Rect(p)
+local tabL = CC.panelEdgeTab
+local tr0 = Rect(tabL)
+check("old save: edge left, no along: at the left edge, 30% down, as before", db.panel.along == nil and Near(r[1], 0, 0.5)
+	and Near(SCREEN_H - r[4], math.floor(SCREEN_H * 0.3), 0.5) and p.cdcLook.flush == "left" and p:GetFrameLevel() == 10,
+	string.format("%.1f %.1f", r[1], SCREEN_H - r[4]))
+check("  its CDC tab on its right side, flush left, 40 down", tabL.side == "left" and tabL:IsShown() and Near(tr0[1], r[3] - 1, 0.01)
+	and Near(r[4] - tr0[4], 40, 0.01) and tabL.cdcLook.flush == "left")
+
+-- the right edge
+CC:SetPanelEdge("right")
+Layout()
+r = Rect(p)
+local tabR = CC.panelEdgeTab
+local trR = tabR and Rect(tabR)
+check("right: flush on the screen's right edge, 30% down, no edge or curve there", db.panel.edge == "right" and Near(r[3], SCREEN_W, 0.5)
+	and Near(SCREEN_H - r[4], math.floor(SCREEN_H * 0.3), 0.5) and p.cdcLook.flush == "right", string.format("%.1f", r[3]))
+check("right: its CDC tab (19 x 66, the word reading bottom to top) on the panel's left side, flush right, over its edge",
+	tabR ~= tabL and tabR.side == "right" and tabR:IsShown() and not tabL:IsShown() and tabR:GetWidth() == 19
+	and tabR.word:GetTexture() == CC.MEDIA .. "word-cdc" and tabR.cdcLook.flush == "right" and Near(trR[3], r[1] + 1, 0.01)
+	and Near(r[4] - trR[4], 40, 0.01) and tabR:GetFrameLevel() > p:GetFrameLevel(), trR and string.format("%.1f %.1f", trR[3], r[1]))
+check("right: the close button's tip names the right edge", p.close.cdcTip():find("right edge", 1, true) ~= nil)
+p.close:GetScript("OnClick")(p.close)
+trR = Rect(tabR)
+check("right: put away, the tab on the screen's right edge", not p:IsShown() and tabR:IsShown() and Near(trR[3], SCREEN_W, 0.01))
+tabR:GetScript("OnMouseDown")(tabR)
+tabR:GetScript("OnClick")(tabR)
+check("  and a click brings it back on the panel", p:IsShown() and db.panel.away == false and Near(Rect(tabR)[3], Rect(p)[1] + 1, 0.01))
+-- the orb's first place: beside the inner (left) side
+p.orb:GetScript("OnClick")(p.orb)
+local orR = Rect(orb)
+check("right: the orb's first place beside the panel's left side", db.panel.foldedFrom == "right" and orb:IsShown()
+	and Near(orR[3], r[1] - 4, 1.5) and Near(SCREEN_H - orR[4], math.floor(SCREEN_H * 0.3) + 40, 1.5),
+	string.format("%.1f %.1f", orR[3], r[1]))
+orb:GetScript("OnMouseDown")(orb)
+orb:GetScript("OnClick")(orb)
+check("  a click opens it on the right edge again", db.panel.edge == "right" and p:IsShown() and Near(Rect(p)[3], SCREEN_W, 0.5))
+
+-- the bottom edge, left of the action bars (no bars in the stub: the center third, 90 tall)
+local BL, BR = CC:ActionBarsRect()
+db.panel.open.main = true
+CC:SetPanelEdge("bottom")
+Layout()
+r = Rect(p)
+local tabU = CC.panelEdgeTab
+local trU = Rect(tabU)
+check("bottom: on the bottom edge, snug left of the bars (8 from them), flush on the bottom",
+	db.panel.edge == "bottom" and db.panel.bottomSide == "left" and Near(r[2], 0, 0.5) and Near(r[3], BL - 8, 1)
+	and p.cdcLook.flush == "bottom", string.format("%.1f %.1f", r[2], r[3]))
+check("bottom: the CDC tab stands on its top edge: up, CDC across, 16 in, reaching 2 into the panel",
+	tabU.side == "up" and tabU:IsShown() and not tabL:IsShown() and not tabR:IsShown() and tabU.label:GetText() == "CDC"
+	and Near(trU[1], r[1] + 16, 0.01) and Near(trU[2], r[4] - 2, 0.01) and Near(trU[4] - r[4], 20, 0.01)
+	and tabU.cdcLook.flush == "bottom" and tabU:GetFrameLevel() > p:GetFrameLevel(), string.format("%.1f %.1f", trU[2], r[4]))
+local titleR, foldR = Rect(p.title), Rect(p.fold)
+check("bottom: the title row lowest: its line over it, the fold toggle (down) at its start",
+	p.fold:IsShown() and p.fold.open == true and p.titleLine:IsShown() and Near((titleR[2] + titleR[4]) / 2, r[2] + 6 + 9, 1)
+	and foldR[1] < titleR[1] and Near((foldR[2] + foldR[4]) / 2, (titleR[2] + titleR[4]) / 2, 0.5)
+	and Rect(p.close)[2] >= r[2] + 5.5 and Rect(p.close)[4] <= r[2] + 6 + 18 + 0.5, string.format("%.1f", titleR[2] - r[2]))
+-- the parts above it, the first one nearest the title row, each header over its body
+local order, lowest = {}, nil
+for _, part in ipairs(CC.PANEL_PARTS) do
+	local h = heads[part.key]
+	if h and h:IsShown() then order[#order + 1] = part.key end
+end
+local stackOK = #order >= 2
+for i = 2, #order do
+	local a, b = Rect(heads[order[i - 1]]), Rect(heads[order[i]])
+	if not (a and b and a[4] <= b[2] + 0.5) then stackOK = false end
+end
+lowest = order[1] and Rect(heads[order[1]])
+local lineR = Rect(p.titleLine)
+check("bottom: the parts stack upward, the first part just above the title row", stackOK and lowest and lowest[2] >= lineR[4] - 0.5
+	and lowest[2] - lineR[4] < 8, table.concat(order, ","))
+do
+	local mh, mb = Rect(heads.main), STUB_RECT(CC.frame)
+	check("  a header over its own body (the main panel open under its header)", db.panel.open.main and CC.frame:IsShown()
+		and Near(mh[2] - 2, mb[4] - CC.frame.ccChromeH * CC.frame:GetScale(), 1), mh[2] - mb[4])
+	local lead, all = Rect(p.groups.lead), Rect(p.groups.all)
+	check("  each group's label on top of its parts: EVERYONE over LEADER, LEADER over the leader parts",
+		p.groups.lead:IsShown() and all[2] >= Rect(heads.main)[4] - 0.5 and lead[2] >= Rect(heads.lead)[4] - 0.5
+		and lead[4] <= Rect(heads.dead)[2] + 0.5)
+end
+check("bottom: the panel is as tall as its contents and its padding (9 over, title row under)",
+	Near(p:GetHeight(), 9 + math.min(CC.panelContentH, math.floor(SCREEN_H * 0.62) - 43) + 6 + 18 + 10, 1.5), p:GetHeight())
+check("bottom: never over the action bars", r[3] <= BL - 8 + 0.5)
+-- the fold toggle: folded, only the title row, the tab still on top
+p.fold:GetScript("OnClick")(p.fold)
+r = Rect(p)
+check("bottom: the toggle folds it to its title row, the tab on top", db.panel.away == true and p:IsShown() and not clip:IsShown()
+	and Near(p:GetHeight(), 9 + 18 + 6, 0.5) and Near(r[2], 0, 0.5) and tabU:IsShown() and Near(Rect(tabU)[2], r[4] - 2, 0.01)
+	and p.fold.open == false and p.fold.icon.__coords[3] == 1 and not p.titleLine:IsShown(), p:GetHeight())
+check("  its tip says it opens", p.fold.cdcTip() == "Open the panel")
+p.fold:GetScript("OnClick")(p.fold)
+check("  and opens it again", db.panel.away == false and clip:IsShown() and p:GetHeight() > 60 and p.fold.icon.__coords[3] == 0)
+p.close:GetScript("OnClick")(p.close)
+check("bottom: the close button folds it to the title row too", db.panel.away == true and p:IsShown() and tabU:IsShown())
+tabU:GetScript("OnMouseDown")(tabU)
+tabU:GetScript("OnClick")(tabU)
+check("  and the tab opens it", db.panel.away == false and clip:IsShown())
+-- the wheel: the first place is by the title row
+check("bottom: Text size: the title row and the padding grow with it", (function()
+	CC:SetLook("text", 1.4)
+	Layout()
+	local tr = Rect(p.title)
+	local ok = Near((tr[2] + tr[4]) / 2, Rect(p)[2] + 6 + CC:TextH(18) / 2, 1) and Rect(lowest and heads[order[1]] or p)[2] >= Rect(p.titleLine)[4] - 0.5
+	CC:SetLook("text", 1)
+	Layout()
+	return ok
+end)())
+-- the orb's first place: above the up tab
+p.orb:GetScript("OnClick")(p.orb)
+local orU = Rect(orb)
+trU = Rect(tabU)
+check("bottom: the orb's first place above the up tab", db.panel.foldedFrom == "bottom" and orb:IsShown()
+	and Near(orU[1], trU[1], 1.5) and Near(orU[2], trU[4] + 4, 1.5), string.format("%.1f %.1f", orU[2], trU[4]))
+orb:GetScript("OnMouseDown")(orb)
+orb:GetScript("OnClick")(orb)
+check("  a click opens it on the bottom edge", db.panel.edge == "bottom" and p:IsShown())
+-- right of the bars; the game's own bar frame read when there is one
+CC:SetPanelEdge("bottom", "right")
+r = Rect(p)
+check("bottom: right of the bars, snug against them", db.panel.bottomSide == "right" and Near(r[1], BR + 8, 1) and Near(r[2], 0, 0.5), r[1])
+local bar = CreateFrame("Frame", "MainActionBar", UIParent)
+bar:SetSize(600, 50)
+bar:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 0)
+bar:Show()
+CC:SetPanelEdge("bottom", "left")
+r = Rect(p)
+check("bottom: the game's action bar read: clear of it, 8 from it", Near(r[3], (SCREEN_W - 600) / 2 - 8, 1), r[3])
+bar:Hide()
+CC:SetPanelEdge("bottom", "left")
+
+-- dragging the title row: off the edge at once, the edge it would dock on glows, let go docks there
+local glow = CC.panelDockGlow
+p:GetScript("OnDragStart")(p)
+check("drag: the title row takes it off the edge at once", db.panel.edge == "loose" and p.dragging == true and MOVING[p]
+	and p.cdcLook.flush == nil and db.panel.lastEdge == "bottom")
+r = Rect(p)
+MoveCursor(SCREEN_W - r[3] - 30, 200)
+p:GetScript("OnUpdate")(p)
+check("drag: near the right edge, it glows (4 units, ACCENT 0.6)", glow:IsShown() and glow.side == "right" and glow:GetWidth() == 4
+	and Near(Rect(glow)[3], SCREEN_W, 0.01))
+MoveCursor(-(SCREEN_W / 2), 0)
+p:GetScript("OnUpdate")(p)
+check("drag: mid-screen, no glow", not glow:IsShown())
+r = Rect(p)
+MoveCursor(-(r[1]) + 20, 0)
+p:GetScript("OnUpdate")(p)
+check("drag: near the left edge it glows there", glow:IsShown() and glow.side == "left")
+r = Rect(p)
+p:GetScript("OnDragStop")(p)
+local r2 = Rect(p)
+check("drag: let go, docked on the left edge at that spot", db.panel.edge == "left" and not glow:IsShown() and not MOVING[p]
+	and p:GetScript("OnUpdate") == nil and Near(r2[1], 0, 0.5) and Near(r2[4], r[4], 1) and Near(db.panel.along, SCREEN_H - r[4], 1),
+	string.format("%.1f %.1f", r2[4], r[4]))
+-- near the bottom, right of the bars
+p:GetScript("OnDragStart")(p)
+r = Rect(p)
+MoveCursor((BR + 40) - r[1], -(r[2]) + 20)
+p:GetScript("OnUpdate")(p)
+check("drag: near the bottom right of the bars, that stretch glows", glow:IsShown() and glow.side == "bottom"
+	and Near(glow.from, BR + 8, 0.5) and Near(glow.to, SCREEN_W, 0.5))
+p:GetScript("OnDragStop")(p)
+r = Rect(p)
+check("  let go: on the bottom edge, right of the bars, there", db.panel.edge == "bottom" and db.panel.bottomSide == "right"
+	and Near(r[2], 0, 0.5) and r[1] >= BR + 8 - 0.5)
+-- mid-screen: loose; a drag always ends (the mouse found up)
+p:GetScript("OnDragStart")(p)
+r = Rect(p)
+MoveCursor(SCREEN_W / 2 - (r[1] + r[3]) / 2, 250)
+STUB_MOUSE_UP = true
+p:GetScript("OnUpdate")(p)
+STUB_MOUSE_UP = nil
+check("drag: let go mid-screen it stays loose; the mouse found up ends it", db.panel.edge == "loose" and p.dragging == nil
+	and not MOVING[p] and p:GetScript("OnUpdate") == nil and not glow:IsShown())
+check("  loose, the undock button's tip is the way back to the bottom edge", p.undock.cdcTip() == "Put back on the bottom edge")
+p.undock:GetScript("OnClick")(p.undock)
+check("  and it puts it back there", db.panel.edge == "bottom")
+
+-- the CDC tab slides it along its edge (2 B); every part folded so the panel is short on every client
+local openBefore = db.panel.open
+db.panel.open = {}
+CC:SetPanelEdge("left")
+Layout()
+local tab = CC.panelEdgeTab
+r = Rect(p)
+DragWidget(tab, 0, -100)
+local r3 = Rect(p)
+check("slide: the CDC tab slides it down the left edge", db.panel.edge == "left" and Near(r3[4], r[4] - 100, 1) and Near(r3[1], 0, 0.5)
+	and Near(db.panel.along, SCREEN_H - r3[4], 1) and tab:GetScript("OnUpdate") == nil and p:IsShown(), r3[4] - r[4])
+DragWidget(tab, 0, 2000)
+check("  clamped to the screen", Near(Rect(p)[4], SCREEN_H, 1) and db.panel.along == 0, Rect(p)[4])
+DragWidget(tab, 30, -150)
+check("  a little off the edge it still slides", db.panel.edge == "left" and Near(Rect(p)[4], SCREEN_H - 150, 1))
+CC:SetPanelEdge("bottom", "left")
+local bx0 = Rect(p)[1]
+tab = CC.panelEdgeTab
+DragWidget(tab, -100, 0)
+check("slide: on the bottom, sideways", db.panel.edge == "bottom" and Near(Rect(p)[1], bx0 - 100, 1) and Near(Rect(p)[2], 0, 0.5))
+DragWidget(tab, 800, 0)
+check("  only within its side of the bars", Near(Rect(p)[3], BL - 8, 1), Rect(p)[3])
+-- pulled off: loose, following the cursor (then the title row's rules)
+CC:SetPanelEdge("left")
+tab = CC.panelEdgeTab
+r = Rect(p)
+DragWidget(tab, 150, -20)
+r3 = Rect(p)
+check("slide: pulled 60 off the edge it comes loose where the cursor took it", db.panel.edge == "loose" and Near(r3[1], r[1] + 150, 1)
+	and Near(r3[4], r[4] - 20, 1) and p.dragging == nil and not MOVING[p] and tab.slide == nil and not tab.handedOff, r3[1])
+-- a slide always ends: the mouse found up
+CC:SetPanelEdge("left")
+tab = CC.panelEdgeTab
+tab:GetScript("OnMouseDown")(tab)
+tab:GetScript("OnDragStart")(tab)
+STUB_MOUSE_UP = true
+tab:GetScript("OnUpdate")(tab)
+STUB_MOUSE_UP = nil
+check("slide: the mouse found up ends it", tab.slide == nil and tab:GetScript("OnUpdate") == nil)
+tab:GetScript("OnClick")(tab)
+check("  a drag is not a click", db.panel.away == false and p:IsShown())
+db.panel.open = openBefore
+Layout()
+
+-- the gear: Sits on, the bars' side, test mode
+CC:SetPanelEdge("left")
+if CC.panelSettings and CC.panelSettings:IsShown() then CC.panelSettings:Hide() end
+CC:TogglePanelSettings()
+s = CC.panelSettings
+local edgeRow = s.rows.edge
+local vals = {}
+for i, b in ipairs(edgeRow.buttons) do if b:IsShown() then vals[i] = b.value .. "=" .. b.text:GetText() end end
+check("gear: Sits on: Left, Right, Bottom, Loose (the kit's choice row)", table.concat(vals, ",") == "left=Left,right=Right,bottom=Bottom,loose=Loose"
+	and s.rowLabels.edge:GetText() == "Sits on", table.concat(vals, ","))
+check("gear: the bars' row hides off the bottom edge", not s.rows.bottomSide:IsShown() and not s.rowLabels.bottomSide:IsShown())
+local h0 = s:GetHeight()
+edgeRow.buttons[3]:GetScript("OnClick")(edgeRow.buttons[3])
+check("gear: Bottom puts it on the bottom edge, the bars' row shows under it", db.panel.edge == "bottom" and s.rows.bottomSide:IsShown()
+	and s.rows.bottomSide.buttons[1].text:GetText() == "Left of the bars" and s.rows.bottomSide.buttons[2].text:GetText() == "Right of the bars"
+	and Rect(s.rows.bottomSide)[4] < Rect(edgeRow)[2] and Rect(s.rows.mode)[4] < Rect(s.rows.bottomSide)[2] and s:GetHeight() > h0,
+	s:GetHeight() - h0)
+s.rows.bottomSide.buttons[2]:GetScript("OnClick")(s.rows.bottomSide.buttons[2])
+check("gear: Right of the bars", db.panel.bottomSide == "right" and Near(Rect(p)[1], BR + 8, 1) and s.rows.bottomSide.buttons[2].on)
+edgeRow.buttons[2]:GetScript("OnClick")(edgeRow.buttons[2])
+check("gear: Right", db.panel.edge == "right" and Near(Rect(p)[3], SCREEN_W, 0.5) and not s.rows.bottomSide:IsShown())
+edgeRow.buttons[4]:GetScript("OnClick")(edgeRow.buttons[4])
+check("gear: Loose", db.panel.edge == "loose" and p.cdcLook.flush == nil)
+edgeRow.buttons[1]:GetScript("OnClick")(edgeRow.buttons[1])
+check("gear: Left, the default spot", db.panel.edge == "left" and db.panel.along == nil and Near(Rect(p)[1], 0, 0.5)
+	and Near(SCREEN_H - Rect(p)[4], math.floor(SCREEN_H * 0.3), 0.5))
+check("gear: the boss section sits under both columns", Rect(s.lower)[4] <= math.min(Rect(s.test)[2], Rect(s.reset)[2]) + 0.5)
+check("gear: a Test mode button (the kit's)", s.test.label ~= nil and s.test:GetText() == "Test mode" and not CC:TestModeOn())
+s.test:GetScript("OnClick")(s.test)
+check("  it starts test mode", CC:TestModeOn() and not s:IsShown())
+CC:TogglePanelSettings()
+check("  and reads Stop test mode while it runs", s.test:GetText() == "Stop test mode")
+s.test:GetScript("OnClick")(s.test)
+check("  which stops it", not CC:TestModeOn())
+if s:IsShown() then s:Hide() end
+-- in a fight while the panel is frozen, moving waits
+CC.asksButton = CC.asksButton or CreateFrame("Button", nil, CC.frame)
+FireEvent("PLAYER_REGEN_DISABLED")
+COMBAT = true
+calls = 0
+r = Rect(p)
+DragWidget(p, 300, 0)
+DragWidget(CC.panelEdgeTab, 0, -100)
+CC:SetPanelEdge("right")
+check("combat: frozen, no move: not by the title row, the tab, nor the gear's row", db.panel.edge == "left" and Near(Rect(p)[1], r[1], 0.01)
+	and Near(Rect(p)[4], r[4], 0.01) and not glow:IsShown() and calls == 0, calls)
+COMBAT = false
+FireEvent("PLAYER_REGEN_ENABLED")
+RunTimers()
+CC:SetPanelEdge("bottom")
+Layout()
+FireEvent("PLAYER_REGEN_DISABLED")
+COMBAT = true
+calls = 0
+p.fold:GetScript("OnClick")(p.fold)
+check("combat: on the bottom edge, folding to the title row waits", db.panel.away == false and clip:IsShown() and calls == 0, calls)
+COMBAT = false
+CC.asksButton = nil
+FireEvent("PLAYER_REGEN_ENABLED")
+RunTimers()
+CC:SetPanelEdge("left")
+Layout()
 
 ---------------------------------------------------------------- profiles carry the style
 CC:ApplyProfile({ panel = { mode = "separate" } })
