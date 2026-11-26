@@ -695,12 +695,15 @@ check("edge glow: follows the accent", Same(gl.tex.__vertex, 1, 0, 0, 0.6))
 CC:SetLook("accent", "blue")
 CC:ApplyLook()
 gl:Hide()
--- the action bars' rect: the main bar and the bottom bars touching it, else the center third, 90 tall
+-- the action bars' rect: the union of the game's bottom bar frames that are shown low on the screen, else the
+-- center third, 90 tall
 local realBars = {}
-for _, n in ipairs({ "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight" }) do
+for _, n in ipairs(CC.ACTION_BAR_FRAMES) do
 	realBars[n] = rawget(_G, n)
 	_G[n] = nil
 end
+check("action bars: the frames read are the bottom row's on every client", table.concat(CC.ACTION_BAR_FRAMES, ",")
+	== "MainActionBar,MainMenuBar,MainMenuBarArtFrame,MultiBarBottomLeft,MultiBarBottomRight,MicroMenuContainer,BagsBar")
 local l0, r0, t0 = CC:ActionBarsRect()
 check("action bars: none found: the center third, 90 tall", math.abs(l0 - UW / 3) < 0.01 and math.abs(r0 - UW * 2 / 3) < 0.01 and t0 == 90,
 	string.format("%.1f %.1f %.1f", l0, r0, t0))
@@ -712,6 +715,13 @@ local function Bar(name, w, h, x, y, scale)
 	_G[name] = b
 	return b
 end
+local function BarAt(name, l, b, w, h)
+	local f = CreateFrame("Frame", name, UIParent)
+	f:SetSize(w, h)
+	f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l, b)
+	_G[name] = f
+	return f
+end
 local mb = Bar("MainActionBar", 500, 45, 0, 20)
 local l1, r1, t1 = CC:ActionBarsRect()
 check("action bars: the main bar (MainActionBar)", math.abs(l1 - (UW / 2 - 250)) < 0.01 and math.abs(r1 - (UW / 2 + 250)) < 0.01
@@ -719,14 +729,14 @@ check("action bars: the main bar (MainActionBar)", math.abs(l1 - (UW / 2 - 250))
 local bl = Bar("MultiBarBottomLeft", 500, 45, 0, 70)
 local br = Bar("MultiBarBottomRight", 300, 45, 380, 20)
 local l2, r2, t2 = CC:ActionBarsRect()
-check("action bars: the bottom bars touching it join", math.abs(l2 - (UW / 2 - 250)) < 0.01 and math.abs(r2 - (UW / 2 + 530)) < 0.01
+check("action bars: the bottom bars join the union", math.abs(l2 - (UW / 2 - 250)) < 0.01 and math.abs(r2 - (UW / 2 + 530)) < 0.01
 	and math.abs(t2 - 115) < 0.01, string.format("%.1f %.1f %.1f", l2, r2, t2))
 br:Hide()
 bl:ClearAllPoints()
 bl:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 10, -10)
 local l3, r3, t3 = CC:ActionBarsRect()
-check("action bars: a hidden bar and a bar moved to the top are left out", math.abs(r3 - (UW / 2 + 250)) < 0.01 and math.abs(t3 - 65) < 0.01,
-	string.format("%.1f %.1f %.1f", l3, r3, t3))
+check("action bars: a hidden bar and a bar moved to the top are left out", math.abs(l3 - (UW / 2 - 250)) < 0.01
+	and math.abs(r3 - (UW / 2 + 250)) < 0.01 and math.abs(t3 - 65) < 0.01, string.format("%.1f %.1f %.1f", l3, r3, t3))
 mb:SetScale(0.8)
 local l4, r4, t4 = CC:ActionBarsRect()
 check("action bars: a scaled bar in UIParent units", math.abs((r4 - l4) - 400) < 0.01 and math.abs(t4 - 52) < 0.01,
@@ -739,13 +749,34 @@ check("action bars: the Classic family's MainMenuBar when MainActionBar is hidde
 mm:ClearAllPoints()
 mm:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0)
 mm:SetWidth(200)
-local l6, _, t6 = CC:ActionBarsRect()
-check("action bars: a main bar off the center line: the fallback", math.abs(l6 - UW / 3) < 0.01 and t6 == 90)
+local l6, r6, t6 = CC:ActionBarsRect()
+check("action bars: a main bar off the center line still counts (no center-line rule)", math.abs(l6) < 0.01
+	and math.abs(r6 - 200) < 0.01 and math.abs(t6 - 53) < 0.01, string.format("%.1f %.1f %.1f", l6, r6, t6))
+mm:Hide()
+-- Forever 1.60.1, Edit Mode's Modern preset, measured in the client simulator at 1366 x 768: the main bar at
+-- 95..657 (left of the center line), the micro menu at 662..937, the bags at 944..1259, the bottom bars hidden
+local fm = BarAt("MainActionBar", 95, 2, 562, 45)
+local fmm = BarAt("MicroMenuContainer", 662, 6, 275, 40)
+local fbg = BarAt("BagsBar", 944, 2, 315, 40)
+bl:Hide()
+local l9, r9, t9 = CC:ActionBarsRect()
+check("action bars: Forever's Modern layout: main bar, micro menu and bags, 95..1259", math.abs(l9 - 95) < 0.01
+	and math.abs(r9 - 1259) < 0.01 and math.abs(t9 - 47) < 0.01, string.format("%.1f %.1f %.1f", l9, r9, t9))
+fbg:Hide()
+local _, r10 = CC:ActionBarsRect()
+check("  the bags hidden: up to the micro menu's right side", math.abs(r10 - 937) < 0.01, r10)
+fbg:Show()
+fbg:ClearAllPoints()
+fbg:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 944, UH * 0.5)
+local _, r11 = CC:ActionBarsRect()
+check("  the bags moved above the bottom 35%: left out", math.abs(r11 - 937) < 0.01, r11)
+fm:Hide(); fmm:Hide(); fbg:Hide()
 _G.MainActionBar = { IsVisible = function() error("hidden value") end }
 local l7, _, t7 = CC:ActionBarsRect()
 check("action bars: a frame that errors on read is skipped, no error", math.abs(l7 - UW / 3) < 0.01 and t7 == 90)
 local realICL = InCombatLockdown
 InCombatLockdown = function() return true end
+mm:Show()
 mm:SetWidth(1024)
 mm:ClearAllPoints()
 mm:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 0)
@@ -753,7 +784,7 @@ local l8, r8 = CC:ActionBarsRect()
 check("action bars: read in combat the same way", math.abs((r8 - l8) - 1024) < 0.01)
 InCombatLockdown = realICL
 mm:Hide()
-for n, v in pairs(realBars) do _G[n] = v end
+for _, n in ipairs(CC.ACTION_BAR_FRAMES) do _G[n] = realBars[n] end
 -- color swatch, against a stub picker that does what this client's ColorPickerFrame does
 local swatchC = { 0.33, 0.64, 1 }
 local sw = CC:NewColorSwatch(UIParent, function() return swatchC[1], swatchC[2], swatchC[3] end,

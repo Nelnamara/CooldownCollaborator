@@ -28,9 +28,11 @@
 -- - The look-alikes (9 C): CDC-drawn frames like the game's default party frames (5) or compact raid frames
 --   (4 x 5 of 72 x 36), the made-up group, at the game's own frames' spot (PartyFrame / CompactPartyFrame /
 --   CompactRaidFrameContainer where shown or placed; else the game's default spot beside the raid frame
---   manager), labeled "Test mode sample", health wobbling, the dead grey and "Dead". A kind hides while Edit
---   Mode shows the game's own samples of it (ArePartyFramesForcedShown / AreRaidFramesForcedShown, read
---   only). Edit Mode is never changed; on stop it is closed only if the strip opened it.
+--   manager), labeled "Test mode sample", health wobbling, the dead grey and "Dead". Drawn only while the game
+--   shows none of its own party or raid frames with real people (solo, or the player's frames hidden); while
+--   any are shown none is drawn (the real ones show where the frames sit). A kind also hides while Edit Mode
+--   shows the game's own samples of it (ArePartyFramesForcedShown / AreRaidFramesForcedShown, read only).
+--   Edit Mode is never changed; on stop it is closed only if the strip opened it.
 --
 -- The API (CC.testMode is the state: a table while on, nil while off):
 --   CC:TestModeOn() -> boolean
@@ -734,9 +736,41 @@ local function PaintRaid(f, p, d)
     f.isDead = dead
 end
 
+-- Whether the game shows any of its own party or raid frames with real people in them (wow-ui-source, every
+-- client: Blizzard_UnitFrame Shared/PartyFrame.lua's member frames PartyFrame.MemberFrame1..4 for party1..4,
+-- Shared/CompactPartyFrame.xml's CompactPartyFrame, Blizzard_CompactRaidFrames' CompactRaidFrameContainer;
+-- Shared/GroupFrameVisibility.lua shows them in a group or while Edit Mode forces its samples). Solo, whatever
+-- shows is Edit Mode's samples, never real people. Read only, inside a pcall.
+local function GameGroupFramesShown()
+    local ok, shown = pcall(function()
+        if not IsInGroup() then return false end
+        local pf = _G["PartyFrame"]
+        if type(pf) == "table" then
+            for i = 1, 4 do
+                local m = pf["MemberFrame" .. i]
+                if type(m) == "table" and m:IsVisible() and UnitExists("party" .. i) then return true end
+            end
+        end
+        for _, name in ipairs({ "CompactPartyFrame", "CompactRaidFrameContainer" }) do
+            local f = _G[name]
+            if type(f) == "table" and f:IsVisible() then return true end
+        end
+        return false
+    end)
+    return ok and shown == true
+end
+CC.TestGameGroupFramesShown = GameGroupFramesShown
+
 local function RefreshFrames(tm, d)
     local holder = CC:BuildTestFrames()
     local kind = tm.size == "raid" and "raid" or "party"
+    -- the game shows its own party or raid frames with real people: those show where the frames sit, so no
+    -- look-alike is drawn over them (solo, or the player's frames hidden: the look-alike draws)
+    if GameGroupFramesShown() then
+        holder:Hide()
+        holder.hiddenBy = "game"
+        return
+    end
     -- the game's own samples of this kind are up in Edit Mode: they show instead
     if EditModeShows(kind) then
         holder:Hide()

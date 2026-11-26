@@ -369,6 +369,58 @@ PartyFrame = nil
 local rx, ry = CC:TestFramesSpot("raid")
 check("look-alikes: the default spot without the game's frames", rx == 30 and ry == 160, rx .. "," .. ry)
 
+---------------------------------------------------------------- the game's own party / raid frames with real people
+-- the look-alikes draw only while the game shows none of its own party or raid frames with real people in them
+local function GameFrame(name, parent)
+	local f = CreateFrame("Frame", name, parent or UIParent)
+	f:SetSize(120, 40)
+	f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 140, -220)
+	f:Show()
+	return f
+end
+local groupBefore = GROUP
+GROUP = {}   -- solo
+local partyF = GameFrame("PartyFrame")
+-- Blizzard_UnitFrame Shared/PartyFrame.lua: the pool's member frames, parent keys MemberFrame1..4, hidden until shown
+for i = 1, 4 do
+	partyF["MemberFrame" .. i] = GameFrame(nil, partyF)
+	partyF["MemberFrame" .. i]:Hide()
+end
+CC:StartTestMode("party")
+frames = CC.testFrames
+check("game frames: solo, the look-alikes draw", frames:IsShown() and frames.hiddenBy == nil)
+partyF.MemberFrame1:Show()
+CC.TestModeStep()
+check("game frames: solo, a shown member frame is Edit Mode's sample, not a person: they still draw", frames:IsShown())
+GROUP = { { unit = "party1", name = "Gerra", realm = "Realm", class = "WARRIOR", guid = "Player-1-00000001" },
+	{ unit = "party2", name = "Ilsa", realm = "Realm", class = "PRIEST", guid = "Player-1-00000002" } }
+CC.TestModeStep()
+check("game frames: in a party, the game's party frames shown: no look-alikes", not frames:IsShown() and frames.hiddenBy == "game")
+partyF.MemberFrame1:Hide()
+CC.TestModeStep()
+check("game frames: the player's party frames hidden: the look-alikes draw", frames:IsShown() and frames.hiddenBy == nil)
+local compactP = GameFrame("CompactPartyFrame")
+CC.TestModeStep()
+check("game frames: raid-style party frames (CompactPartyFrame) shown: no look-alikes", not frames:IsShown() and frames.hiddenBy == "game")
+compactP:Hide()
+CC:StartTestMode("raid")
+check("game frames: Raid picked, nothing of the game's shown: the raid look-alikes draw", frames:IsShown() and frames.kind == "raid")
+STUB_IN_RAID = true
+local container = GameFrame("CompactRaidFrameContainer")
+CC.TestModeStep()
+check("game frames: in a raid, the game's raid frames shown: no look-alikes", not frames:IsShown() and frames.hiddenBy == "game")
+container:Hide()
+CC.TestModeStep()
+check("  hidden by the player: they draw", frames:IsShown())
+partyF.MemberFrame2:Show()
+partyF.MemberFrame2.IsVisible = function() error("hidden value") end
+CC.TestModeStep()
+check("game frames: a frame that errors on read is no error (drawn)", frames:IsShown() and #ERRORS == 0)
+partyF.MemberFrame2.IsVisible = nil
+GROUP, STUB_IN_RAID = groupBefore, false
+CC:StopTestMode()
+PartyFrame, CompactPartyFrame, CompactRaidFrameContainer = nil, nil, nil
+
 ---------------------------------------------------------------- a client without Edit Mode
 EditModeManagerFrame = nil
 CC:StartTestMode()

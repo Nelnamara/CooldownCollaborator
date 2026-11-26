@@ -161,13 +161,34 @@ local function Shown(f, on)
     if f:IsShown() ~= on then f:SetShown(on) end
 end
 
--- The panel's edge and its bottom side, read defensively (a profile may carry anything).
-local function EdgeOf(db)
+-- Room beside the action bars on the bottom edge (pass 7 walk fix): a side takes the bottom dock only while its
+-- free width (the screen's edge to the bars' edge, less GAP_BARS) holds the panel's width at its scale. Kept
+-- here, rechecked by CheckBottomRoom (the panel's own placing and refresh, a drag, the gear, UI_SCALE_CHANGED and
+-- DISPLAY_SIZE_CHANGED), so the reads below stay cheap.
+local bottomRoom = { left = true, right = true }
+
+-- The panel's edge and its bottom side, read defensively (a profile may carry anything). A saved bottom edge
+-- with no room on either side of the bars sits on the left edge (the save kept: room brings it back); a saved
+-- side with no room uses the other side while that one has room.
+local function SavedEdge(db)
     local e = db and db.edge
     if e == "right" or e == "bottom" or e == "loose" then return e end
     return "left"
 end
-local function SideOf(db) return db and db.bottomSide == "right" and "right" or "left" end
+local function EdgeOf(db)
+    local e = SavedEdge(db)
+    if e == "bottom" and not (bottomRoom.left or bottomRoom.right) then return "left" end
+    return e
+end
+local function SideOf(db)
+    local side = db and db.bottomSide == "right" and "right" or "left"
+    local other = side == "right" and "left" or "right"
+    if not bottomRoom[side] and bottomRoom[other] then return other end
+    return side
+end
+-- a saved bottom edge placed on the left edge for want of room
+local function NoRoomLeft(db) return SavedEdge(db) == "bottom" and EdgeOf(db) ~= "bottom" end
+local function RoomKey() return (bottomRoom.left and "L" or "-") .. (bottomRoom.right and "R" or "-") end
 local function LastEdge(db)
     local e = db and db.lastEdge
     if e == "right" or e == "bottom" then return e end
@@ -708,7 +729,7 @@ local function TabDragStart(t)
     if CC.db.locked then return end
     local p = CC.onePanel
     local db = CC.db.panel
-    if not p or EdgeOf(db) == "loose" then return end
+    if not p or EdgeOf(db) == "loose" or NoRoomLeft(db) then return end   -- held on the left for want of room: its place is the default
     if Frozen(p) then
         Wait()
         return
@@ -1140,10 +1161,30 @@ local function EdgeOverlap()
 end
 
 -- The panel's size in UIParent units: its width by the width setting, its height as laid out.
+local function PanelWidthUI(self)
+    return ((WIDTHS[self.db.panel.width] or WIDTHS.normal) + PAD * 2) * self:PanelScale()
+end
 local function PanelSizeUI(self, p)
-    local s = self:PanelScale()
-    local w = ((WIDTHS[self.db.panel.width] or WIDTHS.normal) + PAD * 2) * s
-    return w, (p:GetHeight() or 0) * s
+    return PanelWidthUI(self), (p:GetHeight() or 0) * self:PanelScale()
+end
+
+-- Room for the panel beside the action bars, each side: free width (screen edge to the bars' edge, less GAP_BARS)
+-- at least the panel's width at its scale. Kept for EdgeOf / SideOf; true when it changed. Pure reads.
+function CC:CheckBottomRoom()
+    if not (self.db and self.db.panel) then return false end
+    local uw = UIParent:GetWidth() or 0
+    local bl, br = self:ActionBarsRect()
+    local w = PanelWidthUI(self)
+    local left, right = bl - GAP_BARS >= w, uw - br - GAP_BARS >= w
+    local changed = left ~= bottomRoom.left or right ~= bottomRoom.right
+    bottomRoom.left, bottomRoom.right = left, right
+    return changed
+end
+
+-- Room on that side of the bars ("left" / "right"), or on either side (nil), as last checked.
+function CC:BottomRoom(side)
+    if side then return bottomRoom[side] and true or false end
+    return (bottomRoom.left or bottomRoom.right) and true or false
 end
 
 -- Where a bottom panel of width w may sit along the bottom edge: left or right of the action bars, GAP_BARS
@@ -1164,6 +1205,8 @@ function CC:PlaceOnePanel()
     local p = self.onePanel
     if not p then return end
     FollowRaidManager()
+    self:CheckBottomRoom()
+    p.placedRoom = RoomKey()
     local db = self.db.panel
     local edge = EdgeOf(db)
     local s = self:PanelScale()
@@ -1172,12 +1215,14 @@ function CC:PlaceOnePanel()
     -- left / right: the top's distance from the screen's top (the default spot as before, else along kept on
     -- the screen); bottom: the left x within its side of the bars (the default snug against them)
     local top = math.floor(uh * DOCK_TOP)
-    local along = tonumber(db.along)
+    local along = not NoRoomLeft(db) and tonumber(db.along) or nil   -- held on the left: a bottom save's along is an x
     if along and (edge == "left" or edge == "right") then top = Clamp(along, 0, uh - h) end
     local bx
     if edge == "bottom" then
-        local lo, hi = self:PanelBottomRange(w, SideOf(db))
-        bx = along and Clamp(along, lo, hi) or (SideOf(db) == "right" and lo or hi)
+        local side = SideOf(db)
+        if side ~= (db.bottomSide == "right" and "right" or "left") then along = nil end   -- on the other side for want of room
+        local lo, hi = self:PanelBottomRange(w, side)
+        bx = along and Clamp(along, lo, hi) or (side == "right" and lo or hi)
     end
     p.topNow = top
     p.alongNow = edge == "bottom" and bx or top
@@ -1247,7 +1292,8 @@ function CC:UndockForDrag()
 end
 
 -- The edge a dragged (loose) panel would dock on: the nearest of the left edge (past the raid frame manager),
--- the right edge and the bottom edge left or right of the action bars, within NEAR; nil when none is.
+-- the right edge and the bottom edge left or right of the action bars (that side only while it has room for the
+-- panel), within NEAR; nil when none is.
 -- Returns edge, bottom side, distance.
 function CC:PanelDockTarget()
     local p = self.onePanel
@@ -1255,6 +1301,7 @@ function CC:PanelDockTarget()
     if not r then return nil end
     local uw = UIParent:GetWidth()
     local bl, br = self:ActionBarsRect()
+    self:CheckBottomRoom()
     local best, side, d
     local function Try(e, dist, sd)
         dist = math.max(0, dist)
@@ -1262,7 +1309,9 @@ function CC:PanelDockTarget()
     end
     Try("left", r[1] - DockLeft())
     Try("right", uw - r[3])
-    Try("bottom", r[2], (r[1] + r[3]) / 2 < (bl + br) / 2 and "left" or "right")
+    -- the bottom only on a side of the bars with room for the panel (never over them)
+    local bs = (r[1] + r[3]) / 2 < (bl + br) / 2 and "left" or "right"
+    if bottomRoom[bs] then Try("bottom", r[2], bs) end
     return best, side, d
 end
 
@@ -2119,6 +2168,13 @@ function CC:RefreshOnePanel(now)
     local p = self.onePanel
     if not p then return end
     local db = self.db.panel
+    -- a bottom save: the room beside the bars rechecked (the bars, the screen or the scale may have changed);
+    -- placed again when it differs from the room it was placed with
+    if SavedEdge(db) == "bottom" then self:CheckBottomRoom() end
+    if SavedEdge(db) == "bottom" and p.placedRoom ~= RoomKey() then
+        self:PlaceOnePanel()
+        if self.panelSettings and self.panelSettings:IsShown() then self:RefreshPanelSettings() end
+    end
     local wanted = self:OnePanelWanted()
     local folded = db.folded == true
     local edge = EdgeOf(db)
@@ -2236,8 +2292,10 @@ function CC:SetPanelMode(mode)
 end
 
 -- Sits on (the gear's row, /cdc reset, the undock button): on that edge at its default spot (along nil: 30%
--- down on the left or right; on the bottom snug against the action bars on side, else on the side it had), or
--- loose a little off the edge it was on. Moved to another edge it opens. Waits in a fight while it is frozen.
+-- down on the left or right; on the bottom snug against the action bars on side, else on the side it had, else
+-- the other side: only a side with room for the panel, and with room on neither side the bottom is refused and
+-- nothing changes, false), or loose a little off the edge it was on. Moved to another edge it opens. Waits in a
+-- fight while it is frozen.
 function CC:SetPanelEdge(edge, side)
     local db = self.db.panel
     local p = self.onePanel
@@ -2265,8 +2323,21 @@ function CC:SetPanelEdge(edge, side)
             db.away = false
         end
     else
-        if was ~= edge or (edge == "bottom" and side and side ~= SideOf(db)) then db.away = false end
-        if edge == "bottom" and (side == "left" or side == "right") then db.bottomSide = side end
+        if edge == "bottom" then
+            -- only a side of the bars with room for the panel: the one asked for, else the saved one, else the
+            -- other; no room on either side: nothing changes
+            self:CheckBottomRoom()
+            if side ~= "left" and side ~= "right" then
+                side = db.bottomSide == "right" and "right" or "left"
+                if not bottomRoom[side] then side = side == "right" and "left" or "right" end
+            end
+            if not bottomRoom[side] then
+                if self.panelSettings and self.panelSettings:IsShown() then self:RefreshPanelSettings() end
+                return false
+            end
+        end
+        if was ~= edge or (edge == "bottom" and side ~= SideOf(db)) then db.away = false end
+        if edge == "bottom" then db.bottomSide = side end
         db.along = nil
     end
     db.edge = edge
@@ -2390,13 +2461,14 @@ local function SettingRows()
         { L["Width"], "width", { { "narrow", L["Narrow"] }, { "normal", L["Normal"] }, { "wide", L["Wide"] } },
             function() return WIDTHS[CC.db.panel.width] and CC.db.panel.width or "normal" end,
             function(v) CC:SetPanelWidth(v) end },
+        -- Bottom greyed (no click) while neither side of the bars has room (RefreshPanelSettings)
         { L["Sits on"], "edge", { { "left", L["Left"] }, { "right", L["Right"] }, { "bottom", L["Bottom"] }, { "loose", L["Loose"] } },
             function() return EdgeOf(CC.db.panel) end,
             function(v) CC:SetPanelEdge(v) end },
-        -- only while on the bottom edge (RefreshPanelSettings shows it)
+        -- only while on the bottom edge (RefreshPanelSettings shows it); a side with no room greyed (no click)
         { L["Beside the action bars"], "bottomSide", { { "left", L["Left of the bars"] }, { "right", L["Right of the bars"] } },
             function() return SideOf(CC.db.panel) end,
-            function(v) CC:SetPanelEdge("bottom", v) end },
+            function(v) if CC:BottomRoom(v) then CC:SetPanelEdge("bottom", v) end end },
         { L["Style"], "mode", { { "panel", L["One panel"] }, { "separate", L["Separate"] } },
             function() return CC:OnePanelMode() and "panel" or "separate" end,
             function(v) CC:SetPanelMode(v) end },
@@ -2410,6 +2482,22 @@ local function Refreshed(fn)
     return function(v)
         fn(v)
         if CC.panelSettings and CC.panelSettings:IsShown() then CC:RefreshPanelSettings() end
+    end
+end
+
+-- A choice row's button for value greyed (tip: why) or as the kit draws it (tip nil). Greyed it is dimmed and
+-- its click does nothing (the rows' writers check the room); its tip shows on hover.
+local GREY_ALPHA = 0.35
+local function GreyTip(b) return b.cdcNoRoom end
+local function GreyChoice(row, value, tip)
+    if not row then return end
+    for i = 1, #(row.choices or {}) do
+        local b = row.buttons[i]
+        if b and b.value == value then
+            b.cdcNoRoom = tip or nil
+            b:SetAlpha(tip and GREY_ALPHA or 1)
+            KitTip(b, GreyTip)
+        end
     end
 end
 
@@ -2569,6 +2657,13 @@ function CC:RefreshPanelSettings()
     s.scale:SetValue(self:PanelScale())
     s.reset:SetText(lead and L["Back to the leader set"] or L["Back to the raid member set"])
     for _, row in pairs(s.rows) do row:Refresh() end
+    -- no room beside the action bars: that side (or the bottom) greyed, its tip says why
+    self:CheckBottomRoom()
+    GreyChoice(s.rows.edge, "bottom", not self:BottomRoom() and L["No room beside the action bars at this screen size"])
+    for _, side in ipairs({ "left", "right" }) do
+        GreyChoice(s.rows.bottomSide, side, not self:BottomRoom(side)
+            and L["No room beside the action bars on this side at this screen size"])
+    end
     s.test:SetText(self.TestModeOn and self:TestModeOn() and L["Stop test mode"] or L["Test mode"])
     local n = self:OnePanelMode() and Count(self.looseWindows) or 0
     if n > 0 then
@@ -2660,6 +2755,14 @@ local function OnEvent(_, event)
             CC.panelGearAfter = nil
             if CC:OnePanelMode() and CC.onePanel and CC.onePanel:IsShown() then CC:TogglePanelSettings() end
         end
+    elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
+        -- the screen's size in UI units changed: the room beside the action bars, then the place
+        if CC.db and CC:OnePanelMode() and CC.onePanel then
+            CC:CheckBottomRoom()
+            CC:PlaceOnePanel()
+            CC:RefreshOnePanel(true)
+            if CC.panelSettings and CC.panelSettings:IsShown() then CC:RefreshPanelSettings() end
+        end
     elseif event == "GROUP_ROSTER_UPDATE" then
         local inGroup = IsInGroup()
         if inGroup ~= wasInGroup then CC.onePanelSolo = nil end
@@ -2676,6 +2779,9 @@ events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:RegisterEvent("GROUP_ROSTER_UPDATE")
 events:RegisterEvent("ENCOUNTER_START")
 events:RegisterEvent("ENCOUNTER_END")
+-- the screen's size in UI units (every client has both; pcall'd all the same)
+pcall(events.RegisterEvent, events, "UI_SCALE_CHANGED")
+pcall(events.RegisterEvent, events, "DISPLAY_SIZE_CHANGED")
 events:SetScript("OnEvent", OnEvent)
 
 local function Tick() CC:RefreshOnePanel() end

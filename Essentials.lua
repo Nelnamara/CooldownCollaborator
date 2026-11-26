@@ -1903,17 +1903,23 @@ end
 
 ---------------------------------------------------------------- the action bars' rect (pass 7, the bottom dock)
 
--- The game's main action bar area, read from Blizzard's own frames (wow-ui-source, all five clients at
--- 12.1.5 / 5.5.4 / 2.5.6 / 1.15.9 / 1.60.1): every client has MainActionBar (Blizzard_ActionBar
--- MainActionBar.xml, parent UIParent) and MultiBarBottomLeft / MultiBarBottomRight (Shared/MultiActionBars.xml);
--- the Classic family (Era, TBC, MoP) also has MainMenuBar (Classic/MainMenuBar.xml, the bar's art). The main
--- bar (MainActionBar, else MainMenuBar) counts when it is shown with its bottom low on the screen and crossing
--- the screen's center line; then the bottom bars touching it join the union. Returns left, right, top in
--- UIParent units. None found or shown (or ElvUI / Bartender hide them): the center third of the screen's
--- width, 90 tall. Pure reads (rects, shown), safe in combat; each frame is read inside a pcall, so a hidden
--- value or a missing method only drops that frame.
-local BAR_MAIN = { "MainActionBar", "MainMenuBar" }
-local BAR_MORE = { "MultiBarBottomLeft", "MultiBarBottomRight" }
+-- The game's bottom row of bars, read from Blizzard's own frames (wow-ui-source live, classic, classic_anniversary,
+-- classic_era at 12.1.5 / 5.5.4 / 2.5.6 / 1.15.9, and Forever 1.60.1's own Interface): every client has
+-- MainActionBar (Blizzard_ActionBar Mainline/ or Classic/MainActionBar.xml), MultiBarBottomLeft and
+-- MultiBarBottomRight (Shared/MultiActionBars.xml), MicroMenuContainer (Blizzard_MicroMenu Mainline/ or
+-- Classic/MicroMenuContainer.xml) and BagsBar (Blizzard_MainMenuBarBagButtons Mainline/ or Classic/
+-- MainMenuBarBagButtons.xml), all parented to UIParent; the Classic family (Era, TBC, MoP) also has MainMenuBar
+-- (Classic/MainMenuBar.xml, the bar's art, shown as the end caps) and its child MainMenuBarArtFrame. The row is
+-- the union of those that are shown with their bottom in the bottom 35% of the screen (Edit Mode puts them
+-- anywhere: Forever's Modern layout has the main bar left of the center line and the micro menu and bags beside
+-- it). MicroButtonAndBagsBar is left out: an empty 232 x 80 anchor frame at the bottom right on every client (no
+-- art), which the micro menu and bags are only placed on in some layouts. Returns left, right, top in UIParent
+-- units. None found or shown (or ElvUI / Bartender hide them): the center third of the screen's width, 90 tall.
+-- Pure reads (rects, shown), safe in combat; each frame is read inside a pcall, so a hidden value or a missing
+-- method only drops that frame.
+local BAR_FRAMES = { "MainActionBar", "MainMenuBar", "MainMenuBarArtFrame", "MultiBarBottomLeft", "MultiBarBottomRight",
+    "MicroMenuContainer", "BagsBar" }
+CC.ACTION_BAR_FRAMES = BAR_FRAMES
 CC.ACTION_BARS_FALLBACK_H = 90
 
 local function BarRect(name, uh, us)
@@ -1937,24 +1943,17 @@ function CC:ActionBarsRect()
     local us = UIParent:GetEffectiveScale() or 1
     if us <= 0 then us = 1 end
     local left, right, top
-    for _, name in ipairs(BAR_MAIN) do
+    for _, name in ipairs(BAR_FRAMES) do
         local l, r, t = BarRect(name, uh, us)
-        if l and l <= uw / 2 and r >= uw / 2 then
-            left, right, top = l, r, t
-            break
-        end
-    end
-    if left then
-        for _ = 1, 2 do   -- twice: a bar can touch the union only through the other one
-            for _, name in ipairs(BAR_MORE) do
-                local l, r, t = BarRect(name, uh, us)
-                if l and l <= right + 8 and r >= left - 8 then
-                    left, right, top = math.min(left, l), math.max(right, r), math.max(top, t)
-                end
+        if l then
+            if left then
+                left, right, top = math.min(left, l), math.max(right, r), math.max(top, t)
+            else
+                left, right, top = l, r, t
             end
         end
-        return left, right, top
     end
+    if left then return left, right, top end
     return uw / 3, uw * 2 / 3, CC.ACTION_BARS_FALLBACK_H
 end
 
