@@ -1,6 +1,7 @@
 -- The one panel (raid lead view, lane A: docs/RAID_LEAD_VIEW.md, the pass 5 mockup's left window). Every
--- window in CC.WINDOWS and the raid lead parts of CC.PART_BUILDERS live in one titled panel on the left edge
--- of the screen, or loose where it was dragged. db.panel.mode picks the style:
+-- window in CC.WINDOWS and the raid lead parts of CC.PART_BUILDERS live in one titled panel docked on the
+-- screen's left edge (the start), its right edge or its bottom edge beside the action bars, or loose where it
+-- was dragged (pass 7, RL7_SPEC section 1: db.panel.edge, along, bottomSide). db.panel.mode picks the style:
 --   "panel"    the windows' own frames sit in the panel, each under a folding header (or a tab), with their
 --              own title bar, backdrop and drag hidden. A part dragged out by its grip is a small window of
 --              its own (db.panel.loose[key] = { x, y }); dropped within SNAP of the panel it goes back.
@@ -11,8 +12,16 @@
 -- In combat the panel keeps the height it had at the pull (its contents scroll), its settings wait, and a
 -- frame that is or holds a secure frame (the main panel holds WhisperCast's Cast button) is never
 -- reparented, moved, sized, shown or hidden: that waits for PLAYER_REGEN_ENABLED.
--- Places: a docked panel's top sits DOCK_TOP down the screen; a loose one's db.panel.x / y and a loose
--- part's { x, y } are its top-left from UIParent's top-left (y is negative).
+-- Places: a panel docked on the left or right edge has its top db.panel.along down the screen (nil: DOCK_TOP of
+-- its height); on the bottom edge its left x is along (nil: snug against the action bars on its bottomSide,
+-- GAP_BARS from them; it never covers them), its title row lies along the screen's bottom, its parts stack
+-- upward above it (the first part nearest the title row) and its CDC tab stands on its top edge; there the
+-- close button and the title row's fold toggle fold it to its title row (db.panel.away). A loose one's
+-- db.panel.x / y and a loose part's { x, y } are its top-left from UIParent's top-left (y is negative).
+-- Moving (pass 7, 1 C and 2 B): dragging the title row takes it off its edge at once and the edge it would dock
+-- on glows (within NEAR); let go, it docks there, else it stays loose. Dragging the CDC tab slides it along its
+-- edge; pulled PULLOFF off the edge it comes loose and follows the cursor. Every drag ends (drag-stop or the
+-- mouse found up). Moving waits in a fight while the panel is Frozen.
 -- The look (pass 6, RL6_SPEC): CDC draws every piece itself with the Essentials.lua kit (title buttons, the
 -- edge tab, text tabs, grips, badges, the gear pop-up's controls), no game chrome. The orb button folds the
 -- panel to a round icon (db.panel.folded, foldedFrom; its place db.panel.orb once dragged).
@@ -59,6 +68,21 @@ local LUST_LIT = { 1, 0.6, 0.35 }
 local SCALE_MIN, SCALE_MAX, SCALE_STEP = 0.8, 1.5, 0.05   -- the gear's Size: db.panel.scale
 local TAG = "|cFF54a3ffCDC|r "
 local SCALE_KEYS = { main = "scale", essentials = "essentialsScale", lanes = "laneScale" }
+-- pass 7 (RL7_SPEC section 1; the look board's `GAP = 8, TABH = 20, PULLOFF = 60, NEAR = 60`)
+local GAP_BARS = 8                               -- a bottom panel stays this far from the action bars
+local PULLOFF = 60                               -- a CDC tab slide pulled this far off the edge comes loose
+local NEAR = 60                                  -- a dragged panel this close to an edge docks there
+local TAB_DOWN = 40                              -- a side tab's top below the panel's top (and the orb's)
+local UP_TAB_X = 16                              -- the bottom panel's up tab, in from its left side
+-- the bottom panel (the board's `#cdc.e-bottom.b-title`): padding 9 on top and 6 under the title row; open, the
+-- title row has a 4 unit gap, a 1 unit ACCENT 0.2 line and 5 more above it; the fold toggle (`.ftri`) 12 wide
+-- at the title row's start, the name 4 + 8 after it
+local BOT_PAD_T = 9
+local BOT_PAD_B = 6
+local BOT_GAP = 4 + 1 + 5
+local FOLD_W = 12
+local FOLD_X = FOLD_W - 4 + 8
+local TAB_SIDE = { left = "left", right = "right", bottom = "up", loose = "left" }
 
 -- The heights above at the Looks' text size (CC:TextH, Essentials.lua), read at layout time: the title row
 -- grows with its text, and so do the headers, group labels and notes.
@@ -135,6 +159,30 @@ end
 
 local function Shown(f, on)
     if f:IsShown() ~= on then f:SetShown(on) end
+end
+
+-- The panel's edge and its bottom side, read defensively (a profile may carry anything).
+local function EdgeOf(db)
+    local e = db and db.edge
+    if e == "right" or e == "bottom" or e == "loose" then return e end
+    return "left"
+end
+local function SideOf(db) return db and db.bottomSide == "right" and "right" or "left" end
+local function LastEdge(db)
+    local e = db and db.lastEdge
+    if e == "right" or e == "bottom" then return e end
+    return "left"
+end
+local function Clamp(v, lo, hi)
+    if hi < lo then hi = lo end
+    return math.max(lo, math.min(hi, v))
+end
+-- the cursor in UIParent units
+local function Cursor()
+    local cx, cy = GetCursorPosition()
+    local sc = UIParent:GetEffectiveScale() or 1
+    if sc <= 0 then sc = 1 end
+    return (cx or 0) / sc, (cy or 0) / sc
 end
 
 -------------------------------------------------------------------------------
@@ -539,36 +587,40 @@ end
 -- The panel
 -------------------------------------------------------------------------------
 
+-- The title row's drag (1 C, 2 B): off the edge at once, the edge it would dock on glowing; a drag always ends
+-- (the drag-stop, or the mouse button found up).
+local function PanelDragStop(p)
+    if not p.dragging then return end
+    p.dragging = nil
+    p:StopMovingOrSizing()
+    p:SetUserPlaced(false)
+    p:SetScript("OnUpdate", nil)
+    CC:DropOnePanel()
+end
+
+local function PanelDragUpdate(p)
+    if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then
+        PanelDragStop(p)
+        return
+    end
+    CC:ShowDockGlow(CC:PanelDockTarget())
+end
+
 local function PanelDragStart(p)
     if CC.db.locked then return end
     if Frozen(p) then
         Wait()
         return
     end
+    CC:UndockForDrag()
     p.dragging = true
     p:StartMoving()
-end
-
-local function PanelDragStop(p)
-    if not p.dragging then return end
-    p.dragging = nil
-    p:StopMovingOrSizing()
-    p:SetUserPlaced(false)
-    local r = CC:WindowRect(p)
-    local db = CC.db.panel
-    if r then
-        if r[1] <= SNAP then
-            db.edge = "left"
-        else
-            db.edge = "loose"
-            db.x, db.y = math.floor(r[1] + 0.5), math.floor(r[4] - UIParent:GetHeight() + 0.5)
-        end
-    end
-    CC:PlaceOnePanel()
-    CC:RefreshOnePanel(true)
+    p:SetScript("OnUpdate", PanelDragUpdate)
 end
 
 local function PanelWheel(_, delta)
+    -- on the bottom edge the parts stack upward: the wheel turns the other way round
+    if EdgeOf(CC.db.panel) == "bottom" then delta = -(delta or 0) end
     CC.panelScroll = math.max(0, (CC.panelScroll or 0) - (delta or 0) * WHEEL_STEP)
     CC:LayoutOnePanel()
 end
@@ -587,21 +639,94 @@ local function GearTip()
     return L["What the panel shows, its width, where it sits and its style"]
 end
 
+-- The undock button: off the edge, or back on the edge it last sat on.
 local function EdgeClick()
-    CC:SetPanelEdge(CC.db.panel.edge == "loose" and "left" or "loose")
+    local db = CC.db.panel
+    if EdgeOf(db) == "loose" then
+        CC:SetPanelEdge(LastEdge(db))
+    else
+        CC:SetPanelEdge("loose")
+    end
 end
 
+local BACK_TIPS = { left = L["Put back on the left edge"], right = L["Put back on the right edge"],
+    bottom = L["Put back on the bottom edge"] }
 local function EdgeTip()
-    return CC.db.panel.edge == "loose" and L["Put back on the left edge"] or L["Take off the edge"]
+    local db = CC.db.panel
+    if EdgeOf(db) ~= "loose" then return L["Take off the edge"] end
+    return BACK_TIPS[LastEdge(db)]
 end
 
 local function OrbClick() CC:FoldPanel() end
 
+-- The close button: put away to the CDC tab; on the bottom edge, folded to its title row.
+local function CloseTip()
+    local e = EdgeOf(CC.db.panel)
+    if e == "right" then return L["Put away (the CDC tab on the right edge brings it back)"] end
+    if e == "bottom" then return L["Fold to the title row (the CDC tab opens it again)"] end
+    return L["Put away (the CDC tab on the left edge brings it back)"]
+end
+
 -- The edge tab (element 6) shows while the panel is docked (pass 5) or put away: on the panel's outer edge while
--- it is open, on the screen's edge while it is put away; a click puts it away or brings it back (walk 24 Nov)
-local function TabClick() CC:PutPanelAway(not CC.db.panel.away) end
+-- it is open, on the screen's edge while it is put away (on the bottom edge it stands on the panel's top, the
+-- panel folded or not); a click puts it away or brings it back (walk 24 Nov); a drag slides the panel along its
+-- edge (pass 7, 2 B)
+local function TabClick(t)
+    if t.dragged then return end
+    CC:PutPanelAway(not CC.db.panel.away)
+end
 local function TabTip()
-    return CC.db.panel.away and L["CooldownCollaborator: bring the panel back"] or L["Put the panel away"]
+    local text = CC.db.panel.away and L["CooldownCollaborator: bring the panel back"] or L["Put the panel away"]
+    if EdgeOf(CC.db.panel) ~= "loose" then text = text .. "\n" .. L["Drag to slide it along the edge"] end
+    return text
+end
+
+-- The CDC tab's drag: the panel slides along its edge (clamped; on the bottom within its side of the bars);
+-- pulled more than PULLOFF off the edge it comes loose and follows the cursor as a title-row drag.
+local function TabDragStop(t)
+    if t.slide then CC:SlidePanel(t) end
+    t.slide = nil
+    t:SetScript("OnUpdate", nil)
+    local p = CC.onePanel
+    if t.handedOff then
+        t.handedOff = nil
+        if p then PanelDragStop(p) end
+    end
+end
+
+local function TabDragUpdate(t)
+    if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then
+        TabDragStop(t)
+        return
+    end
+    if t.slide then CC:SlidePanel(t) end
+end
+
+local function TabDown(t) t.dragged = false end
+local function TabDragStart(t)
+    t.dragged = true
+    if CC.db.locked then return end
+    local p = CC.onePanel
+    local db = CC.db.panel
+    if not p or EdgeOf(db) == "loose" then return end
+    if Frozen(p) then
+        Wait()
+        return
+    end
+    local x, y = Cursor()
+    t.slide = { x = x, y = y, along = p.alongNow or 0, r0 = CC:WindowRect(p) }
+    t:SetScript("OnUpdate", TabDragUpdate)
+end
+
+-- the tab pulled off: the panel is now dragged by the title row's rules (glow, dock or stay loose)
+function CC:PanelPulledOff(t)
+    local p = self.onePanel
+    t.slide = nil
+    t:SetScript("OnUpdate", nil)
+    t.handedOff = true
+    p.dragging = true
+    p:StartMoving()
+    p:SetScript("OnUpdate", PanelDragUpdate)
 end
 
 -- The drop glow (element 11): an ACCENT ring round the panel while a loose part held near it would go back in,
@@ -789,30 +914,42 @@ local function FollowRaidManager()
     if type(CompactRaidFrameManager_Collapse) == "function" then hooksecurefunc("CompactRaidFrameManager_Collapse", Replace) end
 end
 
--- Its saved place (db.panel.orb, once dragged), else where the panel was: by the left edge under the panel's
--- top, or a loose panel's own top left.
+-- Its saved place (db.panel.orb, once dragged), else where the panel was: beside the docked panel's inner side
+-- (a left panel's right side, a right panel's left side) where the CDC tab sits, above the up tab on the bottom
+-- edge, or a loose panel's own top left.
 function CC:PlaceOrb()
     local o = self.panelOrb
     if not o or o.dragging then return end
     local db = self.db.panel
     local s = self:PanelScale()
     local pos = type(db.orb) == "table" and db.orb
+    local from = CC.PANEL_EDGES[db.foldedFrom] and db.foldedFrom or EdgeOf(db)
+    local p = self.onePanel
+    local r = p and self:WindowRect(p)
+    local uh = UIParent:GetHeight()
     local x, y
     if pos then
         x, y = tonumber(pos[1]) or 2, tonumber(pos[2]) or -200
-    elseif (db.foldedFrom or db.edge) == "loose" then
+    elseif from == "loose" then
         x, y = tonumber(db.x) or 40, tonumber(db.y) or -200
+    elseif from == "bottom" then
+        -- above where the up tab stands on the panel's top edge
+        local left = r and r[1] or (tonumber(db.along) or 0)
+        local top = r and r[4] or (TitleH() * s)
+        x = math.floor(left + UP_TAB_X * s + 0.5)
+        y = -(uh - math.floor(top + 20 * s + 4 + ORB * s + 0.5))
     else
-        -- where the CDC tab sits, beside the docked panel's right side: clear of the game's party and player
+        -- where the CDC tab sits, beside the docked panel's inner side: clear of the game's party and player
         -- frames along the left edge (its old place, the panel's top left, sat on the party portraits)
-        local p = self.onePanel
-        local right = p and p:GetRight()
-        if right then
-            right = right * p:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        local top = (p and p.topNow) or math.floor(uh * DOCK_TOP)
+        if from == "right" then
+            local left = r and r[1] or (UIParent:GetWidth() - (WIDTHS[db.width] or WIDTHS.normal) * s - PAD * 2 * s)
+            x = math.floor(left - 4 - ORB * s)
         else
-            right = DockLeft() + (WIDTHS[db.width] or WIDTHS.normal) * s + PAD * 2 * s
+            local right = r and r[3] or (DockLeft() + (WIDTHS[db.width] or WIDTHS.normal) * s + PAD * 2 * s)
+            x = math.floor(right + 4)
         end
-        x, y = math.floor(right + 4), -(math.floor(UIParent:GetHeight() * DOCK_TOP) + 40)
+        y = -(top + TAB_DOWN)
     end
     if math.abs(o:GetScale() - s) > 0.001 then o:SetScale(s) end
     o:ClearAllPoints()
@@ -839,7 +976,7 @@ function CC:FoldPanel()
         return
     end
     local db = self.db.panel
-    db.folded, db.foldedFrom = true, db.edge == "loose" and "loose" or "left"
+    db.folded, db.foldedFrom = true, EdgeOf(db)
     if self.panelSettings then self.panelSettings:Hide() end
     self:BuildPanelOrb()
     self:PlaceOrb()
@@ -854,10 +991,67 @@ function CC:UnfoldPanel()
         return
     end
     db.folded = false
-    if db.foldedFrom == "loose" or db.foldedFrom == "left" then db.edge = db.foldedFrom end
+    if CC.PANEL_EDGES[db.foldedFrom] then db.edge = db.foldedFrom end
     db.away, db.closed = false, false
     self:PlaceOnePanel()
     self:RefreshOnePanel(true)
+end
+
+-- The bottom panel's fold toggle (the board's `.ftri`): a dim triangle 8 units in a 12 x 18 button, gold under
+-- the mouse; down (fold) while open, up (open) while folded to the title row (the Media triangle turned over).
+local function FoldPaint(b)
+    local c = b.hover and LC.gold or DIM
+    b.icon:SetVertexColor(c[1], c[2], c[3], 1)
+end
+local function FoldTip()
+    return CC.db.panel.away and L["Open the panel"] or L["Fold the panel"]
+end
+local function NewFoldToggle(p)
+    local b = CreateFrame("Button", nil, p)
+    b:SetSize(FOLD_W, ROW_H)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(8, 8)
+    b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
+    b.icon:SetTexture(MEDIA .. "icon-tri-down")
+    function b.SetOpen(wd, open)
+        wd.open = open
+        if open then wd.icon:SetTexCoord(0, 1, 0, 1) else wd.icon:SetTexCoord(0, 1, 1, 0) end
+    end
+    b:SetOpen(true)
+    b:SetScript("OnEnter", function(wd)
+        wd.hover = true
+        FoldPaint(wd)
+        ShowTip(wd)
+    end)
+    b:SetScript("OnLeave", function(wd)
+        wd.hover = false
+        FoldPaint(wd)
+        HideTip()
+    end)
+    b.cdcTip = FoldTip
+    b:SetScript("OnClick", function() CC:PutPanelAway(not CC.db.panel.away) end)
+    FoldPaint(b)
+    b:Hide()
+    return b
+end
+
+-- The CDC tab for an edge's side ("left" for left and loose, "right", "up" for the bottom), made once.
+function CC:PanelEdgeTab(side)
+    local p = self.onePanel
+    local tabs = p.edgeTabs
+    if tabs[side] then return tabs[side] end
+    local tab = CC:NewEdgeTab(UIParent, side)
+    tab:SetFrameLevel(p:GetFrameLevel() + 5)
+    tab.badge:SetFrameLevel(tab:GetFrameLevel() + 3)
+    KitTip(tab, TabTip)
+    tab:SetScript("OnClick", TabClick)
+    tab:RegisterForDrag("LeftButton")
+    tab:SetScript("OnMouseDown", TabDown)
+    tab:SetScript("OnDragStart", TabDragStart)
+    tab:SetScript("OnDragStop", TabDragStop)
+    tab:Hide()
+    tabs[side] = tab
+    return tab
 end
 
 -------------------------------------------------------------------------------
@@ -886,8 +1080,7 @@ function CC:BuildOnePanel()
     p.runs = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     p.runs:SetPoint("LEFT", p.title, "RIGHT", 8, 0)
     p.runs:SetTextColor(DIM[1], DIM[2], DIM[3])
-    p.close = TitleButton(p, "close", L["Put away (the CDC tab on the left edge brings it back)"],
-        function() CC:PutPanelAway(true) end)
+    p.close = TitleButton(p, "close", CloseTip, function() CC:PutPanelAway(true) end)
     p.close:SetPoint("TOPRIGHT", p, "TOPRIGHT", -TITLE_X, -PAD_T)
     p.orb = TitleButton(p, "orb", L["Fold to an icon"], OrbClick)
     p.orb:SetPoint("RIGHT", p.close, "LEFT", -TB_GAP, 0)
@@ -895,6 +1088,13 @@ function CC:BuildOnePanel()
     p.undock:SetPoint("RIGHT", p.orb, "LEFT", -TB_GAP, 0)
     p.gear = TitleButton(p, "gear", GearTip, GearClick)
     p.gear:SetPoint("RIGHT", p.undock, "LEFT", -TB_GAP, 0)
+    -- on the bottom edge: the fold toggle at the title row's start and the line over the title row
+    p.fold = NewFoldToggle(p)
+    p.titleLine = p:CreateTexture(nil, "BORDER")
+    p.titleLine:SetTexture(WHITE)
+    p.titleLine:SetHeight(1)
+    CC:TintAccent(p.titleLine, 0.2)
+    p.titleLine:Hide()
 
     local clip = CreateFrame("Frame", nil, p)
     clip:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -TITLE_H)
@@ -918,14 +1118,10 @@ function CC:BuildOnePanel()
     p.glow = NewGlow(p)
 
     -- the edge tab (element 6, the kit's): part of the frame, above the panel where they meet so the panel's
-    -- edge doesn't show between them
-    local tab = CC:NewEdgeTab(UIParent, "left")
-    tab:SetFrameLevel(p:GetFrameLevel() + 5)
-    tab.badge:SetFrameLevel(tab:GetFrameLevel() + 3)
-    KitTip(tab, TabTip)
-    tab:SetScript("OnClick", TabClick)
-    tab:Hide()
-    self.panelEdgeTab = tab
+    -- edge doesn't show between them; one per side, made when first needed (left now)
+    p.edgeTabs = {}
+    self.panelEdgeTab = self:PanelEdgeTab("left")
+    self.panelDockGlow = self:NewEdgeGlow()
     self:BuildPanelOrb()
     self:PlaceOnePanel()
     return p
@@ -943,22 +1139,72 @@ local function EdgeOverlap()
     return math.max(1, tonumber(o.edge) or 1)
 end
 
+-- The panel's size in UIParent units: its width by the width setting, its height as laid out.
+local function PanelSizeUI(self, p)
+    local s = self:PanelScale()
+    local w = ((WIDTHS[self.db.panel.width] or WIDTHS.normal) + PAD * 2) * s
+    return w, (p:GetHeight() or 0) * s
+end
+
+-- Where a bottom panel of width w may sit along the bottom edge: left or right of the action bars, GAP_BARS
+-- from them, on the screen (no room: as close as it can, on the screen).
+function CC:PanelBottomRange(w, side)
+    local uw = UIParent:GetWidth()
+    local bl, br = self:ActionBarsRect()
+    if side == "right" then
+        local lo = br + GAP_BARS
+        return math.min(lo, math.max(0, uw - w)), math.max(0, uw - w)
+    end
+    local hi = bl - GAP_BARS - w
+    return 0, math.max(0, hi)
+end
+
 -- Places are kept in UIParent's units; a frame's own offsets are in its own scale.
 function CC:PlaceOnePanel()
     local p = self.onePanel
     if not p then return end
     FollowRaidManager()
     local db = self.db.panel
+    local edge = EdgeOf(db)
     local s = self:PanelScale()
-    local top = math.floor(UIParent:GetHeight() * DOCK_TOP)
+    local uh = UIParent:GetHeight()
+    local w, h = PanelSizeUI(self, p)
+    -- left / right: the top's distance from the screen's top (the default spot as before, else along kept on
+    -- the screen); bottom: the left x within its side of the bars (the default snug against them)
+    local top = math.floor(uh * DOCK_TOP)
+    local along = tonumber(db.along)
+    if along and (edge == "left" or edge == "right") then top = Clamp(along, 0, uh - h) end
+    local bx
+    if edge == "bottom" then
+        local lo, hi = self:PanelBottomRange(w, SideOf(db))
+        bx = along and Clamp(along, lo, hi) or (SideOf(db) == "right" and lo or hi)
+    end
+    p.topNow = top
+    p.alongNow = edge == "bottom" and bx or top
     local left = DockLeft()
-    local tab = self.panelEdgeTab
+    -- the CDC tab for this edge (the others hide): on the open panel's outer edge, on the screen's edge while
+    -- put away, standing on the panel's top on the bottom edge
+    local tab = self:PanelEdgeTab(TAB_SIDE[edge])
+    for _, t in pairs(p.edgeTabs) do
+        if t ~= tab and t:IsShown() then t:Hide() end
+    end
+    self.panelEdgeTab = tab
     tab:SetScale(s)
     tab:ClearAllPoints()
-    if db.away or db.edge == "loose" then
-        tab:SetPoint("TOPLEFT", UIParent, "TOPLEFT", left / s, -(top + 40) / s)   -- on the screen's edge
+    local onPanel = edge == "bottom" or not (db.away or edge == "loose")
+    tab.placedAs = edge .. (onPanel and ":on" or ":off")
+    if edge == "bottom" then
+        tab:SetPoint("BOTTOMLEFT", p, "TOPLEFT", UP_TAB_X, -(tab.reach or 2))
+    elseif edge == "right" then
+        if onPanel then
+            tab:SetPoint("TOPRIGHT", p, "TOPLEFT", EdgeOverlap(), -TAB_DOWN)   -- part of the open panel's inner side
+        else
+            tab:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", 0, -(top + TAB_DOWN) / s)   -- on the screen's edge
+        end
+    elseif onPanel then
+        tab:SetPoint("TOPLEFT", p, "TOPRIGHT", -EdgeOverlap(), -TAB_DOWN)   -- part of the open panel's outer edge
     else
-        tab:SetPoint("TOPLEFT", p, "TOPRIGHT", -EdgeOverlap(), -40)   -- part of the open panel's outer edge
+        tab:SetPoint("TOPLEFT", UIParent, "TOPLEFT", left / s, -(top + TAB_DOWN) / s)   -- on the screen's edge
     end
     if Frozen(p) then
         Wait()
@@ -967,15 +1213,133 @@ function CC:PlaceOnePanel()
     self:PlaceOrb()
     if math.abs(p:GetScale() - s) > 0.001 then p:SetScale(s) end
     p:ClearAllPoints()
-    if db.edge == "loose" then
+    if edge == "loose" then
         p:SetPoint("TOPLEFT", UIParent, "TOPLEFT", (tonumber(db.x) or 40) / s, (tonumber(db.y) or -top) / s)
+    elseif edge == "right" then
+        p:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", 0, -top / s)
+    elseif edge == "bottom" then
+        p:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", bx / s, 0)
     else
         p:SetPoint("TOPLEFT", UIParent, "TOPLEFT", left / s, -top / s)
     end
-    -- docked, its left side is the screen's edge: no edge and no curve there, in every style (element 2)
-    self:SetPanelFrameFlush(p, db.edge ~= "loose" and "left" or nil)
+    -- docked, the side against the screen's edge has no edge and no curve, in every style (element 2)
+    self:SetPanelFrameFlush(p, edge ~= "loose" and edge or nil)
     p:SetClampedToScreen(true)
-    p.undock.docked = db.edge ~= "loose"   -- the undock button: off the edge, or back on it (its tip says which)
+    p.undock.docked = edge ~= "loose"   -- the undock button: off the edge, or back on it (its tip says which)
+end
+
+-------------------------------------------------------------------------------
+-- Moving the panel (pass 7, 1 C and 2 B)
+-------------------------------------------------------------------------------
+
+-- The title row's drag begins: a docked panel comes off its edge at once, opened, where it is.
+function CC:UndockForDrag()
+    local p, db = self.onePanel, self.db.panel
+    local edge = EdgeOf(db)
+    if edge == "loose" then return end
+    local r = self:WindowRect(p)
+    db.lastEdge = edge
+    db.edge = "loose"
+    db.away = false
+    if r then db.x, db.y = math.floor(r[1] + 0.5), math.floor(r[4] - UIParent:GetHeight() + 0.5) end
+    self:PlaceOnePanel()
+    self:RefreshOnePanel(true)
+end
+
+-- The edge a dragged (loose) panel would dock on: the nearest of the left edge (past the raid frame manager),
+-- the right edge and the bottom edge left or right of the action bars, within NEAR; nil when none is.
+-- Returns edge, bottom side, distance.
+function CC:PanelDockTarget()
+    local p = self.onePanel
+    local r = p and self:WindowRect(p)
+    if not r then return nil end
+    local uw = UIParent:GetWidth()
+    local bl, br = self:ActionBarsRect()
+    local best, side, d
+    local function Try(e, dist, sd)
+        dist = math.max(0, dist)
+        if dist < NEAR and (not d or dist < d) then best, side, d = e, sd, dist end
+    end
+    Try("left", r[1] - DockLeft())
+    Try("right", uw - r[3])
+    Try("bottom", r[2], (r[1] + r[3]) / 2 < (bl + br) / 2 and "left" or "right")
+    return best, side, d
+end
+
+-- The ACCENT strip along the edge it would dock on (the bottom: only that side of the bars), or none.
+function CC:ShowDockGlow(edge, side)
+    local g = self.panelDockGlow
+    if not g then return end
+    if not edge then
+        if g:IsShown() then g:Hide() end
+        return
+    end
+    if edge == "bottom" then
+        local uw = UIParent:GetWidth()
+        local bl, br = self:ActionBarsRect()
+        if side == "right" then g:ShowAlong("bottom", br + GAP_BARS, uw) else g:ShowAlong("bottom", 0, math.max(1, bl - GAP_BARS)) end
+    else
+        g:ShowAlong(edge)
+    end
+end
+
+-- The title row let go: docked on the glowing edge at that spot, else loose where it was dropped.
+function CC:DropOnePanel()
+    local p, db = self.onePanel, self.db.panel
+    local edge, side = self:PanelDockTarget()
+    self:ShowDockGlow(nil)
+    local r = self:WindowRect(p)
+    local uh = UIParent:GetHeight()
+    if edge and r then
+        db.edge = edge
+        if edge == "bottom" then
+            db.bottomSide = side
+            db.along = math.floor(r[1] + 0.5)
+        else
+            db.along = math.floor(uh - r[4] + 0.5)
+        end
+        db.away = false
+    elseif r then
+        db.edge = "loose"
+        db.x, db.y = math.floor(r[1] + 0.5), math.floor(r[4] - uh + 0.5)
+    end
+    self:PlaceOnePanel()
+    if edge then db.along = math.floor(p.alongNow + 0.5) end   -- kept as placed (on the screen, clear of the bars)
+    self:RefreshOnePanel(true)
+    if self.panelSettings and self.panelSettings:IsShown() then self:RefreshPanelSettings() end
+end
+
+-- One step of a CDC tab slide: along the edge with the cursor; pulled PULLOFF off it, loose and following.
+function CC:SlidePanel(t)
+    local p, db = self.onePanel, self.db.panel
+    local sl = t.slide
+    local edge = EdgeOf(db)
+    if not (p and sl) or edge == "loose" or Frozen(p) then return end
+    local x, y = Cursor()
+    local dx, dy = x - sl.x, y - sl.y
+    local perp
+    if edge == "bottom" then
+        perp = dy
+        db.along = sl.along + dx
+    else
+        perp = edge == "left" and dx or -dx
+        db.along = sl.along - dy
+    end
+    -- off the edge: loose, where the cursor took it (not while put away: nothing shows to pull)
+    if perp > PULLOFF and sl.r0 and p:IsShown() then
+        db.along = math.floor(sl.along + 0.5)
+        db.lastEdge = edge
+        db.edge = "loose"
+        db.away = false
+        db.x = math.floor(sl.r0[1] + dx + 0.5)
+        db.y = math.floor(sl.r0[4] + dy - UIParent:GetHeight() + 0.5)
+        self:PlaceOnePanel()
+        self:RefreshOnePanel(true)
+        self:PanelPulledOff(t)
+        return
+    end
+    self:PlaceOnePanel()
+    db.along = math.floor(p.alongNow + 0.5)
 end
 
 function CC:ShowPanelGlow(on)
@@ -1013,7 +1377,7 @@ function CC:OpenOnePanel()
             Wait()   -- folded in a fight the panel can't show: it opens after it
         else
             db.folded = false
-            if db.foldedFrom == "loose" or db.foldedFrom == "left" then db.edge = db.foldedFrom end
+            if CC.PANEL_EDGES[db.foldedFrom] then db.edge = db.foldedFrom end
             self:PlaceOnePanel()
         end
     end
@@ -1036,6 +1400,11 @@ function CC:ToggleOnePanel()
 end
 
 function CC:PutPanelAway(away)
+    -- on the bottom edge it folds to its title row: the inside hides, which waits while it holds the main panel
+    if EdgeOf(self.db.panel) == "bottom" and Frozen(self.onePanel) then
+        Wait()
+        return
+    end
     self.db.panel.away = away and true or false
     if away and self.panelSettings then self.panelSettings:Hide() end
     if not away then self.db.panel.closed = false end
@@ -1046,6 +1415,7 @@ end
 -- Laying the panel out
 -------------------------------------------------------------------------------
 
+local addRun, addUnit = 0, ""   -- the run and part the next entry belongs to (ReverseChain, the bottom edge)
 local function Add(f, h, x, s, top, fixed)
     chainN = chainN + 1
     local e = chain[chainN]
@@ -1054,6 +1424,7 @@ local function Add(f, h, x, s, top, fixed)
         chain[chainN] = e
     end
     e.f, e.h, e.x, e.s, e.top, e.fixed = f, h or 0, x or 0, s or 1, top or 0, fixed or false
+    e.run, e.unit = addRun, addUnit
     placed[f] = true
 end
 
@@ -1165,14 +1536,34 @@ end
 
 -- The title row (element 3) at the Looks' text size: as tall as its text, the name, the dim count and the
 -- title buttons centred in it. The name and count never run under the buttons: short of room the count goes
--- first, then the name is cut short. Returns the title row's whole height (TITLE_H at text 1).
-local function LayoutTitleRow(p, width, runs)
+-- first, then the name is cut short. Returns the title row's whole height (TITLE_H at text 1). On the bottom
+-- edge (bottom true) the row lies along the panel's bottom, the fold toggle at its start (open: down; folded:
+-- up), and the line over it while open.
+local function LayoutTitleRow(p, width, runs, bottom, folded)
     local rowH = TH(ROW_H)
-    p.title:SetPoint("LEFT", p, "TOPLEFT", TITLE_X, -(PAD_T + rowH / 2))
-    p.close:SetPoint("TOPRIGHT", p, "TOPRIGHT", -TITLE_X, -(PAD_T + math.floor((rowH - ROW_H) / 2)))
+    local bx = math.floor((rowH - ROW_H) / 2)
+    p.title:ClearAllPoints()
+    p.close:ClearAllPoints()
+    if bottom then
+        p.fold:ClearAllPoints()
+        p.fold:SetPoint("LEFT", p, "BOTTOMLEFT", TITLE_X, BOT_PAD_B + rowH / 2)
+        p.fold:SetOpen(not folded)
+        Shown(p.fold, true)
+        p.title:SetPoint("LEFT", p, "BOTTOMLEFT", TITLE_X + FOLD_X, BOT_PAD_B + rowH / 2)
+        p.close:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -TITLE_X, BOT_PAD_B + bx)
+        p.titleLine:ClearAllPoints()
+        p.titleLine:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", TITLE_X, BOT_PAD_B + rowH + 5)
+        p.titleLine:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -TITLE_X, BOT_PAD_B + rowH + 5)
+        Shown(p.titleLine, not folded)
+    else
+        Shown(p.fold, false)
+        Shown(p.titleLine, false)
+        p.title:SetPoint("LEFT", p, "TOPLEFT", TITLE_X, -(PAD_T + rowH / 2))
+        p.close:SetPoint("TOPRIGHT", p, "TOPRIGHT", -TITLE_X, -(PAD_T + bx))
+    end
     local buttons = 0
     for _, b in ipairs({ p.close, p.orb, p.undock, p.gear }) do buttons = buttons + (b:GetWidth() or ROW_H) + TB_GAP end
-    local room = width - TITLE_X * 2 - buttons - 2   -- the title's left to just short of the gear
+    local room = width - TITLE_X * 2 - buttons - 2 - (bottom and FOLD_X or 0)   -- the title's left to just short of the gear
     p.title:SetWidth(0)                              -- its own width again, then measured
     local tw = p.title:GetStringWidth() or 0
     p.runs:SetText(runs or "")
@@ -1182,6 +1573,58 @@ local function LayoutTitleRow(p, width, runs)
         if tw > room then p.title:SetWidth(math.max(1, room)) end
     end
     return PAD_T + rowH + 4
+end
+
+-- The panel's inside (p.clip) between the title row and the far padding: under the title row (top), or above
+-- it on the bottom edge (no room at all while folded to the title row). Never in a fight (it holds the windows).
+local function AnchorClip(p, bottom, folded, titleH)
+    local rowH = TH(ROW_H)
+    local key = (bottom and (folded and "bf" or "b") or "t") .. ":" .. titleH .. ":" .. rowH
+    if p.clipAs == key then return end
+    p.clipAs = key
+    local clip = p.clip
+    clip:ClearAllPoints()
+    if bottom then
+        clip:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -BOT_PAD_T)
+        clip:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -PAD, BOT_PAD_B + rowH + (folded and 0 or BOT_GAP))
+    else
+        clip:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -titleH)
+        clip:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -PAD, PAD_B)
+    end
+end
+
+-- On the bottom edge the parts stack upward (the first part nearest the title row): the chain's runs (a group
+-- label and its parts) last to first, each run's label still on top of it and its parts last to first, a
+-- header still over its body. Add records each entry's run and part (addRun, addUnit; "label" for a label).
+local segs = {}
+local function ReverseChain()
+    for i = #segs, 1, -1 do segs[i] = nil end
+    for i = 1, chainN do
+        local e = chain[i]
+        local r = segs[#segs]
+        if not r or r.id ~= e.run then
+            r = { id = e.run, units = {} }
+            segs[#segs + 1] = r
+        end
+        local u = r.units[#r.units]
+        if not u or u.id ~= e.unit then
+            u = { id = e.unit }
+            r.units[#r.units + 1] = u
+        end
+        u[#u + 1] = e
+    end
+    local n = 0
+    for ri = #segs, 1, -1 do
+        local units = segs[ri].units
+        local first = 1
+        if units[1] and units[1].id == "label" then
+            for _, e in ipairs(units[1]) do n = n + 1; chain[n] = e end
+            first = 2
+        end
+        for ui = #units, first, -1 do
+            for _, e in ipairs(units[ui]) do n = n + 1; chain[n] = e end
+        end
+    end
 end
 
 function CC:LayoutOnePanel()
@@ -1196,8 +1639,18 @@ function CC:LayoutOnePanel()
     local frozen = Frozen(p)
     local list = VisibleParts(self, role)
     local open = type(db.open) == "table" and db.open or {}
+    -- on the bottom edge: folded to its title row while put away (never in a fight while it holds the main panel)
+    local bottom = EdgeOf(db) == "bottom"
+    local foldBody = bottom and db.away == true
+    if foldBody and frozen then
+        pending = true
+        foldBody = false
+    end
+    addRun, addUnit = 0, ""
 
-    if #list == 0 then
+    if foldBody then
+        -- nothing inside: the title row and the tab on top of it
+    elseif #list == 0 then
         p.empty.text:SetText(next(self.looseWindows) and L["Every part is out in its own window. Press the gear, then Put them all back."]
             or L["Everything is switched off. Press the gear to choose what the panel shows."])
         local emptyH = 30
@@ -1219,9 +1672,11 @@ function CC:LayoutOnePanel()
             if key ~= "boss" then g = (part.leader or key == "timeline") and "lead" or "all" end
             if role == "lead" and g and g ~= group then
                 group = g
+                addRun, addUnit = addRun + 1, "label"
                 p.groups[g]:SetHeight(TH(GROUP_H))
                 Add(p.groups[g], TH(GROUP_H))
             end
+            addUnit = key
             local isOpen = open[key] == true or key == self:PanelShowing()
             if key == "main" and frozen and self.hostedBy.main == p.clip then
                 -- the main panel shows or hides only out of combat
@@ -1243,26 +1698,43 @@ function CC:LayoutOnePanel()
         end
     end
 
-    -- the title row at the Looks' text size (the inside moves down under a taller one, never in a fight)
-    local titleH = LayoutTitleRow(p, inner + PAD * 2, self:RunsCountText())
-    if p.titleH ~= titleH and not frozen then
+    -- the title row at the Looks' text size (the inside moves under or over a taller one, never in a fight);
+    -- the padding round the inside: the title row and 9 under it, or on the bottom edge 9 over it and the
+    -- title row (with its gap and line while open) under it
+    local titleH = LayoutTitleRow(p, inner + PAD * 2, self:RunsCountText(), bottom, foldBody)
+    if not frozen then
         p.titleH = titleH
-        p.clip:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -titleH)
+        if bottom then
+            p.chromeT, p.chromeB = BOT_PAD_T, BOT_PAD_B + TH(ROW_H) + (foldBody and 0 or BOT_GAP)
+        else
+            p.chromeT, p.chromeB = titleH, PAD_B
+        end
+        AnchorClip(p, bottom, foldBody, titleH)
+        Shown(p.clip, not foldBody)
     end
-    titleH = p.titleH or TITLE_H
+    local chromeT, chromeB = p.chromeT or TITLE_H, p.chromeB or PAD_B
     local noteH = TH(NOTE_H)
 
     -- how tall: the contents, up to the room the screen gives (in combat, the height it had at the pull)
     local total = 0
     for i = 1, chainN do total = total + chain[i].h + (i > 1 and GAP or 0) end
     local uh = UIParent:GetHeight() / self:PanelScale()   -- the screen's height in the panel's own units
-    local room = math.floor((db.edge == "loose" and uh * 0.9 or uh * DOCK_ROOM) - titleH - PAD_B)
+    local room = math.floor((EdgeOf(db) == "loose" and uh * 0.9 or uh * DOCK_ROOM) - chromeT - chromeB)
     local bodyH = math.max(noteH, math.min(total, room))
-    if self.panelHeld then bodyH = math.max(noteH, self.panelHeld - titleH - PAD_B) end
+    if self.panelHeld then bodyH = math.max(noteH, self.panelHeld - chromeT - chromeB) end
+    if foldBody then bodyH = 0 end
     local maxScroll = math.max(0, total - bodyH)
     local scroll = math.min(maxScroll, math.max(0, self.panelScroll or 0))
     self.panelScroll = scroll
     self.panelContentH = total
+
+    -- on the bottom edge the parts stack upward from the title row (tabs keep their strip over the part shown),
+    -- and the wheel's first place is the bottom, by the title row
+    local shift = scroll
+    if bottom and not foldBody then
+        if not db.tabs then ReverseChain() end
+        shift = maxScroll - scroll
+    end
 
     -- every part straight on the panel's inside, at its place down the column. (They used to hang one from the
     -- next; in the game a part WoW couldn't place then left every part under it unplaced too, an empty box, the
@@ -1273,7 +1745,7 @@ function CC:LayoutOnePanel()
         if i > 1 then y = y + GAP end
         if not e.fixed then
             e.f:ClearAllPoints()
-            e.f:SetPoint("TOPLEFT", p.clip, "TOPLEFT", e.x / e.s, (scroll - y) / e.s + e.top)
+            e.f:SetPoint("TOPLEFT", p.clip, "TOPLEFT", e.x / e.s, (shift - y) / e.s + e.top)
             Shown(e.f, true)
         end
         y = y + e.h
@@ -1305,7 +1777,7 @@ function CC:LayoutOnePanel()
 
     if not frozen then
         p:SetWidth(inner + PAD * 2)
-        if not self.panelHeld then p:SetHeight(titleH + bodyH + PAD_B) end
+        if not self.panelHeld then p:SetHeight(chromeT + bodyH + chromeB) end
     end
     layingOut = false
 end
@@ -1649,7 +2121,9 @@ function CC:RefreshOnePanel(now)
     local db = self.db.panel
     local wanted = self:OnePanelWanted()
     local folded = db.folded == true
-    local show = wanted and not db.away and not folded
+    local edge = EdgeOf(db)
+    -- put away on the bottom edge it stays as its title row
+    local show = wanted and not folded and (edge == "bottom" or not db.away)
     if p:IsShown() ~= show then
         if Frozen(p) then
             Wait()
@@ -1667,14 +2141,16 @@ function CC:RefreshOnePanel(now)
         end
     end
     -- the edge tab: on the docked panel's edge while it is open, on the screen's edge while it is put away
+    -- (standing on the bottom panel's top, folded or not)
     local tab = self.panelEdgeTab
-    local docked = db.edge ~= "loose"
+    local docked = edge ~= "loose"
     Shown(tab, (wanted and not folded and (db.away or (docked and p:IsShown()))) and true or false)
     if tab:IsShown() then
-        local onPanel = not db.away
-        if tab.onPanel ~= onPanel then
-            tab.onPanel = onPanel
+        local onPanel = edge == "bottom" or not (db.away or edge == "loose")
+        if tab.placedAs ~= edge .. (onPanel and ":on" or ":off") then
             self:PlaceOnePanel()   -- on the open panel's edge, or back on the screen's edge
+            tab = self.panelEdgeTab
+            Shown(tab, true)
         end
         tab:SetBadge(Count(self.deaths))
     end
@@ -1722,8 +2198,9 @@ function CC:ApplyPanelMode()
         for _, w in ipairs(CC.WINDOWS) do Unhost(w.key) end
         if self.onePanel then
             self.onePanel:Hide()
-            self.panelEdgeTab:Hide()
+            for _, t in pairs(self.onePanel.edgeTabs) do t:Hide() end
         end
+        self:ShowDockGlow(nil)
         if self.panelOrb then self.panelOrb:Hide() end   -- the orb is the one panel's only
         if self.panelSettings then self.panelSettings:Hide() end
         self:LayoutBlock()
@@ -1758,15 +2235,41 @@ function CC:SetPanelMode(mode)
     if self.panelSettings and self.panelSettings:IsShown() then self:RefreshPanelSettings() end
 end
 
-function CC:SetPanelEdge(edge)
+-- Sits on (the gear's row, /cdc reset, the undock button): on that edge at its default spot (along nil: 30%
+-- down on the left or right; on the bottom snug against the action bars on side, else on the side it had), or
+-- loose a little off the edge it was on. Moved to another edge it opens. Waits in a fight while it is frozen.
+function CC:SetPanelEdge(edge, side)
     local db = self.db.panel
-    if edge == "loose" and db.edge ~= "loose" then
-        local p = self.onePanel
-        local r = p and self:WindowRect(p)
-        db.x = r and math.floor(r[1] + 30) or 40
-        db.y = r and math.floor(r[4] - UIParent:GetHeight()) or -200
+    local p = self.onePanel
+    if p and Frozen(p) then
+        Wait()
+        return
     end
-    db.edge = edge == "loose" and "loose" or "left"
+    edge = CC.PANEL_EDGES[edge] and edge or "left"
+    local was = EdgeOf(db)
+    if edge == "loose" then
+        if was ~= "loose" then
+            local r = p and self:WindowRect(p)
+            local uh = UIParent:GetHeight()
+            if was == "right" then
+                db.x = r and math.floor(r[1] - 30) or 40
+                db.y = r and math.floor(r[4] - uh) or -200
+            elseif was == "bottom" then
+                db.x = r and math.floor(r[1]) or 40
+                db.y = r and math.floor(r[4] - uh + 30) or -200
+            else
+                db.x = r and math.floor(r[1] + 30) or 40
+                db.y = r and math.floor(r[4] - uh) or -200
+            end
+            db.lastEdge = was
+            db.away = false
+        end
+    else
+        if was ~= edge or (edge == "bottom" and side and side ~= SideOf(db)) then db.away = false end
+        if edge == "bottom" and (side == "left" or side == "right") then db.bottomSide = side end
+        db.along = nil
+    end
+    db.edge = edge
     self:PlaceOnePanel()
     self:RefreshOnePanel(true)
     if self.panelSettings and self.panelSettings:IsShown() then self:RefreshPanelSettings() end
@@ -1849,6 +2352,12 @@ end
 -- The gear's pop-up (element 14): the gear pop-ups' window (fill (0.04, 0.05, 0.08, 0.98), corner 10), its
 -- title gold, and its layout as before; only its controls are the kit's: checks, choice rows, the slider, buttons.
 local function ResetClick() CC:ResetPanelSet(); CC:RefreshPanelSettings() end
+-- the gear's Test mode button: on or off (TestMode.lua; never in a fight, the gear waits), then the pop-up goes
+local function TestClick()
+    if type(CC.ToggleTestMode) ~= "function" then return end
+    CC:ToggleTestMode()
+    if CC.panelSettings then CC.panelSettings:Hide() end
+end
 local function JoinClick() CC:PutAllPartsBack() end
 local function ScaleText(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end
 
@@ -1881,9 +2390,13 @@ local function SettingRows()
         { L["Width"], "width", { { "narrow", L["Narrow"] }, { "normal", L["Normal"] }, { "wide", L["Wide"] } },
             function() return WIDTHS[CC.db.panel.width] and CC.db.panel.width or "normal" end,
             function(v) CC:SetPanelWidth(v) end },
-        { L["Sits on"], "edge", { { "left", L["Left edge"] }, { "loose", L["Loose"] } },
-            function() return CC.db.panel.edge == "loose" and "loose" or "left" end,
+        { L["Sits on"], "edge", { { "left", L["Left"] }, { "right", L["Right"] }, { "bottom", L["Bottom"] }, { "loose", L["Loose"] } },
+            function() return EdgeOf(CC.db.panel) end,
             function(v) CC:SetPanelEdge(v) end },
+        -- only while on the bottom edge (RefreshPanelSettings shows it)
+        { L["Beside the action bars"], "bottomSide", { { "left", L["Left of the bars"] }, { "right", L["Right of the bars"] } },
+            function() return SideOf(CC.db.panel) end,
+            function(v) CC:SetPanelEdge("bottom", v) end },
         { L["Style"], "mode", { { "panel", L["One panel"] }, { "separate", L["Separate"] } },
             function() return CC:OnePanelMode() and "panel" or "separate" end,
             function(v) CC:SetPanelMode(v) end },
@@ -1941,58 +2454,99 @@ function CC:BuildPanelSettings()
     s.reset:SetScript("OnClick", ResetClick)
     ly = ly - 22
 
-    -- right: width, where it sits, its style, folding or tabs, its size, put them all back
-    local rx, ry = 206, -30
-    s.rows = {}
+    -- right: width, where it sits (and beside which side of the bars), its style, folding or tabs, its size,
+    -- put them all back, test mode; placed by RefreshPanelSettings (the bars' row shows only on the bottom edge)
+    local rx = 206
+    s.rows, s.rowLabels, s.right = {}, {}, {}
     for _, row in ipairs(SettingRows()) do
-        Dim(s, row[1], rx, ry)
-        ry = ry - 14
-        s.rows[row[2]] = At(CC:NewChoiceRow(s, 188, row[3], row[4], Refreshed(row[5])), s, rx, ry)
-        ry = ry - 22
+        local label = Dim(s, row[1], rx, 0)
+        s.rowLabels[row[2]] = label
+        s.rows[row[2]] = CC:NewChoiceRow(s, 188, row[3], row[4], Refreshed(row[5]))
+        s.right[#s.right + 1] = { key = row[2], label = label, w = s.rows[row[2]], h = 36, dy = 14 }
     end
     -- Size: the panel, its loose parts, its edge tab and its orb (db.panel.scale)
-    s.scale = At(CC:NewSlider(s, 188, L["Size"], SCALE_MIN, SCALE_MAX, SCALE_STEP, function() return CC:PanelScale() end,
-        function(v) CC:SetPanelScale(v) end, ScaleText), s, rx, ry)
-    ry = ry - 44
-    s.join = At(CC:NewButton(s, "", 188), s, rx, ry - 2)
+    s.scale = CC:NewSlider(s, 188, L["Size"], SCALE_MIN, SCALE_MAX, SCALE_STEP, function() return CC:PanelScale() end,
+        function(v) CC:SetPanelScale(v) end, ScaleText)
+    s.right[#s.right + 1] = { w = s.scale, h = 44 }
+    s.join = CC:NewButton(s, "", 188)
     s.join:SetScript("OnClick", JoinClick)
-    s.joinHint = Hint(s, rx, ry - 2, 188)
-    ry = ry - 34
+    s.joinHint = Hint(s, rx, 0, 188)
+    s.right[#s.right + 1] = { w = s.join, also = s.joinHint, h = 34, dy = 2 }
+    -- test mode (pass 7, 6 B): a made-up fight in every window (TestMode.lua); the button reads Stop while it runs
+    s.test = CC:NewButton(s, "", 188)
+    s.test:SetScript("OnClick", TestClick)
+    s.right[#s.right + 1] = { w = s.test, h = 22 }
 
     -- under both: what the boss part shows and where its attempts come from (the board's gear has the same)
-    local by = math.min(ly, ry) - 2
-    local rule = s:CreateTexture(nil, "BORDER")
+    local lo = CreateFrame("Frame", nil, s)
+    lo:SetWidth(POP_W)
+    s.lower = lo
+    local by = 0
+    local rule = lo:CreateTexture(nil, "BORDER")
     rule:SetTexture(WHITE)
     rule:SetHeight(1)
-    rule:SetPoint("TOPLEFT", s, "TOPLEFT", 10, by)
-    rule:SetPoint("TOPRIGHT", s, "TOPRIGHT", -10, by)
+    rule:SetPoint("TOPLEFT", lo, "TOPLEFT", 10, by)
+    rule:SetPoint("TOPRIGHT", lo, "TOPRIGHT", -10, by)
     CC:TintAccent(rule, 0.25)
     by = by - 6
-    Dim(s, L["The boss part shows"], 10, by)
+    Dim(lo, L["The boss part shows"], 10, by)
     by = by - 16
     s.bossBoxes = {}
     for i, o in ipairs(CC.BOSS_PART_OPTIONS or {}) do
         local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
         local key = o[1]
-        local cb = At(CC:NewCheck(s, o[2], function() return (CC.db.bossPart or {})[key] ~= false end,
-            function(v) CC:SetBossPartOption(key, v and true or false) end), s, 10 + col * 196, by - row * 17)
+        local cb = At(CC:NewCheck(lo, o[2], function() return (CC.db.bossPart or {})[key] ~= false end,
+            function(v) CC:SetBossPartOption(key, v and true or false) end), lo, 10 + col * 196, by - row * 17)
         cb.key = key
         s.bossBoxes[i] = cb
     end
     by = by - math.ceil(#s.bossBoxes / 2) * 17 - 4
-    Dim(s, L["Attempts from"], 10, by)
+    Dim(lo, L["Attempts from"], 10, by)
     by = by - 14
     local sources = CC.BOSS_ATTEMPT_SOURCES or {}
-    s.sources = At(CC:NewChoiceRow(s, #sources * 62 + math.max(0, #sources - 1) * 3, sources, function()
+    s.sources = At(CC:NewChoiceRow(lo, #sources * 62 + math.max(0, #sources - 1) * 3, sources, function()
         local hints = CC.BOSS_ATTEMPT_HINTS or {}
         local from = (CC.db.bossPart or {}).attemptsFrom
         return hints[from] and from or "dbm"
-    end, Refreshed(function(v) CC:SetBossPartOption("attemptsFrom", v) end)), s, 10, by)
+    end, Refreshed(function(v) CC:SetBossPartOption("attemptsFrom", v) end)), lo, 10, by)
     by = by - 22
-    s.sourceHint = Hint(s, 10, by, POP_W - 20)
+    s.sourceHint = Hint(lo, 10, by, POP_W - 20)
     by = by - 26
-    s:SetHeight(-by + 6)
+    s.lowerH = -by
+    lo:SetHeight(s.lowerH)
+    s.leftBottom = ly
+    s:SetHeight(-ly + s.lowerH + 6)
     return s
+end
+
+-- The right column from the top (the bars' row only on the bottom edge), then the boss section under both
+-- columns, and the pop-up's height.
+local function LayoutPanelSettings(s)
+    local rx, ry = 206, -30
+    local bottom = EdgeOf(CC.db.panel) == "bottom"
+    for _, it in ipairs(s.right) do
+        local on = it.key ~= "bottomSide" or bottom
+        if it.label then Shown(it.label, on) end
+        Shown(it.w, on)
+        if on then
+            if it.label then
+                it.label:ClearAllPoints()
+                it.label:SetPoint("TOPLEFT", s, "TOPLEFT", rx, ry)
+            end
+            local wy = ry - (it.dy or 0)
+            it.w:ClearAllPoints()
+            it.w:SetPoint("TOPLEFT", s, "TOPLEFT", rx, wy)
+            if it.also then
+                it.also:ClearAllPoints()
+                it.also:SetPoint("TOPLEFT", s, "TOPLEFT", rx, wy)
+            end
+            ry = ry - it.h
+        end
+    end
+    local by = math.min(s.leftBottom, ry) - 2
+    s.lower:ClearAllPoints()
+    s.lower:SetPoint("TOPLEFT", s, "TOPLEFT", 0, by)
+    s:SetHeight(-by + s.lowerH + 6)
 end
 
 function CC:RefreshPanelSettings()
@@ -2015,6 +2569,7 @@ function CC:RefreshPanelSettings()
     s.scale:SetValue(self:PanelScale())
     s.reset:SetText(lead and L["Back to the leader set"] or L["Back to the raid member set"])
     for _, row in pairs(s.rows) do row:Refresh() end
+    s.test:SetText(self.TestModeOn and self:TestModeOn() and L["Stop test mode"] or L["Test mode"])
     local n = self:OnePanelMode() and Count(self.looseWindows) or 0
     if n > 0 then
         s.join:SetText(string.format(L["Put them all back (%d loose)"], n))
@@ -2030,6 +2585,7 @@ function CC:RefreshPanelSettings()
     local hints = CC.BOSS_ATTEMPT_HINTS or {}
     local from = (self.db.bossPart or {}).attemptsFrom
     s.sourceHint:SetText(hints[from] or hints.dbm or "")
+    LayoutPanelSettings(s)
 end
 
 function CC:TogglePanelSettings()
@@ -2041,10 +2597,21 @@ function CC:TogglePanelSettings()
     self:RefreshPanelSettings()
     s:ClearAllPoints()
     local p, tab = self.onePanel, self.panelEdgeTab
+    local db = self.db.panel
+    local edge = EdgeOf(db)
     if p and p:IsShown() then
-        -- beside the panel, past its edge tab when that rides on it
-        local x = (tab and tab:IsShown() and not self.db.panel.away) and (tab:GetWidth() + 2) or 4
-        s:SetPoint("TOPLEFT", p, "TOPRIGHT", x, 0)
+        -- beside the panel on its inner side, past its edge tab when that rides on it; on the bottom edge
+        -- beside it toward the bars, its bottom on the panel's
+        local x = (tab and tab:IsShown() and not db.away and edge ~= "bottom") and (tab:GetWidth() + 2) or 4
+        if edge == "right" then
+            s:SetPoint("TOPRIGHT", p, "TOPLEFT", -x, 0)
+        elseif edge == "bottom" and SideOf(db) == "right" then
+            s:SetPoint("BOTTOMRIGHT", p, "BOTTOMLEFT", -4, 0)
+        elseif edge == "bottom" then
+            s:SetPoint("BOTTOMLEFT", p, "BOTTOMRIGHT", 4, 0)
+        else
+            s:SetPoint("TOPLEFT", p, "TOPRIGHT", x, 0)
+        end
     else
         s:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     end
@@ -2063,6 +2630,14 @@ local function OnEvent(_, event)
         CC.inCombat = true
         CC.panelForced = nil
         if CC.panelSettings then CC.panelSettings:Hide() end
+        -- a drag or a slide under way ends here, before the lockdown
+        local dp = CC.onePanel
+        if dp then
+            for _, t in pairs(dp.edgeTabs) do
+                if t.slide or t.handedOff then t:GetScript("OnDragStop")(t) end
+            end
+            if dp.dragging then dp:GetScript("OnDragStop")(dp) end
+        end
         CC.panelHeld = nil
         CC:RefreshOnePanel(true)
         local p = CC.onePanel
