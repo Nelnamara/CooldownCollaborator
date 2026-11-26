@@ -1263,7 +1263,7 @@ function CC:OpenOptions()
     end
 
     local intro = NewNote(startPage, 4, -2, CAW - 16, L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Pick a window to see what it shows. Settings > Display (or /cdc panel) puts them in one panel."])
-    local INTRO_H = TextHeight(intro, L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Each window is a part of the panel on the left; pick one to see it. Settings > Display (or /cdc separate) gives each window its own place."], CAW - 16, 6.5, 13)
+    local INTRO_H = TextHeight(intro, L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Each window is a part of the panel; pick one to see it. Drag the panel's title row to another edge, or its CDC tab to slide it along. Settings > Display (or /cdc separate) gives each window its own place."], CAW - 16, 6.5, 13)
     local TOP_Y = -(INTRO_H + 12)
 
     -- left: the windows, each with its On tick
@@ -1313,7 +1313,7 @@ function CC:OpenOptions()
     -- test mode (TestMode.lua): a made-up fight through every open window; the same button stops it
     local testBtn = CC:NewButton(startPage, L["Test mode"])
     testBtn:SetScript("OnClick", function() CC:ToggleTestMode() end)
-    Tip(testBtn, L["Test mode"], L["A made-up fight runs through CDC's windows, solo or in a group, until you stop it. Nothing is sent to your group. Also /cdc test."])
+    Tip(testBtn, L["Test mode"], L["A made-up fight runs through CDC's windows, solo or in a group, until you stop it or a fight starts. Nothing is sent to your group and nothing is saved. Also /cdc test."])
     local function TestLabel() testBtn:SetText(CC:TestModeOn() and L["Stop test mode"] or L["Test mode"]) end
     CC:OnTestModeChanged(TestLabel)
     startPage.testBtn = testBtn
@@ -1401,7 +1401,7 @@ function CC:OpenOptions()
     startPage.refresh = function()
         -- in the one panel every window is one of its parts (Panel.lua)
         intro:SetText(HeldInPanel(CC)
-            and L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Each window is a part of the panel on the left; pick one to see it. Settings > Display (or /cdc separate) gives each window its own place."]
+            and L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Each window is a part of the panel; pick one to see it. Drag the panel's title row to another edge, or its CDC tab to slide it along. Settings > Display (or /cdc separate) gives each window its own place."]
             or L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Pick a window to see what it shows. Settings > Display (or /cdc panel) puts them in one panel."])
         for _, row in ipairs(rows) do row.on:Refresh() end
         lockCB:Refresh()

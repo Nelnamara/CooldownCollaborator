@@ -12,7 +12,7 @@ One download covers Retail 12.1.5, MoP Classic 5.5.4, TBC Anniversary 2.5.6, Cla
 
 ## What it does
 
-- **Cooldown panel.** Every tracked spell in one list you can drag around, with live countdowns and class colors. Running cooldowns come first, and ready ones fold into one line per spell. From 10 players it uses two columns. Dead and offline players are greyed with a mark, a ? means a guess, and dots by each name show who runs the addon. Hover a row for the game's spell tooltip. Click a row to ask that player for the spell. Teams (a list of players you pick) get their own tabs, and a Guild tab shows up if you turn guild sharing on. An icon style is there if you like icons better than text.
+- **Cooldown panel.** Every tracked spell in one list you can drag around, with live countdowns and class colors. Running cooldowns come first, and ready ones fold into one line per spell. From 10 players it uses two columns. Dead and offline players are grayed with a mark, a ? means a guess, and dots by each name show who runs the addon. Hover a row for the game's spell tooltip. Click a row to ask that player for the spell. Teams (a list of players you pick) get their own tabs, and a Guild tab shows up if you turn guild sharing on. An icon style is there if you like icons better than text.
 - **Roster scan.** It knows who can bring Bloodlust, Heroism, Time Warp, Fury of the Aspects or a Battle Rez before anyone casts anything. Classic Era and WoW: Forever have no Bloodlust or Heroism, so there's no lust lane there.
 - **Essentials Bar.** A slim bar with those raid-wide resources: the first few ready providers, then "+N". It also shows Battle Rez charges, Soulstones, world buffs and a flask and food count for the group. It copes with a full raid.
 - **Lane View.** Icons slide along a bar from "just used" to "ready". Ready providers line up in a row under each lane. `/cdc nexthit` sets a time, and a gold ring marks what will be back by then.
@@ -20,6 +20,8 @@ One download covers Retail 12.1.5, MoP Classic 5.5.4, TBC Anniversary 2.5.6, Cla
 - **Dead list.** A window that opens when someone dies in combat. It lists the dead in the leader's order, with a Call button each and who would answer.
 - **Externals strip, mana strip and burst line.** Externals show with their owner and time left. Mana spells show how many are ready, with an Ask button anyone can press. The burst line puts your big cooldowns above the group's lust and Power Infusion, with a gold band where they meet.
 - **Ready alerts.** A sound (thirty of the game's own to pick from, plus any your other addons add), a flash on the row, an icon mid screen, or a warning a few seconds before, set per spell with its speaker button.
+- **One panel, on any edge.** Every window can sit in one panel, docked on the left edge (the start), the right edge, or the bottom by your action bars. On the bottom it sits beside the bars where there's room, and on top of them where there isn't (WoW: Forever's default bars fill the whole bottom row on most screens), its title row at the bottom and its parts stacked above. Drag the title row to move it: the edge it would dock on glows, and letting go docks it there (no glow, and it stays loose where you dropped it). Drag its CDC tab to slide it along the edge, or pull it away to take it loose. The gear's **Sits on** row and the undock button in the title row place it too, the orb folds it to a small round icon, and on the bottom a ▼ folds it down to its title row. The raid lead board on the top edge slides sideways: drag its title row.
+- **Test mode.** Try every window without waiting for a pull. A made-up 45-second fight plays over and over through every open window, solo or in a group: a pull countdown, a boss losing health, cooldowns used and counting down, a death and a Battle Rez, an ask, the kill. Pick Party (you and four made-up players) or Raid (twenty) on its strip. CDC draws look-alikes of the game's party or raid frames while you're solo, and an Edit Mode button opens the game's own Edit Mode, where Party Frames or Raid Frames show the game's samples with your name on each. Nothing is sent to your group (your own cooldowns aren't shared until it stops) and nothing is saved. Start it from Settings › Getting Started, the panel's gear or `/cdc test`. Stop it there, with Stop on its strip, or by going into combat. It's never on after a /reload.
 - **Windows that stay together.** The panel, the Essentials Bar and the Lane View start as one block that moves as one. Pull a window loose if you'd rather, and drop it back to rejoin.
 - **Plans and rotations.** A leader writes a raid plan (a spell used at a boss timer or a time into the fight) and shares it with the group. You get a prompt bar on your own planned uses from BigWigs or DBM timers. A rotation order (who goes first for a spell) shows as numbers on the rows.
 - **Your role.** Everything, Basics, Healer, Tank or DPS, each saying what it tracks, so the list only shows what you want. Or tick whole kinds of spells yourself. Everything is the default.
@@ -81,15 +83,15 @@ CooldownCollaborator works with my other addon, **CooldownTimeline3** (CDTL3), o
 
 1. Install CooldownCollaborator. On Retail and WoW: Forever, get your group to install it too.
 2. Join a party or raid. The panel shows up on its own. Type `/cdc` to show or hide it.
-3. Drag the windows where you want them (the top of the three joined ones moves all three), then type `/cdc lock`.
-4. Type `/cdc settings`. Getting Started shows what each window is for, and Take the tour walks through all seven. Pick your role under Spells, choose which spells to track, and change the size and opacity.
+3. Drag the panel by its title row to the edge you want, or drag its CDC tab to slide it along the edge, then type `/cdc lock`. (In the Separate style, the top of the three joined windows moves all three.) Test mode (`/cdc test`) plays a made-up fight so you can see where everything lands.
+4. Type `/cdc settings`. Getting Started shows what each window is for, and Take the tour walks through them. Pick your role under Spells, choose which spells to track, and change the size and opacity.
 5. Want the icons on CooldownTimeline3? Just install it. There's nothing else to do, since the box in the settings is on by default.
 
 ## Slash commands
 
 - `/cdc` shows or hides the panel
 - `/cdc lock` and `/cdc unlock` lock or unlock the windows
-- `/cdc reset` puts the panel back where it started
+- `/cdc reset` puts the panel back where it started (in the one panel, docked on the left edge)
 - `/cdc settings` opens the settings window
 - `/cdc essentials` shows or hides the Essentials Bar
 - `/cdc lanes` shows or hides the Lane View
@@ -99,7 +101,12 @@ CooldownCollaborator works with my other addon, **CooldownTimeline3** (CDTL3), o
 - `/cdc lastpull` shows the last pull's log
 - `/cdc post` posts who is ready to the raid
 - `/cdc report` opens a box with what to paste into a new issue on GitHub
-- `/cdc tour` takes the tour of all seven windows
+- `/cdc tour` takes the tour again
+- `/cdc test` starts or stops test mode
+- `/cdc lead` opens the raid lead board
+- `/cdc panel` puts every window in one panel, and `/cdc separate` gives each its own place
+- `/cdc join` puts the parts you pulled out back in the panel
+- `/cdc bosstimes` lists the casts CDC has learned for the boss
 - `/cdc consumable <spellID> <seconds> <name>` registers a Cauldron or Feast style buff, and `/cdc consumable remove <spellID>` removes it
 - `/cdc verbose` turns on detailed logging, for tracking down problems
 - `/cdc debug` prints every tracked cooldown and the group state
@@ -111,7 +118,7 @@ Found a bug, or want a spell added? Open an issue at https://github.com/Nelnamar
 ## Changelog
 
 ### 2.0.0
-- New main panel: running cooldowns first, ready ones folded per spell, two columns from 10 players, greyed dead and offline players, spell tooltips, click a row to ask, team tabs, rotation numbers and an icon style
+- New main panel: running cooldowns first, ready ones folded per spell, two columns from 10 players, grayed dead and offline players, spell tooltips, click a row to ask, team tabs, rotation numbers and an icon style
 - New windows and strips: a dead list with a Call button each, an externals strip, a mana strip anyone can Ask from, and a burst line
 - The Essentials Bar shows the first few providers then "+N", with Battle Rez charges, Soulstones and world buffs. A big raid no longer breaks it
 - Lane View: ready providers line up under each lane, and `/cdc nexthit` rings what will be back

@@ -497,7 +497,7 @@ L["Spells"] = true
 L["Plans"] = true
 L["Profiles"] = true
 L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Pick a window to see what it shows. Settings > Display (or /cdc panel) puts them in one panel."] = true
-L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Each window is a part of the panel on the left; pick one to see it. Settings > Display (or /cdc separate) gives each window its own place."] = true
+L["Everyone in your group who runs CooldownCollaborator shares their cooldowns. Each window is a part of the panel; pick one to see it. Drag the panel's title row to another edge, or its CDC tab to slide it along. Settings > Display (or /cdc separate) gives each window its own place."] = true
 L["Lock"] = true
 L["Reset"] = true
 L["Reset %s"] = true
@@ -506,7 +506,7 @@ L["Moves the window back to where it starts."] = true
 L["Show it now"] = true
 L["Shows the window with made-up players for 20 seconds, even on your own. Nothing is sent to your group."] = true
 L["Test mode"] = true
-L["A made-up fight runs through CDC's windows, solo or in a group, until you stop it. Nothing is sent to your group. Also /cdc test."] = true
+L["A made-up fight runs through CDC's windows, solo or in a group, until you stop it or a fight starts. Nothing is sent to your group and nothing is saved. Also /cdc test."] = true
 L["Stop test mode"] = true
 L["%d. %s"] = true
 L["Take the tour"] = true
@@ -822,6 +822,9 @@ L["Lock in place"] = true
 L["%d of %d \194\183 %s"] = true
 L["It's off now. Switch it on with the panel's gear."] = true
 L["It's off now. Switch it on in Settings \226\128\186 Getting Started."] = true
+L["Move the panel: drag its title row to the left, right or bottom edge (the edge glows), or drag its CDC tab to slide it along. The gear's Sits on row places it too."] = true
+L["Drag the board's title row to slide it along the top."] = true
+L["Test mode (/cdc test, or Settings \226\128\186 Getting Started) plays a made-up fight through every window, so you can see where everything goes."] = true
 L["The tour waits until you are out of combat."] = true
 
 -- TestMode.lua

@@ -324,7 +324,8 @@ end
 -- one sentence what it is for. In the one panel (Panel.lua) it walks the panel's parts instead, in the
 -- panel's order (the raid lead parts that are built, then the seven windows; Raid lead and Before the pull
 -- only for a leader or an assist), the panel open on each in turn, then the raid lead board for a leader or
--- an assist. The last step offers Lock in place and Open settings. It starts by itself once per account, the
+-- an assist; there the first step also says how to move the panel, the board's step how to slide it, and the
+-- last step names test mode. The last step offers Lock in place and Open settings. It starts by itself once per account, the
 -- first time you are in a group with the windows showing (db.tourDone, not part of a profile), and on demand
 -- (Take the tour on Getting Started, /cdc tour). Never in combat: a combat start ends it quietly. Nothing is
 -- switched on or off: an off part shows for its step only.
@@ -527,14 +528,28 @@ function CC:TourStep(i)
     local offLine = InPanel() and L["It's off now. Switch it on with the panel's gear."]
         or L["It's off now. Switch it on in Settings \226\128\186 Getting Started."]
     if off then text = text .. "\n" .. offLine end
-    f.body:SetText(text)
     local last = i == total
+    -- in the one panel (pass 7): how to move the panel on the first step, the board's slide on its step, and
+    -- test mode on the last
+    local more = {}
+    if InPanel() then
+        if i == 1 then
+            more[#more + 1] = L["Move the panel: drag its title row to the left, right or bottom edge (the edge glows), or drag its CDC tab to slide it along. The gear's Sits on row places it too."]
+        end
+        if w.board then more[#more + 1] = L["Drag the board's title row to slide it along the top."] end
+        if last then
+            more[#more + 1] = L["Test mode (/cdc test, or Settings \226\128\186 Getting Started) plays a made-up fight through every window, so you can see where everything goes."]
+        end
+    end
+    for _, line in ipairs(more) do text = text .. "\n" .. line end
+    f.body:SetText(text)
     f.next:SetShown(not last)
     f.lock:SetShown(last)
     f.settings:SetShown(last)
     -- the bubble is as tall as its sentence (13 pixels a line at 7.4 pixels a character is what the font needs, or more)
     local lines = math.max(1, math.ceil(#(help and help.line or "") * 7.4 / (BUBBLE_W - 24)))
     if off then lines = lines + math.max(1, math.ceil(#offLine * 7.4 / (BUBBLE_W - 24))) end
+    for _, line in ipairs(more) do lines = lines + math.max(1, math.ceil(#line * 7.4 / (BUBBLE_W - 24))) end
     f:SetHeight(32 + math.max(f.body:GetStringHeight() or 0, lines * 15) + 12 + 22 + 12)
     f:Show()
     f.edge:SetFrameLevel((frame:GetFrameLevel() or 1) + 5)
