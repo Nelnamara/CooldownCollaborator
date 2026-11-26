@@ -585,7 +585,7 @@ CC:SetLook("style", "cdc")
 Layout()
 check("look: the name gold, the summary dim on the right", heads.dead.sum.__textColor[2] == LC.dim[2]
 	and heads.dead.sum.__anchors[1][2] == heads.dead.grip)
-check("look: LEADER and EVERYONE in the group colour", p.groups.lead.text:GetText() == "LEADER" and p.groups.all.text:GetText() == "EVERYONE"
+check("look: LEADER and EVERYONE in the group color", p.groups.lead.text:GetText() == "LEADER" and p.groups.all.text:GetText() == "EVERYONE"
 	and p.groups.lead.text.__textColor[2] == LC.group[2])
 local gripsOK, nOpen, nShut = true, 0, 0
 for key, h in pairs(heads) do

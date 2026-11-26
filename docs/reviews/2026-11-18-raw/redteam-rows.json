@@ -449,8 +449,8 @@
    "added": "2026-11-19T07:00:00Z",
    "group": "Windows and settings",
    "order": 22,
-   "title": "Lane view icons are covered by a coloured square",
-   "text": "The border meant to frame each lane icon is a filled square at 60% drawn on top of it. Ready icons look like green blobs and cooling ones like class-coloured blobs, with the spell icon only faintly visible.",
+   "title": "Lane view icons are covered by a colored square",
+   "text": "The border meant to frame each lane icon is a filled square at 60% drawn on top of it. Ready icons look like green blobs and cooling ones like class-colored blobs, with the spell icon only faintly visible.",
    "tags": [
     "Looks wrong",
     "All clients",
@@ -492,7 +492,7 @@
    "group": "Windows and settings",
    "order": 24,
    "title": "Flask and food line counts you twice in a raid",
-   "text": "In a raid the Flask N/N Food N/N line counts you twice, so both numbers are one too high (a 20-player raid shows out of 21). The red or green colour is still right.",
+   "text": "In a raid the Flask N/N Food N/N line counts you twice, so both numbers are one too high (a 20-player raid shows out of 21). The red or green color is still right.",
    "tags": [
     "Looks wrong",
     "All clients",

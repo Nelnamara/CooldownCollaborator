@@ -548,7 +548,7 @@ check("no IsInInstance: nil, no error", CC:InstanceBosses() == nil and #ERRORS =
 part:Refresh(300)
 check("no IsInInstance: the part still draws", part.diff:GetText() == "not in an instance")
 
--- the health bar takes the Looks' bar texture and keeps its colour (pass 6, element 17)
+-- the health bar takes the Looks' bar texture and keeps its color (pass 6, element 17)
 do
 	part = CC.PART_BUILDERS.boss(UIParent)
 	local flat = CC:BarTexture()

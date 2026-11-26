@@ -46,7 +46,7 @@ A ready cooldown whose owner is dead, offline (or, out of combat, out of range) 
 *Partly on Retail and Forever: counts only players who run it · Raid leader, Mythic+ leader · Today: the Essentials bar has lust, battle rez and flask or food only*
 
 Raid leader: "I don't want to read 25 rows mid-pull, I want to see 4 of 6 raid cooldowns ready and nothing else."
-A small tile on the Essentials bar counting ready externals and raid defensives (you pick which count) out of how many the group has, with a tooltip of who and what, and a colour when it drops low.
+A small tile on the Essentials bar counting ready externals and raid defensives (you pick which count) out of how many the group has, with a tooltip of who and what, and a color when it drops low.
 
 ### 7. Ready check and pull timer summary
 
@@ -67,7 +67,7 @@ Click a ready row to whisper its owner a set line ("Pain Suppression on me pleas
 *Possible on every client · Healer, DPS · Today: text rows, the Essentials bar and the Lane view*
 
 DPS: "My screen is full already, give me icons and a timer, no names and borders."
-A panel style of spell icons with a cooldown swipe and a small class-colour dot, packed in a row or grid, greyed while cooling and bright when ready.
+A panel style of spell icons with a cooldown swipe and a small class-color dot, packed in a row or grid, greyed while cooling and bright when ready.
 
 ### 10. Show an external while it's active
 

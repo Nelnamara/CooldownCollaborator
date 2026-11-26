@@ -175,7 +175,7 @@ check("looks: the pass 6 keys in DEFAULTS", D.look.style == "cdc" and D.look.acc
 	and D.look.text == 1 and D.look.bar == "flat" and D.look.headers == "gold" and D.look.font == "default"
 	and D.look.bg == "dark" and D.look.borderColor == nil and type(D.look.accentRGB) == "table"
 	and D.look.accentRGB[1] == 0.33 and D.look.accentRGB[2] == 0.64 and D.look.accentRGB[3] == 1)
-check("looks: the new keys filled on an upgrade, the custom colour a copy", db.look.accent == "blue" and db.look.edge == 1
+check("looks: the new keys filled on an upgrade, the custom color a copy", db.look.accent == "blue" and db.look.edge == 1
 	and db.look.text == 1 and db.look.bar == "flat" and type(db.look.accentRGB) == "table" and db.look.accentRGB ~= D.look.accentRGB)
 check("board: its size in DEFAULTS (1) and filled", D.board.scale == 1 and db.board.scale == 1)
 check("panel: folding is the default again, no tabsFirst", D.panel.tabs == false and D.panel.tabsFirst == nil)
@@ -189,7 +189,7 @@ local p = CC.onePanel
 check("looks: a profile's Looks are applied, the rest filled, the open windows restyled", db.look.style == "square"
 	and db.look.font == "default" and db.look.headers == "gold" and db.look.edge == 1 and p and p.cdcLook
 	and p.cdcLook.style == "square")
--- a profile saved before pass 6: the game's styles, a border colour and a text word; upgraded once, quietly
+-- a profile saved before pass 6: the game's styles, a border color and a text word; upgraded once, quietly
 CC:ApplyProfile({ look = { style = "tooltip", borderColor = "class", text = "small" } })
 check("looks: an old profile's Looks are upgraded (tooltip -> cdc, class -> class accent, small -> 0.88)",
 	db.look.style == "cdc" and db.look.accent == "class" and db.look.borderColor == nil and db.look.text == 0.88

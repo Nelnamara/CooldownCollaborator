@@ -195,9 +195,9 @@ Fire("QueueChanged")
 local L = Lines()
 check("redraw on QueueChanged: the next request first", L[1] and L[1].kind == "req" and L[1].name == "Sorella"
 	and L[1].spell == "Innervate" and L[1].time == "5s", L[1] and (L[1].name .. " " .. tostring(L[1].spell) .. " " .. tostring(L[1].time)))
-check("the next request has its icon and class colour", L[1] and L[1].icon == "Interface\\Icons\\Spell_Nature_Lightning"
+check("the next request has its icon and class color", L[1] and L[1].icon == "Interface\\Icons\\Spell_Nature_Lightning"
 	and L[1].barColor and L[1].barColor == CC.ClassColors.PRIEST)
-check("the asker's name is class coloured", L[1] and L[1].line.nameText.__textColor[1] == CC.ClassColors.PRIEST[1])
+check("the asker's name is class colored", L[1] and L[1].line.nameText.__textColor[1] == CC.ClassColors.PRIEST[1])
 check("grouped: a spell row with its count and askers", L[2] and L[2].kind == "group" and L[2].spell == "Mark of the Wild"
 	and L[2].time == "\195\1512" and L[2].owners == "Brannoc, Ayla",
 	L[2] and (tostring(L[2].spell) .. " " .. tostring(L[2].time) .. " " .. tostring(L[2].owners)))

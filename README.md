@@ -72,7 +72,7 @@ CooldownCollaborator works together with the addon **CooldownTimeline3** (CDTL3)
 - When CDTL3 is loaded, CC adds a timer type called **Group cooldowns** at login.
 - Each tracked cooldown, yours and your group members' (on Retail and WoW: Forever, those who run CC), then shows as an icon on a CDTL3 lane with a countdown. The icon leaves when the cooldown ends or the player reports it ready.
 - Icons go to **Lane 1** by default. To pick another lane, or switch them off, open CDTL3 and go to **Filters > Defaults**, then choose **Group cooldowns**.
-- To see who owns each icon, open CDTL3 and go to **Lanes > (your lane) > General** and turn on **Caster lane**. Each caster's name shows in class colour under the icon.
+- To see who owns each icon, open CDTL3 and go to **Lanes > (your lane) > General** and turn on **Caster lane**. Each caster's name shows in class color under the icon.
 - In CC's settings window, the checkbox **Show group cooldowns on CooldownTimeline3's lanes** turns this on or off. It is on by default and only appears when CDTL3 is loaded.
 - CC works fine without CDTL3. The link does nothing then.
 

@@ -351,7 +351,7 @@ CC.BOSS_FLAGS = {
     [0] = "tank", [1] = "damage", [2] = "healer", [3] = "heroic", [4] = "deadly", [5] = "important",
     [6] = "interrupt", [7] = "magic", [8] = "curse", [9] = "poison", [10] = "disease", [11] = "enrage", [12] = "mythic",
 }
--- the order and short tags the tooltip shows them in, and each tag's colour
+-- the order and short tags the tooltip shows them in, and each tag's color
 CC.BOSS_FLAG_TAGS = {
     { key = "tank",      text = L["Tank"],      color = { 0.45, 0.68, 1 } },
     { key = "healer",    text = L["Healer"],    color = { 0.45, 0.9, 0.55 } },
@@ -368,7 +368,7 @@ CC.BOSS_FLAG_TAGS = {
     { key = "mythic",    text = L["Mythic"],    color = { 0.85, 0.85, 0.85 } },
 }
 
--- The journal's text without its markup: colours, links (their text stays), icons, line breaks, bullets and
+-- The journal's text without its markup: colors, links (their text stays), icons, line breaks, bullets and
 -- the difficulty marks ("$[8,16 ... $]").
 function CC:CleanJournalText(s)
     if type(s) ~= "string" then return nil end
@@ -1014,7 +1014,7 @@ function Part.Update(part)
     -- the health: boss1's own values straight into the bar (hidden ones too), the % only from a plain read
     if part.bar:IsShown() then
         local pct
-        part.bar:SetStatusBarColor(0.91, 0.29, 0.23)   -- a texture change can drop the fill's colour
+        part.bar:SetStatusBarColor(0.91, 0.29, 0.23)   -- a texture change can drop the fill's color
         if fighting then
             if not pcall(FeedBar, part.bar) then
                 part.bar:SetMinMaxValues(0, 100)
@@ -1244,7 +1244,7 @@ local function BuildPart(parent)
     ring:AddMaskTexture(ringMask)
     -- the short health bar
     local bar = CreateFrame("StatusBar", nil, part)
-    CC:RegisterBar(bar)   -- the Looks' bar texture (the fill's colour is set again on every refresh)
+    CC:RegisterBar(bar)   -- the Looks' bar texture (the fill's color is set again on every refresh)
     bar:SetStatusBarColor(0.91, 0.29, 0.23)
     bar:SetMinMaxValues(0, 100)
     bar:SetValue(100)

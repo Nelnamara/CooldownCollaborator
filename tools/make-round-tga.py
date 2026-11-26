@@ -19,7 +19,7 @@ here; keep the two in step.
   round-sheen.tga     32x128 the faint white sheen's left cap over a window's top 42 units: rounded like the
                       12 unit corner, fading from full alpha to none over 112 rows (42 units at 12 = 32)
   btn-fade-8.tga      the 8 unit disc with its alpha fading top to bottom: laid over the in-part button's
-                      bottom colour, tinted its top colour, it draws the button's red gradient
+                      bottom color, tinted its top color, it draws the button's red gradient
   bar-soft.tga        16x32 the Looks' "CDC soft" bar texture: white at the top shading to 0.62 at the bottom
 """
 import math

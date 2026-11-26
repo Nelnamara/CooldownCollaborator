@@ -109,7 +109,7 @@
    "group": "Asked by several players",
    "order": 6,
    "title": "Ready defensives as one number",
-   "text": "Raid leader: \"I don't want to read 25 rows mid-pull, I want to see 4 of 6 raid cooldowns ready and nothing else.\"\nA small tile on the Essentials bar counting ready externals and raid defensives (you pick which count) out of how many the group has, with a tooltip of who and what, and a colour when it drops low.",
+   "text": "Raid leader: \"I don't want to read 25 rows mid-pull, I want to see 4 of 6 raid cooldowns ready and nothing else.\"\nA small tile on the Essentials bar counting ready externals and raid defensives (you pick which count) out of how many the group has, with a tooltip of who and what, and a color when it drops low.",
    "tags": [
     "Partly on Retail and Forever: counts only players who run it",
     "Raid leader, Mythic+ leader",
@@ -169,7 +169,7 @@
    "group": "Asked by several players",
    "order": 9,
    "title": "A compact icon-only look",
-   "text": "DPS: \"My screen is full already, give me icons and a timer, no names and borders.\"\nA panel style of spell icons with a cooldown swipe and a small class-colour dot, packed in a row or grid, greyed while cooling and bright when ready.",
+   "text": "DPS: \"My screen is full already, give me icons and a timer, no names and borders.\"\nA panel style of spell icons with a cooldown swipe and a small class-color dot, packed in a row or grid, greyed while cooling and bright when ready.",
    "tags": [
     "Possible on every client",
     "Healer, DPS",

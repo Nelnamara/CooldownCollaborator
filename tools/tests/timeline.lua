@@ -94,7 +94,7 @@ check("before the pull: header and axis", part.header.__text == "before the pull
 	and part.axis[2].__text == "+1:00" and part.axis[3].__text == "+2:00" and part.axis[4].__text == "+3:00")
 local legend = {}
 for _, it in ipairs(part.legend) do legend[#legend + 1] = it.text.__text end
-check("the legend names the four colours", table.concat(legend, "/") == "cooling/ready/plan calls it/won't be back",
+check("the legend names the four colors", table.concat(legend, "/") == "cooling/ready/plan calls it/won't be back",
 	table.concat(legend, "/"))
 
 -- find the row for an owner and spell
@@ -108,7 +108,7 @@ end
 local r1 = RowFor("M1", A)
 check("the owner's row is there with the spell's icon", r1 ~= nil)
 local c = CC.ClassColors[classA] or CC.ClassColors.UNKNOWN
-check("the owner's name is in class colour", r1 and r1.name.__textColor and r1.name.__textColor[1] == c[1]
+check("the owner's name is in class color", r1 and r1.name.__textColor and r1.name.__textColor[1] == c[1]
 	and r1.name.__textColor[2] == c[2] and r1.name.__textColor[3] == c[3])
 local coolW = 60 / 180 * trackW
 check("cooling bar runs from now to when it's back", r1 and math.abs(r1.cool.__w - coolW) < 0.5 and r1.cool.__shown, r1 and r1.cool.__w)
@@ -281,7 +281,7 @@ Advance(2)
 check("a failing SetFightMarks is caught", #ERRORS == 0, ERRORS[1])
 
 local function near(a, b) return type(a) == "number" and math.abs(a - b) < 0.01 end
--- the bars take the Looks' bar texture (pass 6, element 17): the cooling and ready fills repaint, colours kept
+-- the bars take the Looks' bar texture (pass 6, element 17): the cooling and ready fills repaint, colors kept
 do
 	local r = Rows()[1]
 	local flat = CC:BarTexture()
@@ -295,7 +295,7 @@ do
 		tostring(r.cool.__tex))
 	part:Refresh(WIDTH)
 	local v = r.cool.__vertex
-	check("bars: the colours are kept (vertex colour, not a colour texture)", v and near(v[1], 0.35) and near(v[3], 0.43)
+	check("bars: the colors are kept (vertex color, not a color texture)", v and near(v[1], 0.35) and near(v[3], 0.43)
 		and r.ready.__vertex and near(r.ready.__vertex[1], 0.25) and near(r.ready.__vertex[4], 0.32))
 	check("bars: the track is the mockup's 11 tall", r.track:GetHeight() == 11, r.track:GetHeight())
 	check("bars: the track is the kit's rounded fill (corner 6, fitted to its 11: 5), white 0.06",

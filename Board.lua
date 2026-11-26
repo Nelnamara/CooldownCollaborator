@@ -523,7 +523,7 @@ local function Finish(col)
     return col.y - col.top
 end
 
--- One line of text, in one colour (a heading, "Nobody.", "+N more", a sub line).
+-- One line of text, in one color (a heading, "Nobody.", "+N more", a sub line).
 local function Line(col, text, c, indent, h)
     local row = NextRow(col)
     SetText(row, text, c)
@@ -1132,7 +1132,7 @@ function CC:BuildBoard()
     f.bar = bar
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.title:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 2, -8)
-    f.title:SetText(L["Raid lead"])   -- gold: the game font's own colour
+    f.title:SetText(L["Raid lead"])   -- gold: the game font's own color
     f.sub = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f.sub:SetPoint("LEFT", f.title, "RIGHT", 8, 0)
     f.sub:SetTextColor(C.dim[1], C.dim[2], C.dim[3])

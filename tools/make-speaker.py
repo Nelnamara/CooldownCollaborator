@@ -63,7 +63,7 @@ def render(waves):
 
 
 def write_tga(path, rows):
-    # id length 0, no colour map, type 2 (uncompressed true colour), 32 bits, top-left origin, 8 alpha bits
+    # id length 0, no color map, type 2 (uncompressed true color), 32 bits, top-left origin, 8 alpha bits
     header = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, SIZE, SIZE, 32, 0x28)
     with open(path, "wb") as f:
         f.write(header)

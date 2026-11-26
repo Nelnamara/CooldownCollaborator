@@ -44,7 +44,7 @@ local LOOSE_W = { boss = 310, timeline = 310, lead = 267, check = 257 }   -- ins
 local LOOSE_DEFAULT_W = 246
 local WHEEL_STEP = 40
 local POP_W = 404
-local EDGE = CC.ACCENT_BLUE                      -- the window's own edge colour (the edge shows ACCENT: Essentials.lua)
+local EDGE = CC.ACCENT_BLUE                      -- the window's own edge color (the edge shows ACCENT: Essentials.lua)
 local LC = CC.LOOK_COLORS
 local DIM = LC.dim
 local MEDIA = CC.MEDIA
@@ -524,7 +524,7 @@ local function NewHead(key)
     return h
 end
 
--- A group label (element 8): LEADER / EVERYONE in small caps, 9 units, the group colour.
+-- A group label (element 8): LEADER / EVERYONE in small caps, 9 units, the group color.
 local function NewGroupLabel(parent, text)
     local g = CreateFrame("Frame", nil, parent)
     g:SetHeight(GROUP_H)

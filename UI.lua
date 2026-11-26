@@ -1100,7 +1100,7 @@ local function ShowCooldownRow(line, row, look, width)
     line.timeText:Show()
 end
 
--- Owners of a folded ready line: class-coloured names with their version dot, "?" when guessed.
+-- Owners of a folded ready line: class-colored names with their version dot, "?" when guessed.
 local function OwnerList(owners)
     local parts = {}
     for _, o in ipairs(owners) do

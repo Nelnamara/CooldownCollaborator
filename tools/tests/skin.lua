@@ -2,7 +2,7 @@
 -- (blue, class, custom) and edge sizes, background, opacity, border, fonts and the text size slider, header bars,
 -- restyling open windows, the combat wait, the upgrade of old saved looks, the bar textures (LibSharedMedia
 -- present, absent, a missing name), the CDC widget kit (each widget made, set, refreshed and restyled; the
--- dropdown's list, tabs wrapping, slider clamps, the colour swatch against a stub picker per client API), the
+-- dropdown's list, tabs wrapping, slider clamps, the color swatch against a stub picker per client API), the
 -- ElvUI skin (a fake ElvUI global and a loaded check), and the fallback when ElvUI's tables are missing or wrong.
 -- node tools/tests/run.js <addon folder> <interface> tools/tests/skin.lua <toc file>
 dofile(HARNESS_DIR .. "/wow.lua")
@@ -80,17 +80,17 @@ check("cdc: the fill's pieces don't overlap", not overlap)
 check("cdc: no ring piece in the middle", not shown(look.edge, "C") and not shown(look.inset, "C") and shown(look.fill, "C"))
 local fc, ec, ic = look.fill.pieces.TR.__vertex, look.edge.pieces.L.__vertex, look.inset.pieces.B.__vertex
 check("cdc: the window fill (0.047, 0.047, 0.078, 0.94)", Same(fc, 0.047, 0.047, 0.078, 0.94))
-check("cdc: the edge is ACCENT (CDC blue) at 0.75, not the window's own colour", Same(ec, BLUE[1], BLUE[2], BLUE[3], 0.75))
+check("cdc: the edge is ACCENT (CDC blue) at 0.75, not the window's own color", Same(ec, BLUE[1], BLUE[2], BLUE[3], 0.75))
 check("cdc: the inset line black 0.6", Same(ic, 0, 0, 0, 0.6))
 local r1, g1, b1, a1 = f:GetBackdropColor()
 local r2, g2, b2, a2 = f:GetBackdropBorderColor()
-check("cdc: the backdrop colour calls read back the window's own", Close(r1, 0.047) and Close(a1, 0.94) and Close(r2, 0.6) and Close(a2, 0.75))
+check("cdc: the backdrop color calls read back the window's own", Close(r1, 0.047) and Close(a1, 0.94) and Close(r2, 0.6) and Close(a2, 0.75))
 f:SetBackdropBorderColor(1, 0, 0, 1)
 local rr = f:GetBackdropBorderColor()
-check("cdc: a later border colour is read back, the edge stays ACCENT", rr == 1 and Same(look.edge.pieces.T.__vertex, BLUE[1], BLUE[2], BLUE[3], 1))
+check("cdc: a later border color is read back, the edge stays ACCENT", rr == 1 and Same(look.edge.pieces.T.__vertex, BLUE[1], BLUE[2], BLUE[3], 1))
 f:SetBackdropBorderColor(0.6, 0.5, 0.1, 0.75)
 f:SetBackdropColor(0.2, 0.2, 0.2, 0.5)
-check("cdc: a later fill colour tints the fill only", Same(look.fill.pieces.C.__vertex, 0.2, 0.2, 0.2, 0.5)
+check("cdc: a later fill color tints the fill only", Same(look.fill.pieces.C.__vertex, 0.2, 0.2, 0.2, 0.5)
 	and Same(look.edge.pieces.T.__vertex, BLUE[1], BLUE[2], BLUE[3]))
 f:SetBackdropColor(0.047, 0.047, 0.078, 0.94)
 check("cdc: the sheen over the top 42 units, white 0.045", look.sheen.m:IsShown() and math.abs(rect(look.sheen.m)[4] - rect(look.sheen.m)[2] - 42) < 0.01
@@ -178,11 +178,11 @@ check("accent: blue by default, a tinted texture at its alpha", Same(accentTex._
 local cc = CC.ClassColors[PLAYER.class]
 CC:SetLook("accent", "class")
 local ar, ag, ab = CC:LookAccent()
-check("accent: class colour on the edge and the tinted texture", Close(ar, cc[1]) and Close(ag, cc[2]) and Close(ab, cc[3])
+check("accent: class color on the edge and the tinted texture", Close(ar, cc[1]) and Close(ag, cc[2]) and Close(ab, cc[3])
 	and Same(look.edge.pieces.T.__vertex, cc[1], cc[2], cc[3], 0.75) and Same(accentTex.__vertex, cc[1], cc[2], cc[3], 0.35))
 CC:SetLook("accentRGB", { 0.9, 0.1, 0.5 })
 CC:SetLook("accent", "custom")
-check("accent: custom colour", Same(look.edge.pieces.T.__vertex, 0.9, 0.1, 0.5, 0.75) and Same(accentTex.__vertex, 0.9, 0.1, 0.5, 0.35))
+check("accent: custom color", Same(look.edge.pieces.T.__vertex, 0.9, 0.1, 0.5, 0.75) and Same(accentTex.__vertex, 0.9, 0.1, 0.5, 0.35))
 CC:TintAccent(accentTex, 0.8)
 check("accent: tinted again at a new alpha (a hover)", Same(accentTex.__vertex, 0.9, 0.1, 0.5, 0.8))
 CC:UntintAccent(accentTex)
@@ -199,7 +199,7 @@ check("tour bubble: its gold edge, its own fill", Same(bub.cdcLook.shownEdge, 1,
 CC:SetLook("bg", "black")
 check("background: black", Same(look.shownBg, 0, 0, 0, 0.94))
 CC:SetLook("bg", "class")
-check("background: class colour, dimmed", Same(look.shownBg, cc[1] * 0.25, cc[2] * 0.25, cc[3] * 0.25))
+check("background: class color, dimmed", Same(look.shownBg, cc[1] * 0.25, cc[2] * 0.25, cc[3] * 0.25))
 CC:SetLook("bg", "dark")
 CC:SetLook("alpha", 0.5)
 check("opacity: the window's own times the slider; the inset line with it", Close(look.shownBg[4], 0.47)
@@ -304,13 +304,13 @@ check("upgrade: round -> cdc, class -> class, large -> 1.15", o.style == "cdc" a
 o = Old({ style = "thin", borderColor = "gold" })
 check("upgrade: thin -> thin, gold -> a custom gold accent", o.style == "thin" and o.accent == "custom" and Same(o.accentRGB, 1, 0.82, 0)
 	and CC.db.look.accent == "custom")
--- FillDefaults ran first (it fills accent = "blue"): the old border colour still decides, once
+-- FillDefaults ran first (it fills accent = "blue"): the old border color still decides, once
 local root = { look = { style = "round", borderColor = "class", text = "small" } }
 CC:FillDefaults(root, { look = CC.DEFAULTS.look })
 check("upgrade: after FillDefaults filled the new keys", root.look.accent == "blue" and root.look.borderColor == "class")
 CC.db.look = root.look
 o = CC:LookOptions()
-check("  the old border colour wins, and only once", o.accent == "class" and root.look.borderColor == nil and o.text == 0.88)
+check("  the old border color wins, and only once", o.accent == "class" and root.look.borderColor == nil and o.text == 0.88)
 CC.db.look.accent = "blue"
 check("  a later pick stays", CC:LookOptions().accent == "blue")
 o = Old({ style = "nonsense", alpha = 0.1, font = "papyrus", text = 3, edge = 0, bar = "nope", accent = "pink", accentRGB = { 2, 0, 0 } })
@@ -611,11 +611,11 @@ check("edge tab (top): no next call: label only", tt:GetWidth() == 14 + 9 * 6 + 
 tt:SetBadge(2)
 local tbp = tt.badge.__points[#tt.badge.__points]
 check("edge tab (top): its badge at (+9, -6)", tbp[4] == 9 and tbp[5] == -6)
--- colour swatch, against a stub picker that does what this client's ColorPickerFrame does
+-- color swatch, against a stub picker that does what this client's ColorPickerFrame does
 local swatchC = { 0.33, 0.64, 1 }
 local sw = CC:NewColorSwatch(UIParent, function() return swatchC[1], swatchC[2], swatchC[3] end,
 	function(r, g, b) swatchC = { r, g, b } end)
-check("swatch: its colour, an ACCENT 0.35 edge, corner 3", sw:GetWidth() == 16 and Same(sw.box.fill.pieces.C.__vertex, 0.33, 0.64, 1)
+check("swatch: its color, an ACCENT 0.35 edge, corner 3", sw:GetWidth() == 16 and Same(sw.box.fill.pieces.C.__vertex, 0.33, 0.64, 1)
 	and Same(sw.box.edge.pieces.T.__vertex, BLUE[1], BLUE[2], BLUE[3], 0.35))
 local realCPF = rawget(_G, "ColorPickerFrame")
 local function Picker(retail)
@@ -646,13 +646,13 @@ end
 local cpf = Picker(FLAVOR == "retail")
 _G.ColorPickerFrame = cpf
 Click(sw)
-check("swatch: a click opens the game's colour picker on its colour", cpf.shown and cpf.hasOpacity == false
+check("swatch: a click opens the game's color picker on its color", cpf.shown and cpf.hasOpacity == false
 	and cpf.previousValues.r == 0.33 and type(cpf.swatchFunc) == "function")
 cpf:SetColorRGB(0.9, 0.2, 0.1)
 cpf.swatchFunc()
-check("swatch: the picked colour is set as it moves", Same(swatchC, 0.9, 0.2, 0.1) and Same(sw.box.fill.pieces.C.__vertex, 0.9, 0.2, 0.1))
+check("swatch: the picked color is set as it moves", Same(swatchC, 0.9, 0.2, 0.1) and Same(sw.box.fill.pieces.C.__vertex, 0.9, 0.2, 0.1))
 cpf.cancelFunc(cpf.previousValues)
-check("swatch: Cancel puts the old colour back", Same(swatchC, 0.33, 0.64, 1) and Same(sw.box.fill.pieces.C.__vertex, 0.33, 0.64, 1))
+check("swatch: Cancel puts the old color back", Same(swatchC, 0.33, 0.64, 1) and Same(sw.box.fill.pieces.C.__vertex, 0.33, 0.64, 1))
 -- a picker with only the old fields (before SetupColorPickerAndShow): the fallback
 local old = { rgb = { 1, 1, 1 } }
 function old:Show() self.shown = true end
@@ -678,7 +678,7 @@ rfHost:SetSize(120, 20)
 local rf = CC:NewRoundFill(rfHost, "HIGHLIGHT", nil, 8)
 rf:SetAllPoints()
 rf:SetColor(1, 0.35, 0.31, 0.12)
-check("rounded fill: the parent's pieces, disc-8, its colour", rf.shape.pieces.TL.__parent == rfHost
+check("rounded fill: the parent's pieces, disc-8, its color", rf.shape.pieces.TL.__parent == rfHost
 	and rf.shape.pieces.C:GetTexture() == MEDIA .. "disc-8" and Same(rf.shape.pieces.C.__vertex, 1, 0.35, 0.31, 0.12)
 	and rf.__anchors[1][2] == rfHost and rf:IsShown())
 rf:SetSize(40, 6)
@@ -746,9 +746,9 @@ CC:StylePanelFrame(f, 0.6, 0.5, 0.1)
 b = f.backdrop
 check("elvui: flat fill and a 1 px edge", b and b.bgFile == "Interface\\Buttons\\WHITE8X8" and b.edgeFile == "Interface\\Buttons\\WHITE8X8"
 	and b.edgeSize == 1 and b.tile == false and b.insets.left == 1 and b.insets.bottom == 1)
-check("elvui: black edge, whatever colour the window asked for", f.border and f.border[1] == 0 and f.border[2] == 0
+check("elvui: black edge, whatever color the window asked for", f.border and f.border[1] == 0 and f.border[2] == 0
 	and f.border[3] == 0 and f.border[4] == 1)
-check("elvui: ElvUI's backdrop colour", f.bg and Close(f.bg[1], 0.06) and Close(f.bg[2], 0.07) and Close(f.bg[3], 0.08) and Close(f.bg[4], 0.8))
+check("elvui: ElvUI's backdrop color", f.bg and Close(f.bg[1], 0.06) and Close(f.bg[2], 0.07) and Close(f.bg[3], 0.08) and Close(f.bg[4], 0.8))
 check("elvui: shared behaviour kept", f.strata == "MEDIUM" and f.movable and f.mouse and f.clamped)
 check("elvui: font path read", CC:SkinFontPath() == _G.ElvUI[1].media.normFont, CC:SkinFontPath())
 check("elvui: the font goes on when the window shows", type(f.scripts.OnShow) == "function")
@@ -761,10 +761,10 @@ f.scripts.OnShow(win)
 check("elvui: font strings take the path, keep size and flags", set[1] == _G.ElvUI[1].media.normFont and set[2] == 11 and set[3] == "OUTLINE")
 local bad = { GetRegions = function() error("x") end }
 check("elvui: a bad window is no error", pcall(f.scripts.OnShow, bad))
--- plain backdrop colour when there is no fade colour
+-- plain backdrop color when there is no fade color
 _G.ElvUI[1].media.backdropfadecolor = nil
 local r, g, bl, a = CC:SkinBackdropColor()
-check("elvui: plain backdrop colour, alpha 0.92", Close(r, 0.1) and Close(g, 0.1) and Close(bl, 0.1) and Close(a, 0.92))
+check("elvui: plain backdrop color, alpha 0.92", Close(r, 0.1) and Close(g, 0.1) and Close(bl, 0.1) and Close(a, 0.92))
 -- a second call on the same frame doesn't stack the hook
 local hooks = 0
 f.HookScript = function() hooks = hooks + 1 end
@@ -777,7 +777,7 @@ local function Fallback(label, elv)
 	local fr = Fake()
 	local ok, err = pcall(CC.StylePanelFrame, CC, fr, 0.6, 0.5, 0.1)
 	check(label .. ": no error", ok, err)
-	check(label .. ": flat look with the fallback colour", fr.backdrop and fr.backdrop.edgeSize == 1 and fr.bg
+	check(label .. ": flat look with the fallback color", fr.backdrop and fr.backdrop.edgeSize == 1 and fr.bg
 		and Close(fr.bg[1], 0.08) and Close(fr.bg[2], 0.08) and Close(fr.bg[3], 0.08) and Close(fr.bg[4], 0.92))
 	check(label .. ": CDC's own font", CC:SkinFontPath() == nil and next(fr.scripts) == nil)
 end
@@ -786,7 +786,7 @@ Fallback("global not a table", "ElvUI")
 Fallback("no engine", {})
 Fallback("no media", { {} })
 Fallback("media not a table", { { media = 5 } })
-Fallback("bad colours and font", { { media = { backdropcolor = { 2, "x" }, backdropfadecolor = { 0.5 }, normFont = 7 } } })
+Fallback("bad colors and font", { { media = { backdropcolor = { 2, "x" }, backdropfadecolor = { 0.5 }, normFont = 7 } } })
 Fallback("empty font", { { media = { normFont = "" } } })
 _G.ElvUI = setmetatable({}, { __index = function() error("trap") end })
 local fr = Fake()

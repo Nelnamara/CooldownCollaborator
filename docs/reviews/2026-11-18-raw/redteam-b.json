@@ -39,7 +39,7 @@
     "severity": "medium",
     "clients": "All clients",
     "where": "Consumables.lua:284",
-    "what": "In a raid the 'Flask N/N  Food N/N' line counts you twice: the total is one higher than the raid size, and your own flask and food count twice. Totals are always wrong in raids, and the colour can be green or red for the wrong reason.",
+    "what": "In a raid the 'Flask N/N  Food N/N' line counts you twice: the total is one higher than the raid size, and your own flask and food count twice. Totals are always wrong in raids, and the color can be green or red for the wrong reason.",
     "proof": "Consumables.lua:284-286: 'check(\"player\")' then 'if IsInRaid() then for i = 1, GetNumGroupMembers() do check(\"raid\" .. i) end'. In a raid, raid1..raidN includes the player, and check() adds to total and hasFlask/hasFood with no de-duplication by name (:267-281). The party branch correctly uses GetNumGroupMembers() - 1. Probe: 12-member raid (player is one of the raid tokens) -> GetGroupBuffStatus().total = 13 on Mainline, Vanilla and Camelot.",
     "confidence": "high"
   },
@@ -111,12 +111,12 @@
   },
   {
     "id": "B11",
-    "title": "Lane view icons are covered by a solid coloured square instead of a border",
+    "title": "Lane view icons are covered by a solid colored square instead of a border",
     "group": "Windows and controls",
     "severity": "low",
     "clients": "All clients",
     "where": "Lanes.lua:150",
-    "what": "The 'border' meant to frame each lane icon is a filled square, 60% opaque, drawn on top of the icon. Ready icons look like green blobs and cooling ones like class-coloured blobs, with the spell icon only faintly visible.",
+    "what": "The 'border' meant to frame each lane icon is a filled square, 60% opaque, drawn on top of the icon. Ready icons look like green blobs and cooling ones like class-colored blobs, with the spell icon only faintly visible.",
     "proof": "Lanes.lua:60 icon on the 'ARTWORK' layer; :65-66 'local border = lane:CreateTexture(nil, \"OVERLAY\")' sized ICON_SIZE + 4 and centred on the icon (:148-149); :150 'icon.border:SetColorTexture(c[1], c[2], c[3], 0.6)' fills the whole 26x26 texture. OVERLAY draws above ARTWORK, so the fill covers the 22x22 icon.",
     "confidence": "high"
   },

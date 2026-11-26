@@ -1461,10 +1461,10 @@ function CC:OpenOptions()
     local P = CC.lookPicks
     P.style = LookChoice(L["Frame style:"], "style", {
         { value = "cdc", label = L["CDC"] }, { value = "square", label = L["Square"] }, { value = "thin", label = L["Thin"] } })
-    P.accent = LookChoice(L["Accent colour:"], "accent", {
-        { value = "blue", label = L["CDC blue"] }, { value = "class", label = L["Class colour"] },
+    P.accent = LookChoice(L["Accent color:"], "accent", {
+        { value = "blue", label = L["CDC blue"] }, { value = "class", label = L["Class color"] },
         { value = "custom", label = L["Custom"] } }, 100)
-    -- the custom colour: the game's colour picker, open only while Custom is picked
+    -- the custom color: the game's color picker, open only while Custom is picked
     P.swatch = CC:NewColorSwatch(d, function()
         local c = CC:LookOptions().accentRGB
         return c[1], c[2], c[3]
@@ -1477,7 +1477,7 @@ function CC:OpenOptions()
             open(widget, ...)
         end)
     end
-    Tip(P.swatch, L["Custom"], L["Opens the colour picker. Pick Custom first."])
+    Tip(P.swatch, L["Custom"], L["Opens the color picker. Pick Custom first."])
     lookParts[#lookParts + 1] = { P.swatch, custom = true }
     y = y - 2
     P.edge = LookSlider(L["Edge size:"], CC.LOOK_EDGE_RANGE[1], CC.LOOK_EDGE_RANGE[2], CC.LOOK_EDGE_RANGE[3],
@@ -1490,7 +1490,7 @@ function CC:OpenOptions()
     y = y - 26
     P.bg = LookDrop(L["Background:"], "bg", {
         { value = "dark", label = L["Dark"] }, { value = "black", label = L["Black"] },
-        { value = "class", label = L["Class colour, dimmed"] } })
+        { value = "class", label = L["Class color, dimmed"] } })
     y = y - 2
     P.alpha = LookSlider(L["Background opacity:"], 0.3, 1, 0.05,
         function() return CC:LookOptions().alpha end, function(v) CC:SetLook("alpha", v) end, Percent)
@@ -1791,7 +1791,7 @@ function CC:OpenOptions()
         local card = CreateFrame("Button", nil, spellPage, CC.BackdropTemplate)
         card:SetSize(ROLE_W - 4, ROLE_H - 4)
         card:SetPoint("TOPLEFT", spellPage, "TOPLEFT", 4 + col * ROLE_W, -44 - row * ROLE_H)
-        -- the pop style with its own edge colour: gold on the picked one (cdcKeepEdge, Essentials.lua)
+        -- the pop style with its own edge color: gold on the picked one (cdcKeepEdge, Essentials.lua)
         card.cdcKeepEdge = true
         CC:RoundLook(card, 0.35, 0.35, 0.5, 0.08, 0.08, 0.14, 0.9)
         CC:SetLookRadius(card, 6)

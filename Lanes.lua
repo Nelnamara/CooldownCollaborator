@@ -1,6 +1,6 @@
 -- Lane View: one lane per capability (Bloodlust/Heroism, Battle Rez), over the
 -- same capability data as the Essentials bar. A provider still cooling rides
--- its lane from just used (left) to ready (right) with a thin class-coloured
+-- its lane from just used (left) to ready (right) with a thin class-colored
 -- ring; the ready ones line up side by side on a row under their lane, up to
 -- eight, then "+N" (R20, R21, R22). A dead or offline owner's icon is greyed
 -- with a mark, a guessed ready one carries a "?" (P44). With a next hit set (a

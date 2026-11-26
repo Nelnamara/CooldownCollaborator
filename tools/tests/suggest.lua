@@ -287,7 +287,7 @@ check("AA: a time at the start, an ability and its number, and \"on pull\"", #ro
 	and table.concat(text, ";"):find("Hollow Wail (1)=Liora:Aura Mastery;at 150=Seraphine:Pain Supp;Soul Tide (2)=Brakka:Rally", 1, true),
 	table.concat(text, "; "))
 check("AA: on pull is the pull", not hasLust or (rows[1].at == 0 and rows[1].spellID == LUST))
-check("AA: colours and a typed pipe don't hide a name", table.concat(text, ";"):find("Shattering Grasp (3)=Liora:Sacrifice", 1, true))
+check("AA: colors and a typed pipe don't hide a name", table.concat(text, ";"):find("Shattering Grasp (3)=Liora:Sacrifice", 1, true))
 check("AA: no time and an untracked spell are noted", #notes == 2 and notes[1]:find("Juniper", 1, true)
 	and notes[2]:find("12345678", 1, true), table.concat(notes, " | "))
 local MRT = table.concat({

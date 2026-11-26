@@ -32,7 +32,7 @@ local DEF_X         = 74     -- the Defensives pips, right of their label
 -- the bar's heights at the Looks' text size (CC:TextH, below), read when it lays out
 local function TH(n) return CC:TextH(n) end
 
--- the board's colours
+-- the board's colors
 local COLORS = {
     head    = { 0.6, 0.8, 1 },          -- headings
     ready   = { 0.3, 1, 0.3 },          -- READY, lit pips
@@ -104,15 +104,15 @@ local LUST_LENGTH, SATED_LENGTH = 40, 600
 --             the inset dark line just inside it and a faint white sheen over the top 42 units
 --   "square"  the same with square corners
 --   "thin"    square, with a dark edge (0, 0, 0, 0.9) instead of ACCENT, as chat
--- with the background's opacity (db.look.alpha, times the window's own), its colour (bg) and the border on or
+-- with the background's opacity (db.look.alpha, times the window's own), its color (bg) and the border on or
 -- off. The pieces are CDC's Media textures (tools/make-round-tga.py): a disc and a ring per corner size, each cut
 -- in nine with SetTexCoord; the square styles use WHITE8X8 strips. ACCENT (CC:LookAccent) is CDC blue, the
--- class colour or a custom colour; CC:TintAccent keeps any texture in it. The frame keeps the backdrop calls
--- every file makes: SetBackdropColor / SetBackdropBorderColor say the window's own colours (the edge shows
+-- class color or a custom color; CC:TintAccent keeps any texture in it. The frame keeps the backdrop calls
+-- every file makes: SetBackdropColor / SetBackdropBorderColor say the window's own colors (the edge shows
 -- ACCENT unless the frame is cdcKeepEdge), GetBackdrop / SetBackdrop(nil) / SetBackdrop(the one GetBackdrop
 -- gave) hide and show the look (Panel.lua holds a window that way). CC:ApplyLook restyles every open window,
 -- the widget kit below and the bars at once (out of combat; in combat at its end). With ElvUI loaded the
--- windows take ElvUI's default look instead: flat, a 1 px black edge, ElvUI's backdrop colour and font, square
+-- windows take ElvUI's default look instead: flat, a 1 px black edge, ElvUI's backdrop color and font, square
 -- corners; the Looks choices are then off. Game textures used (bars only) are in all five clients' builds
 -- (ManifestInterfaceData at the builds in cdtl3-dev/tools/spell-list-check/builds.json).
 local MEDIA = "Interface\\AddOns\\CooldownCollaborator\\Media\\"
@@ -146,7 +146,7 @@ CC.LOOK_FONTS   = {                    -- face key -> file (nil: each line keeps
 CC.LOOK_FONT_ORDER = { "default", "friz", "arialn", "morpheus", "skurri" }
 CC.LOOK_HEADERS = { "gold", "bar" }
 CC.ACCENT_BLUE = { 0.33, 0.64, 1 }
--- the spec's colours (RL6_SPEC "Colours"); gold is GameFontNormal's
+-- the spec's colors (RL6_SPEC "Colors"); gold is GameFontNormal's
 CC.LOOK_COLORS = {
     gold = { 1, 0.82, 0 }, dim = { 0.60, 0.63, 0.67 }, light = { 0.91, 0.91, 0.91 }, ok = { 0.25, 0.86, 0.42 },
     warn = { 1, 0.35, 0.31 }, group = { 0.50, 0.54, 0.63 }, caps = { 0.79, 0.82, 0.88 }, lead = { 0.85, 0.75, 0.44 },
@@ -243,7 +243,7 @@ local LOOK_OK = {
     bg = { dark = true, black = true, class = true },
     headers = { gold = true, bar = true },
 }
--- a save from before pass 6, once and quietly: the game's frame styles are CDC's now, the border colour is
+-- a save from before pass 6, once and quietly: the game's frame styles are CDC's now, the border color is
 -- the accent, the text size a number
 local OLD_STYLE = { dialog = "cdc", tooltip = "cdc", round = "cdc" }
 local OLD_EDGE = { style = "blue", blue = "blue", class = "class", gold = "custom" }
@@ -318,7 +318,7 @@ local function AccentOf(o)
     return CC.ACCENT_BLUE[1], CC.ACCENT_BLUE[2], CC.ACCENT_BLUE[3]
 end
 
--- ACCENT: r, g, b of the Looks' accent (CDC blue, the class colour or the custom colour).
+-- ACCENT: r, g, b of the Looks' accent (CDC blue, the class color or the custom color).
 function CC:LookAccent() return AccentOf(self:LookOptions()) end
 
 -- A white texture (WHITE8X8 or a white Media texture) shown in ACCENT at this alpha, now and after every Looks
@@ -349,7 +349,7 @@ function CC:BarTexture()
 end
 
 -- A StatusBar (its fill) or a Texture drawn with the Looks' bar texture, now and after every change. A
--- Texture keeps its colour with SetVertexColor (SetColorTexture would replace the texture).
+-- Texture keeps its color with SetVertexColor (SetColorTexture would replace the texture).
 local barObjects = setmetatable({}, { __mode = "k" })
 local function SetBarTexture(obj, path)
     if obj:GetObjectType() == "StatusBar" then obj:SetStatusBarTexture(path) else obj:SetTexture(path) end
@@ -366,7 +366,7 @@ local function RefreshBars()
 end
 CC.RefreshBars = RefreshBars
 
--- ElvUI's media table (ElvUI's global is { Engine, ... }; the Engine's .media holds colours and
+-- ElvUI's media table (ElvUI's global is { Engine, ... }; the Engine's .media holds colors and
 -- fonts), or nil if it isn't loaded or any step is missing. Never an error.
 local function ElvUIMedia()
     if not CC:AddOnIsLoaded("ElvUI") then return nil end
@@ -540,7 +540,7 @@ local function TintShape(s, c)
 end
 
 -------------------------------------------------------------------------------
--- One frame's look: the chosen style, its colours, on or off
+-- One frame's look: the chosen style, its colors, on or off
 -------------------------------------------------------------------------------
 
 -- The window's pieces, placed for its size now; the sheen on a frame tall enough to be a window.
@@ -579,7 +579,7 @@ local function LookResized(f)
     if f.cdcLook then LayoutLook(f) end
 end
 
--- The colours a frame shows: its fill (r, g, b, a), its edge and the inset line, from the Looks and the
+-- The colors a frame shows: its fill (r, g, b, a), its edge and the inset line, from the Looks and the
 -- window's own.
 local function LookColors(f, o)
     local look = f.cdcLook
@@ -628,7 +628,7 @@ local function Through(f, name, ...)
     return false
 end
 
--- Draw the frame's look as the Looks say now (the colours too).
+-- Draw the frame's look as the Looks say now (the colors too).
 local function Render(f, o)
     local look = f.cdcLook
     o = o or CC:LookOptions()
@@ -730,7 +730,7 @@ local function InstallLook(f, kind)
 end
 
 -- Shared by every window (the Essentials bar, the Lane view, the main panel, the one panel, the board ...):
--- strata, dragging, clamping and the chosen look. The edge shows ACCENT (the colour given is the window's own,
+-- strata, dragging, clamping and the chosen look. The edge shows ACCENT (the color given is the window's own,
 -- read back by GetBackdropBorderColor and shown only on a cdcKeepEdge frame). With ElvUI loaded: ElvUI's look.
 function CC:StylePanelFrame(f, borderR, borderG, borderB)
     f:SetFrameStrata("MEDIUM")
@@ -762,7 +762,7 @@ function CC:StylePanelFrame(f, borderR, borderG, borderB)
 end
 
 -- The look alone, for CDC's dialogs and pop-ups (Settings, its lists, the gear pop-ups, the setup boxes, the
--- tour bubble): no strata, drag or clamp changes. Border colour (the window's own: shown on a cdcKeepEdge
+-- tour bubble): no strata, drag or clamp changes. Border color (the window's own: shown on a cdcKeepEdge
 -- frame, else ACCENT), then the fill's (alpha 1: solid). With ElvUI: its flat look.
 function CC:RoundLook(f, borderR, borderG, borderB, fillR, fillG, fillB, fillA)
     if self:AddOnIsLoaded("ElvUI") then
@@ -952,7 +952,7 @@ end
 -------------------------------------------------------------------------------
 -- The CDC widget kit (RL6_SPEC elements 4, 6, 9, 10, 12, 13, 14, 15): every control CDC draws itself, from
 -- the Media textures and WHITE8X8, in ACCENT, restyled by ApplyLook (square corners in the Square and Thin
--- styles and under ElvUI). Each widget's colours are set by its own Paint; a lane that adds OnEnter / OnLeave
+-- styles and under ElvUI). Each widget's colors are set by its own Paint; a lane that adds OnEnter / OnLeave
 -- uses HookScript (SetScript would drop the hover).
 -------------------------------------------------------------------------------
 
@@ -964,7 +964,7 @@ local function Kit(w)
     return w
 end
 
--- A line of kit text: a game font object, optionally at its own size (the face and flags kept), coloured.
+-- A line of kit text: a game font object, optionally at its own size (the face and flags kept), colored.
 local function KitText(parent, fontObject, size, c)
     local fs = parent:CreateFontString(nil, "OVERLAY", fontObject or "GameFontHighlightSmall")
     if size then
@@ -1019,7 +1019,7 @@ end
 
 local function Hover(widget, on) widget.hover = on and true or false end
 
--- the in-part button's colours (element 12) and its hover (brightness 1.3)
+-- the in-part button's colors (element 12) and its hover (brightness 1.3)
 local BTN = { top = { 0.42, 0.08, 0.08, 1 }, bottom = { 0.23, 0.03, 0.03, 1 }, edge = { 0.48, 0.39, 0.13, 1 } }
 local function Brighter(c, k) return { math.min(1, c[1] * k), math.min(1, c[2] * k), math.min(1, c[3] * k), c[4] or 1 } end
 
@@ -1840,9 +1840,9 @@ function CC:NewEdgeTab(parent, side)
     return Kit(t)
 end
 
----------------------------------------------------------------- colour swatch
+---------------------------------------------------------------- color swatch
 
--- Open the game's colour picker on r, g, b: onChange(r, g, b) as the colour moves and on Okay, onCancel() on
+-- Open the game's color picker on r, g, b: onChange(r, g, b) as the color moves and on Okay, onCancel() on
 -- Cancel or Escape. Every client (Retail 12.x, MoP 5.5, TBC 2.5, Era 1.15, Forever 1.60) has
 -- ColorPickerFrame:SetupColorPickerAndShow(info) (swatchFunc, cancelFunc(previousValues), hasOpacity, r, g,
 -- b); the old fields (func, cancelFunc, previousValues, SetColorRGB, Show) are the fallback. GetColorRGB is
@@ -1869,8 +1869,8 @@ function CC:OpenColorPicker(r, g, b, onChange, onCancel)
     return true
 end
 
--- A 16 x 16 swatch of get()'s colour (r, g, b), a 1-unit ACCENT 0.35 edge, corner 3; a click opens the game's
--- colour picker: set(r, g, b) as it moves, the old colour back on Cancel. swatch:Refresh().
+-- A 16 x 16 swatch of get()'s color (r, g, b), a 1-unit ACCENT 0.35 edge, corner 3; a click opens the game's
+-- color picker: set(r, g, b) as it moves, the old color back on Cancel. swatch:Refresh().
 function CC:NewColorSwatch(parent, get, set)
     local s = CreateFrame("Button", nil, parent)
     s:SetSize(16, 16)
@@ -1917,7 +1917,7 @@ end
 
 ---------------------------------------------------------------- rounded fill
 
--- A rounded box of one colour (the Media disc nine-slices), for a row's hover, a picked band or a track:
+-- A rounded box of one color (the Media disc nine-slices), for a row's hover, a picked band or a track:
 -- CC:NewRoundFill(parent, layer, sublayer, radius) -> fill. Its pieces are textures on parent's own layer (on
 -- a Button's HIGHLIGHT layer it shows only under the mouse); fill itself is a frame with no art that places
 -- them, so fill:SetPoint / SetAllPoints / ClearAllPoints / SetSize work as on any region. fill:SetColor(r, g,
@@ -2271,7 +2271,7 @@ function Painters.provider(line, m)
     return TH(LINE_HEIGHT)
 end
 
--- text: one line of coloured text ("+N more", "You're the Battle Rez", Soulstones)
+-- text: one line of colored text ("+N more", "You're the Battle Rez", Soulstones)
 function Makers.text()
     local line = NewLine("text")
     line.text = FontString(line, "GameFontNormalSmall")

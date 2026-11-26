@@ -12,7 +12,7 @@ One download covers Retail 12.1.5, MoP Classic 5.5.4, TBC Anniversary 2.5.6, Cla
 
 ## What it does
 
-- **Cooldown panel.** Every tracked spell in one list you can drag around, with live countdowns and class colours. Running cooldowns come first, and ready ones fold into one line per spell. From 10 players it uses two columns. Dead and offline players are greyed with a mark, a ? means a guess, and dots by each name show who runs the addon. Hover a row for the game's spell tooltip. Click a row to ask that player for the spell. Teams (a list of players you pick) get their own tabs, and a Guild tab shows up if you turn guild sharing on. An icon style is there if you like icons better than text.
+- **Cooldown panel.** Every tracked spell in one list you can drag around, with live countdowns and class colors. Running cooldowns come first, and ready ones fold into one line per spell. From 10 players it uses two columns. Dead and offline players are greyed with a mark, a ? means a guess, and dots by each name show who runs the addon. Hover a row for the game's spell tooltip. Click a row to ask that player for the spell. Teams (a list of players you pick) get their own tabs, and a Guild tab shows up if you turn guild sharing on. An icon style is there if you like icons better than text.
 - **Roster scan.** It knows who can bring Bloodlust, Heroism, Time Warp, Fury of the Aspects or a Battle Rez before anyone casts anything. Classic Era and WoW: Forever have no Bloodlust or Heroism, so there's no lust lane there.
 - **Essentials Bar.** A slim bar with those raid-wide resources: the first few ready providers, then "+N". It also shows Battle Rez charges, Soulstones, world buffs and a flask and food count for the group. It copes with a full raid.
 - **Lane View.** Icons slide along a bar from "just used" to "ready". Ready providers line up in a row under each lane. `/cdc nexthit` sets a time, and a gold ring marks what will be back by then.
@@ -73,7 +73,7 @@ CooldownCollaborator works with my other addon, **CooldownTimeline3** (CDTL3), o
 
 - Every tracked cooldown, yours and your group's, shows up as an icon with a countdown on a CDTL3 lane. It goes away when the cooldown ends or the player reports it ready.
 - Icons go to Lane 1. To pick another lane, or turn them off, open CDTL3 and go to **Filters › Defaults › Group cooldowns**.
-- To see whose icon is whose, turn on **Caster lane** in CDTL3 under **Lanes › (your lane) › General**. Names show in class colour under the icons.
+- To see whose icon is whose, turn on **Caster lane** in CDTL3 under **Lanes › (your lane) › General**. Names show in class color under the icons.
 - In CooldownCollaborator's settings, the **Show group cooldowns on CooldownTimeline3's lanes** box turns this on or off. It only shows up when CDTL3 is loaded.
 - CooldownCollaborator works just fine without CDTL3.
 

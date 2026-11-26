@@ -1478,7 +1478,7 @@ do
 end
 
 -- Settings > Display > Looks (RL6_SPEC "The Looks", db.look in Essentials.lua): each control in the spec's order saves,
--- restyles the open windows at once, comes back after a profile switch and with Reset looks; the colour swatch opens
+-- restyles the open windows at once, comes back after a profile switch and with Reset looks; the color swatch opens
 -- the game's picker only on Custom; ElvUI's skin greys them
 do
 	local e0 = #ERRORS
@@ -1512,7 +1512,7 @@ do
 			if r then last, placed = r[4], placed + 1 end
 		end
 	end
-	check("looks: Frame style, Accent colour (and its swatch), Edge size, Border, Background, opacity, Bar texture, Text size, Font, Section headers, Panel size, Board size, Reset looks, top down",
+	check("looks: Frame style, Accent color (and its swatch), Edge size, Border, Background, opacity, Bar texture, Text size, Font, Section headers, Panel size, Board size, Reset looks, top down",
 		built and P.swatch ~= nil and inOrder == true and placed == #ORDER, tostring(inOrder) .. " " .. placed)
 	check("looks: the frame style is a choice of CDC, Square and Thin, CDC picked", #P.style.buttons == 3
 		and words(P.style.buttons[1]) == "CDC" and words(P.style.buttons[3]) == "Thin" and chosen(P.style) == "cdc")
@@ -1520,7 +1520,7 @@ do
 	choose(P.style, "square")
 	check("looks: Square saved, on Settings itself and the open windows at once", db.look.style == "square"
 		and f.cdcLook.square and main.cdcLook.square and chosen(P.style) == "square")
-	-- Accent colour, and the swatch only on Custom
+	-- Accent color, and the swatch only on Custom
 	check("  the swatch is off while the accent isn't Custom", P.swatch:IsEnabled() == false and P.swatch:GetAlpha() < 1)
 	local picker = { }
 	function picker:SetupColorPickerAndShow(info) self.info = info end
@@ -1532,16 +1532,16 @@ do
 	choose(P.accent, "class")
 	local cc = CC.ClassColors[PLAYER.class]
 	local edge = main.cdcLook.edge.pieces.T.__vertex
-	check("looks: Class colour saved, the windows' edges take it", db.look.accent == "class" and edge
+	check("looks: Class color saved, the windows' edges take it", db.look.accent == "class" and edge
 		and near(edge[1], cc[1]) and near(edge[2], cc[2]) and near(edge[3], cc[3]) and not P.swatch:IsEnabled())
 	choose(P.accent, "custom")
 	check("  Custom switches the swatch on", db.look.accent == "custom" and P.swatch:IsEnabled() == true)
 	P.swatch:GetScript("OnClick")(P.swatch)
-	check("  and it opens the game's colour picker on the accent's colour", picker.info ~= nil and type(picker.info.swatchFunc) == "function"
+	check("  and it opens the game's color picker on the accent's color", picker.info ~= nil and type(picker.info.swatchFunc) == "function"
 		and near(picker.info.r, db.look.accentRGB and db.look.accentRGB[1] or CC.ACCENT_BLUE[1]))
 	if picker.info then picker.info.swatchFunc() end
 	edge = main.cdcLook.edge.pieces.T.__vertex
-	check("  a colour picked is saved and on the windows at once", db.look.accentRGB and near(db.look.accentRGB[2], 0.9)
+	check("  a color picked is saved and on the windows at once", db.look.accentRGB and near(db.look.accentRGB[2], 0.9)
 		and near(edge[1], 0.2) and near(edge[2], 0.9) and near(edge[3], 0.3))
 	_G.ColorPickerFrame = realCPF
 	-- Edge size
@@ -1553,7 +1553,7 @@ do
 	check("looks: Border off saved, the windows lose it", db.look.border == false and not ticked(P.border)
 		and main.cdcLook.borderOn == false and not main.cdcLook.edge.pieces.T:IsShown())
 	-- Background
-	check("looks: Background lists Dark, Black and Class colour, dimmed", (function()
+	check("looks: Background lists Dark, Black and Class color, dimmed", (function()
 		P.bg:GetScript("OnClick")(P.bg)
 		local n = dropN()
 		dropList():Hide()

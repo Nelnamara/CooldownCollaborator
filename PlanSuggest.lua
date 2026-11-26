@@ -644,18 +644,18 @@ end
 -- Angry Assignments and MRT notes
 -------------------------------------------------------------------------------
 
--- Colour codes, textures and AA's colour words out; "||" (a typed pipe) back to one.
+-- Color codes, textures and AA's color words out; "||" (a typed pipe) back to one.
 -- A case-blind pattern for a plain word: "blue" -> "[bB][lL][uU][eE]".
 local function AnyCase(word)
     return (word:gsub("%a", function(c) return "[" .. c:lower() .. c:upper() .. "]" end))
 end
 
-local AA_COLOURS = { "blue", "green", "red", "yellow", "orange", "pink", "purple" }
+local AA_COLORS = { "blue", "green", "red", "yellow", "orange", "pink", "purple" }
 
 local function StripCodes(s)
     s = s:gsub("||", "|")
     s = s:gsub("|c%x%x%x%x%x%x%x%x", "")
-    for _, word in ipairs(AA_COLOURS) do s = s:gsub("|[cC]" .. AnyCase(word), "") end
+    for _, word in ipairs(AA_COLORS) do s = s:gsub("|[cC]" .. AnyCase(word), "") end
     s = s:gsub("|r", ""):gsub("|T.-|t", "")
     return s
 end

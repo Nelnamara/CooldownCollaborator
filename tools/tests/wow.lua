@@ -383,7 +383,7 @@ Methods.IsEnabled = function(s) return s.__enabled end
 Methods.GetChecked = function(s) return s.__checked end
 Methods.SetChecked = function(s, v) s.__checked = v end
 Methods.SetTexture = function(s, t) s.__tex = t; return true end
--- colours, greying and bar values, kept so a test can read what a widget shows
+-- colors, greying and bar values, kept so a test can read what a widget shows
 Methods.SetTextColor = function(s, r, g, b, a) s.__textColor = { r, g, b, a } end
 Methods.SetColorTexture = function(s, r, g, b, a) s.__color = { r, g, b, a } end
 Methods.SetVertexColor = function(s, r, g, b, a) s.__vertex = { r, g, b, a } end

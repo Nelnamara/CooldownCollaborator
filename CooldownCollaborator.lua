@@ -297,12 +297,12 @@ local DEFAULTS = {
     },
     look = {                          -- Settings > Display > Looks: every CDC window, dialog and widget (Essentials.lua)
         style       = "cdc",          -- "cdc" (rounded, the mockup's), "square" or "thin" (square, a dark edge)
-        accent      = "blue",         -- ACCENT: "blue" (CDC blue), "class" (class colour) or "custom" (accentRGB)
-        accentRGB   = { 0.33, 0.64, 1 },  -- the custom accent (the colour picker)
+        accent      = "blue",         -- ACCENT: "blue" (CDC blue), "class" (class color) or "custom" (accentRGB)
+        accentRGB   = { 0.33, 0.64, 1 },  -- the custom accent (the color picker)
         edge        = 1,              -- the edge's size in units, 1 to 3
         border      = true,           -- the edge on or off
         alpha       = 1,              -- the background's opacity, 0.3 to 1 (times the window's own)
-        bg          = "dark",         -- "dark" (the style's own), "black" or "class" (class colour, dimmed)
+        bg          = "dark",         -- "dark" (the style's own), "black" or "class" (class color, dimmed)
         text        = 1,              -- the windows' text size, 0.8 to 1.4 (step 0.05)
         font        = "default",      -- "default" (each line its own), "friz", "arialn", "morpheus" or "skurri"
         headers     = "gold",         -- section headers: "gold" text, or "bar" (gold text on an ACCENT 0.18 strip)

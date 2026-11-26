@@ -1,9 +1,9 @@
 -- The fight timeline part (raid lead view, pass 5): one row per raid cooldown in the group (spells of kind
--- "raid"), owner in class colour, then a track 3 minutes wide: grey from now to when it is back, green from
+-- "raid"), owner in class color, then a track 3 minutes wide: grey from now to when it is back, green from
 -- there on, and a diamond at each upcoming call of the active plan for that spell (gold; red when the spell
 -- won't be back by then or its owner is dead). Before the pull the track starts at the pull, in a fight at now.
 -- For raid members and the leader alike. Part contract: CC.PART_BUILDERS.timeline(parent) -> part with
--- part:Refresh(width) returning its height. Frames are made once; a refresh only moves and colours them.
+-- part:Refresh(width) returning its height. Frames are made once; a refresh only moves and colors them.
 -- Where CDTL3 is loaded, Bridge.lua feeds the same plan calls onto its own Fight Timeline.
 
 local L = CC.L
@@ -117,7 +117,7 @@ local function NewRow(part)
     r.name:SetJustifyH("LEFT")
     r.track = CC:NewRoundFill(part, "BACKGROUND", nil, 6)   -- the kit's rounded fill (the .track's corner 6)
     r.track:SetColor(1, 1, 1, 0.06)
-    -- the fills take the Looks' bar texture; their colour is a vertex colour (SetColorTexture would drop the texture)
+    -- the fills take the Looks' bar texture; their color is a vertex color (SetColorTexture would drop the texture)
     r.cool = CC:RegisterBar(part:CreateTexture(nil, "BORDER"))
     r.cool:SetVertexColor(COOL[1], COOL[2], COOL[3], 1)
     r.ready = CC:RegisterBar(part:CreateTexture(nil, "BORDER"))
