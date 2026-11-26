@@ -1922,8 +1922,24 @@ local BAR_FRAMES = { "MainActionBar", "MainMenuBar", "MainMenuBarArtFrame", "Mul
 CC.ACTION_BAR_FRAMES = BAR_FRAMES
 CC.ACTION_BARS_FALLBACK_H = 90
 
+-- A frame by global name, or by a path of keys from a global ({ "MainActionBar", "EndCaps", "LeftEndCap" }).
+local function BarFrame(name)
+    if type(name) ~= "table" then return rawget(_G, name) end
+    local f = rawget(_G, name[1])
+    for i = 2, #name do
+        if type(f) ~= "table" then return nil end
+        f = rawget(f, name[i])
+    end
+    return f
+end
+
+-- The main bar's end caps (the gryphons) hang outside its frame; shown, they are part of the bars' row too.
+-- Mainline family (Retail, Forever): MainActionBar.EndCaps (Blizzard_ActionBar/Mainline/MainActionBar.xml,
+-- MainMenuBarEndCaps); the Classic family's MainMenuBar art keeps its caps inside MainMenuBar's own rect.
+local BAR_END_CAPS = { { "MainActionBar", "EndCaps", "LeftEndCap" }, { "MainActionBar", "EndCaps", "RightEndCap" } }
+
 local function BarRect(name, uh, us)
-    local f = rawget(_G, name)
+    local f = BarFrame(name)
     if type(f) ~= "table" or type(f.IsVisible) ~= "function" then return nil end
     local ok, l, r, t, b = pcall(function()
         if not f:IsVisible() then return nil end
@@ -1943,7 +1959,10 @@ function CC:ActionBarsRect()
     local us = UIParent:GetEffectiveScale() or 1
     if us <= 0 then us = 1 end
     local left, right, top
-    for _, name in ipairs(BAR_FRAMES) do
+    local names = {}
+    for _, name in ipairs(BAR_FRAMES) do names[#names + 1] = name end
+    for _, path in ipairs(BAR_END_CAPS) do names[#names + 1] = path end
+    for _, name in ipairs(names) do
         local l, r, t = BarRect(name, uh, us)
         if l then
             if left then
