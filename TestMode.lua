@@ -802,8 +802,10 @@ for _, w in ipairs(CC.WINDOWS or {}) do WINDOW_REFRESH[w.refresh or "RefreshRows
 local HOST_REFRESH = { "RefreshOnePanel", "LayoutOnePanel", "RefreshBoard", "RefreshTimelines" }
 -- what would reach the group or a player: each says nothing was sent (Post ready and the plan notices go
 -- through CC:SendChat and the send queue, whose guards drop them)
+-- SendPlanNotices is held, not run: run through SendChat it would empty CC.planNotices and a real notice made while
+-- test mode is on would be lost; held, the notices wait and go with the next send after it stops.
 local NOT_SENT = { CallRez = false, RequestRez = false, AskForMana = false, AskForCooldown = false,
-    PostBuffMissing = false }
+    PostBuffMissing = false, SendPlanNotices = false }
 
 local function NothingSent()
     Say(L["Test mode is on, so nothing was sent."])

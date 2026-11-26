@@ -234,6 +234,16 @@ do
 	check("Post ready in a group: nothing sent, said once", posted == false and #CHATSENT == nChat and said == 1, said)
 	CC.GroupChannel, CC.PostLines = gc, pl
 end
+do
+	-- a real plan notice made while test mode is on waits: nothing goes, and the list is still there afterwards
+	local keep = CC.planNotices
+	CC.planNotices = { { target = "Brakka", boss = "Rethilgore", rows = {} } }
+	local nSent2 = #SENT
+	CC:SendPlanNotices()
+	check("plan notices wait while test mode is on (kept, not sent)", #CC.planNotices == 1 and #SENT == nSent2
+		and #CHATSENT == nChat)
+	CC.planNotices = keep
+end
 
 ---------------------------------------------------------------- Raid
 check("raid: the size changes while on", CC:StartTestMode("raid") == true and CC:TestModeSize() == "raid")
