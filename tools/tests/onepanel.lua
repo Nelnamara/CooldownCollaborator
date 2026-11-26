@@ -1105,8 +1105,9 @@ RunTimers()
 CC:SetPanelEdge("left")
 Layout()
 
----------------------------------------------------------------- no room beside the action bars (pass 7 walk fix)
--- a side takes the bottom dock only while its free width (screen edge to the bars, less 8) holds the panel
+---------------------------------------------------------------- room beside the action bars (pass 7 walk fixes)
+-- a side of the bars with room for the panel (screen edge to the bars, less 8) takes it beside them; a side
+-- without room takes it on top of the bars: its title row on their top edge + 2, parts above, tab on top
 local savedBars = {}
 for _, n in ipairs(CC.ACTION_BAR_FRAMES) do savedBars[n] = rawget(_G, n); _G[n] = nil end
 local function BarAt(name, l, b, w, h)
@@ -1118,122 +1119,177 @@ local function BarAt(name, l, b, w, h)
 	return f
 end
 local PW = (320 + 20) * CC:PanelScale()
--- one side: bars at 300..900, the left's 292 free is short of the panel's 340, the right's 457 holds it
+-- on top of the bars: its bottom on their top + 2, flush there, parts above the title row, the up tab on its top
+local function OnTopOK(top, l, rr)
+	local pr, tr = Rect(p), Rect(CC.panelEdgeTab)
+	local okX = (not l or pr[1] >= l - 0.5) and (not rr or pr[3] <= rr + 0.5)
+	local first
+	for _, part in ipairs(CC.PANEL_PARTS) do
+		local h = heads[part.key]
+		if not first and h and h:IsShown() then first = Rect(h) end
+	end
+	return okX and Near(pr[2], top + 2, 0.5) and p.cdcLook.flush == "bottom" and p.onBars == true
+		and CC.panelEdgeTab.side == "up" and CC.panelEdgeTab:IsShown() and Near(tr[2], pr[4] - 2, 0.01)
+		and (not first or first[2] >= Rect(p.titleLine)[4] - 0.5) and Rect(p.title)[2] < pr[2] + 20
+end
+-- one side: bars at 300..900 (top 45), the left's 292 free is short of the panel's 340, the right's 457 holds it
 local oneBar = BarAt("MainActionBar", 300, 0, 600, 45)
 CC:SetPanelEdge("left")
 Layout()
 check("room: one side: left of the bars has no room, right has", not CC:BottomRoom("left") and CC:BottomRoom("right") and CC:BottomRoom()
 	and PW > 292, PW)
--- the drag: near the bottom left of the bars, no glow there; let go, it is not on the bottom
+-- the drag: near the bottom left of the bars, the bars' top line glows on their left half; let go, on top there
 p:GetScript("OnDragStart")(p)
 r = Rect(p)
 MoveCursor(150 - r[1], -(r[2]) + 20)
 p:GetScript("OnUpdate")(p)
-check("room: dragged near the bottom left of the bars, no glow there", not (glow:IsShown() and glow.side == "bottom"),
-	glow:IsShown() and glow.side)
+local gr = Rect(glow)
+check("room: dragged near the bottom left of the bars, their top line glows on its left half", glow:IsShown() and glow.side == "bottom"
+	and glow.lift == 45 and Near(gr[1], 300, 0.5) and Near(gr[3], 600, 0.5) and Near(gr[2], 45, 0.5) and glow:GetHeight() == 4,
+	gr and string.format("%.1f %.1f %.1f", gr[1], gr[2], gr[3]))
 p:GetScript("OnDragStop")(p)
-check("  let go there: not docked on the bottom (loose)", db.panel.edge == "loose" and Rect(p)[3] > 0, db.panel.edge)
+check("  let go there: on top of the bars on their left", db.panel.edge == "bottom" and db.panel.bottomSide == "left" and OnTopOK(45, 300, 900)
+	and not glow:IsShown(), string.format("%.1f %.1f", Rect(p)[1], Rect(p)[2]))
 p:GetScript("OnDragStart")(p)
 r = Rect(p)
-MoveCursor(30 - r[1], -(r[2]) + 20)
+MoveCursor(30 - r[1], -(r[2]) + 200)
 p:GetScript("OnUpdate")(p)
-check("  near the left edge as well: the left edge glows instead", glow:IsShown() and glow.side == "left", glow.side)
+check("  near the left edge instead: the left edge glows", glow:IsShown() and glow.side == "left" and glow.lift == 0, glow.side)
 p:GetScript("OnDragStop")(p)
 check("  and it docks there", db.panel.edge == "left" and Near(Rect(p)[1], 0, 0.5))
 p:GetScript("OnDragStart")(p)
 r = Rect(p)
 MoveCursor(940 - r[1], -(r[2]) + 20)
 p:GetScript("OnUpdate")(p)
-check("room: near the bottom right of the bars, that side glows", glow:IsShown() and glow.side == "bottom" and Near(glow.from, 908, 0.5))
+check("room: near the bottom right of the bars (room there), beside them glows", glow:IsShown() and glow.side == "bottom"
+	and Near(glow.from, 908, 0.5) and glow.lift == 0 and Near(Rect(glow)[2], 0, 0.5))
 p:GetScript("OnDragStop")(p)
-check("  and docks there", db.panel.edge == "bottom" and db.panel.bottomSide == "right" and Rect(p)[1] >= 908 - 0.5)
--- the gear: the bars' row greys the side with no room, with its tip; a click there does nothing
+check("  and docks beside them", db.panel.edge == "bottom" and db.panel.bottomSide == "right" and Rect(p)[1] >= 908 - 0.5
+	and Near(Rect(p)[2], 0, 0.5) and p.onBars == false)
+-- the gear: nothing greyed, no "no room" tip; each side's choice picks beside or on top by that side's room
 CC:TogglePanelSettings()
 s = CC.panelSettings
 local sideRow = s.rows.bottomSide
 local leftB, rightB = sideRow.buttons[1], sideRow.buttons[2]
-check("room: the gear greys Left of the bars, its tip says why", leftB:GetAlpha() < 0.5 and rightB:GetAlpha() == 1
-	and leftB.cdcTip(leftB) == "No room beside the action bars on this side at this screen size" and rightB.cdcTip(rightB) == nil)
-GameTooltip:Hide()
-local function Hover(b, k) local f = b:GetScript(k) or (b.__hooks and b.__hooks[k]); if f then f(b) end end
-Hover(leftB, "OnEnter")
-check("  shown on hover", GameTooltip:IsShown())
-Hover(leftB, "OnLeave")
+local botB = s.rows.edge.buttons[3]
+check("room: the gear never greys a choice, no tip on them", leftB:GetAlpha() == 1 and rightB:GetAlpha() == 1 and botB:GetAlpha() == 1
+	and not leftB.cdcTip and not rightB.cdcTip and not botB.cdcTip and s.rowLabels.bottomSide:GetText() == "Beside the action bars")
 leftB:GetScript("OnClick")(leftB)
-check("  a click on it does nothing", db.panel.bottomSide == "right" and db.panel.edge == "bottom" and Rect(p)[1] >= 908 - 0.5)
-check("  Bottom in Sits on stays offered (one side has room)", s.rows.edge.buttons[3]:GetAlpha() == 1)
--- Sits on Bottom picks a side with room
+check("room: Left of the bars (no room there): on top of the bars, from their left end", db.panel.bottomSide == "left"
+	and db.panel.along == nil and OnTopOK(45) and Near(Rect(p)[1], 300, 0.5), Rect(p)[1])
+rightB:GetScript("OnClick")(rightB)
+check("  Right of the bars (room there): beside them, snug", db.panel.bottomSide == "right" and Near(Rect(p)[1], 908, 0.5)
+	and Near(Rect(p)[2], 0, 0.5) and p.onBars == false, Rect(p)[1])
 s.rows.edge.buttons[1]:GetScript("OnClick")(s.rows.edge.buttons[1])
 db.panel.bottomSide = "left"
-s.rows.edge.buttons[3]:GetScript("OnClick")(s.rows.edge.buttons[3])
-check("room: Sits on Bottom picks the side with room (right)", db.panel.edge == "bottom" and db.panel.bottomSide == "right"
-	and Near(Rect(p)[1], 908, 1), Rect(p)[1])
+botB:GetScript("OnClick")(botB)
+check("room: Sits on Bottom keeps the saved side (left): on top of the bars there", db.panel.edge == "bottom"
+	and db.panel.bottomSide == "left" and OnTopOK(45, 300))
 s:Hide()
--- a save on the side with no room sits on the other side, the save kept
-db.panel.bottomSide, db.panel.along = "left", 40
-CC:PlaceOnePanel()
+check("room: CC:SetPanelEdge(\"bottom\", side) is never refused", CC:SetPanelEdge("bottom", "right") ~= false and db.panel.bottomSide == "right"
+	and p.onBars == false and CC:SetPanelEdge("bottom", "left") ~= false and p.onBars == true)
+-- the slide by the CDC tab: along the bars' top line, clamped to their span, never off it; pulled 60 up, loose
+local openBefore2 = db.panel.open
+db.panel.open = {}
 Layout()
-check("room: a save left of the bars with no room there sits right of them, the save kept", db.panel.edge == "bottom"
-	and db.panel.bottomSide == "left" and Near(Rect(p)[1], 908, 1) and Rect(p)[3] <= SCREEN_W + 0.5, Rect(p)[1])
--- a smaller panel scale gives the left room again
+tab = CC.panelEdgeTab
+DragWidget(tab, 100, 0)
+check("room: on top, the tab slides it along the bars' top", Near(Rect(p)[1], 400, 1) and Near(Rect(p)[2], 47, 0.5)
+	and Near(db.panel.along, 400, 1) and db.panel.edge == "bottom", Rect(p)[1])
+DragWidget(tab, 2000, 0)
+check("  clamped to the bars' span: its right at their right end", Near(Rect(p)[3], 900, 1) and Near(Rect(p)[2], 47, 0.5), Rect(p)[3])
+DragWidget(tab, -3000, -40)
+check("  and their left end, never off their top (pushed down it stays on it)", Near(Rect(p)[1], 300, 1) and Near(Rect(p)[2], 47, 0.5)
+	and db.panel.edge == "bottom", string.format("%.1f %.1f", Rect(p)[1], Rect(p)[2]))
+r = Rect(p)
+DragWidget(tab, 20, 80)
+r3 = Rect(p)
+check("  pulled 60 up off the bars' top it comes loose where the cursor took it", db.panel.edge == "loose" and db.panel.lastEdge == "bottom"
+	and Near(r3[1], r[1] + 20, 1) and Near(r3[4], r[4] + 80, 1), r3[1])
+-- bars wider than the screen: clamped to the screen
+oneBar:SetSize(SCREEN_W + 40, 45)
+oneBar:ClearAllPoints()
+oneBar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", -20, 0)
+CC:SetPanelEdge("bottom", "right")
+check("room: bars wider than the screen: on top, the right side ends at the screen's right", p.onBars == true
+	and Near(Rect(p)[3], SCREEN_W, 1) and Near(Rect(p)[2], 47, 0.5), Rect(p)[3])
+DragWidget(CC.panelEdgeTab, -3000, 0)
+check("  slid all the way: the screen's left, not the bars' end off it", Near(Rect(p)[1], 0, 1), Rect(p)[1])
+oneBar:SetSize(600, 45)
+oneBar:ClearAllPoints()
+oneBar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 300, 0)
+db.panel.open = openBefore2
+-- the panel's scale rechecks it: at 80% the left has room, beside the bars there; back at 100%, on top again
+CC:SetPanelEdge("bottom", "left")
 CC:SetPanelScale(0.8)
 Layout()
-check("room: the panel's scale rechecks it: at 80% the left has room, the panel is back there", CC:BottomRoom("left")
-	and Rect(p)[3] <= 300 - 8 + 0.5 and Near(Rect(p)[2], 0, 0.5), Rect(p)[3])
+check("room: the panel's scale rechecks it: at 80% the left has room, beside the bars there", CC:BottomRoom("left")
+	and p.onBars == false and Rect(p)[3] <= 300 - 8 + 0.5 and Near(Rect(p)[2], 0, 0.5), Rect(p)[3])
 CC:SetPanelScale(1)
 Layout()
+check("  at 100% on top of them again", p.onBars == true and Near(Rect(p)[2], 47, 0.5))
 oneBar:Hide()
--- both sides: Forever's Modern layout (main bar 95..657, micro menu 662..937, bags 944..1259)
+-- both sides: Forever's Modern layout (main bar 95..657, micro menu 662..937, bags 944..1259, top 47)
 local fm = BarAt("MainActionBar", 95, 2, 562, 45)
 local fmm = BarAt("MicroMenuContainer", 662, 6, 275, 40)
 local fbg = BarAt("BagsBar", 944, 2, 315, 40)
+-- an old bottom save (from before this fix: right, along 1000): on top of the bars on its side, along clamped, the save kept
 db.panel.edge, db.panel.bottomSide, db.panel.along, db.panel.away = "bottom", "right", 1000, false
 CC:PlaceOnePanel()
 Layout()
 r = Rect(p)
-check("room: both sides: a bottom save sits on the left edge, the save kept", not CC:BottomRoom() and db.panel.edge == "bottom"
-	and db.panel.bottomSide == "right" and db.panel.along == 1000 and Near(r[1], 0, 0.5) and p.cdcLook.flush == "left"
-	and Near(SCREEN_H - r[4], math.floor(SCREEN_H * 0.3), 1) and CC.panelEdgeTab.side == "left", string.format("%.1f %.1f", r[1], r[2]))
-check("  never over the bars", r[2] >= 47 - 0.5 or r[3] <= 95 - 8 + 0.5)
+check("room: both sides: an old bottom save sits on top of the bars on its side, the save kept", not CC:BottomRoom()
+	and db.panel.edge == "bottom" and db.panel.bottomSide == "right" and db.panel.along == 1000 and OnTopOK(47, 95, 1259)
+	and Near(r[3], 1259, 1), string.format("%.1f %.1f", r[1], r[2]))
+db.panel.along = nil
+CC:PlaceOnePanel()
+check("  its default spot on the right: ending at the bars' right end", Near(Rect(p)[3], 1259, 1), Rect(p)[3])
+CC:SetPanelEdge("bottom", "left")
+check("  on the left: from the bars' left end", OnTopOK(47) and Near(Rect(p)[1], 95, 1), Rect(p)[1])
 CC:TogglePanelSettings()
 s = CC.panelSettings
-local botB = s.rows.edge.buttons[3]
-check("room: the gear greys Bottom in Sits on, its tip says why", botB:GetAlpha() < 0.5
-	and botB.cdcTip(botB) == "No room beside the action bars at this screen size" and s.rows.edge.buttons[1].on
-	and not s.rows.bottomSide:IsShown())
-botB:GetScript("OnClick")(botB)
-check("  a click on it does nothing", db.panel.edge == "bottom" and Near(Rect(p)[1], 0, 0.5) and p.cdcLook.flush == "left")
+check("room: both sides: the gear offers Bottom and both sides, the bars' row shown", s.rows.edge.buttons[3]:GetAlpha() == 1
+	and s.rows.edge.buttons[3].on and s.rows.bottomSide:IsShown() and s.rows.bottomSide.buttons[1]:GetAlpha() == 1
+	and s.rows.bottomSide.buttons[2]:GetAlpha() == 1)
 s:Hide()
-check("room: CC:SetPanelEdge(\"bottom\") is refused, nothing changes", CC:SetPanelEdge("bottom", "left") == false
-	and db.panel.bottomSide == "right")
--- dragged near the bottom: no glow on the bottom, and the drop does not dock there
+-- dragged near the bars' right half: their top line glows there; dropped, on top of them on the right
 p:GetScript("OnDragStart")(p)
 r = Rect(p)
-MoveCursor(400 - r[1], -(r[2]) + 10)
+MoveCursor(1000 - r[1], -(r[2]) + 60)
 p:GetScript("OnUpdate")(p)
-check("room: both sides: dragged near the bottom, no glow", not glow:IsShown(), glow.side)
+gr = Rect(glow)
+check("room: both sides: dragged over the bars' right half, its top line glows there", glow:IsShown() and glow.side == "bottom"
+	and glow.lift == 47 and Near(gr[1], 677, 0.5) and Near(gr[3], 1259, 0.5) and Near(gr[2], 47, 0.5),
+	gr and string.format("%.1f %.1f %.1f", gr[1], gr[2], gr[3]))
 p:GetScript("OnDragStop")(p)
-check("  let go: loose, not on the bottom", db.panel.edge == "loose")
--- a smaller UI scale (the screen wider in UI units): room on the right again, the save brings it back
-db.panel.edge, db.panel.bottomSide, db.panel.along = "bottom", "right", nil
-CC:PlaceOnePanel()
-check("  (on the left edge again)", Near(Rect(p)[1], 0, 0.5))
+check("  let go: on top of the bars on the right, at that spot", db.panel.edge == "bottom" and db.panel.bottomSide == "right"
+	and OnTopOK(47, 95, 1259) and Near(Rect(p)[1], math.min(1000, 1259 - PW), 1), Rect(p)[1])
+-- the orb's first place: above the up tab, on top of the bars too
+db.panel.orb = nil
+p.orb:GetScript("OnClick")(p.orb)
+local orB, trB = Rect(orb), Rect(CC.panelEdgeTab)
+check("room: on top of the bars, the orb's first place above the up tab", db.panel.foldedFrom == "bottom" and orb:IsShown()
+	and Near(orB[1], trB[1], 1.5) and Near(orB[2], trB[4] + 4, 1.5), string.format("%.1f %.1f", orB[2], trB[4]))
+orb:GetScript("OnMouseDown")(orb)
+orb:GetScript("OnClick")(orb)
+check("  a click opens it on top of the bars again", db.panel.edge == "bottom" and p:IsShown() and OnTopOK(47))
+-- a smaller UI scale (the screen wider in UI units): room right of the bars, beside them; back, on top again
 SetUIScale(0.64)
 FireEvent("UI_SCALE_CHANGED")
 RunTimers()
 r = Rect(p)
-check("room: UI_SCALE_CHANGED rechecks it: room right of the bars, back on the bottom there", CC:BottomRoom("right")
-	and p.cdcLook.flush == "bottom" and Near(r[2], 0, 0.5) and r[1] >= (1259 + 8) * 0.64 - 1, r[1])   -- screen units at 0.64
+check("room: UI_SCALE_CHANGED rechecks it: room right of the bars, beside them there", CC:BottomRoom("right")
+	and p.onBars == false and p.cdcLook.flush == "bottom" and Near(r[2], 0, 0.5) and r[1] >= (1259 + 8) * 0.64 - 1, r[1])   -- screen units at 0.64
 SetUIScale(1)
 FireEvent("DISPLAY_SIZE_CHANGED")
 RunTimers()
-check("  DISPLAY_SIZE_CHANGED too: no room again, on the left edge", not CC:BottomRoom() and p.cdcLook.flush == "left"
-	and db.panel.edge == "bottom")
--- the bars change (hidden): room again on the panel's own refresh
+check("  DISPLAY_SIZE_CHANGED too: no room again, on top of the bars on the right", not CC:BottomRoom() and p.onBars == true
+	and db.panel.edge == "bottom" and db.panel.bottomSide == "right" and OnTopOK(47, 95, 1259))
+-- the bars change (hidden): room again on the panel's own refresh, beside them
 fbg:Hide(); fmm:Hide(); fm:Hide()
 Layout()
-check("room: the bars hidden: the panel's refresh brings it back on the bottom", CC:BottomRoom() and p.cdcLook.flush == "bottom"
-	and db.panel.edge == "bottom")
+check("room: the bars hidden: the panel's refresh puts it beside them (the screen's bottom)", CC:BottomRoom() and p.onBars == false
+	and p.cdcLook.flush == "bottom" and Near(Rect(p)[2], 0, 0.5) and db.panel.edge == "bottom")
 for _, n in ipairs(CC.ACTION_BAR_FRAMES) do _G[n] = savedBars[n] end
 CC:SetPanelEdge("left")
 Layout()

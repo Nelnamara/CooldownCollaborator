@@ -949,7 +949,5 @@ L["Raid lead and Before the pull always show for leaders and assists."] = true
 L["The fight timeline shows the leader's plan against the raid's cooldowns."] = true
 L["Back to the leader set"] = true
 L["Back to the raid member set"] = true
-L["No room beside the action bars at this screen size"] = true
-L["No room beside the action bars on this side at this screen size"] = true
 L["Put them all back (%d loose)"] = true
 L["Drag a part out by its grip to make it its own window."] = true
