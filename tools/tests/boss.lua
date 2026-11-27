@@ -74,6 +74,12 @@ local SECTIONS = {
 	[200] = { title = "Choral Surge", spellID = 700, headerType = 0, abilityIcon = 7004 },
 }
 local FLAGS = { [101] = { 2 }, [102] = { 0, 4 }, [105] = { 7 } }
+-- the journal's tiers (the plan editor's instance picker): the newest, 12, has the raid and two dungeons; the
+-- player last browsed tier 3. Selecting a tier may move the selected instance (the harness drops it), so a reader
+-- must put both back.
+EJ_TIER, TIER_SELECTS = 3, 0
+local EJ_TIERS = { [12] = { raid = { { 1302, "The Hollow Spire", 2810 } },
+	party = { { 1310, "Ember Vault", 2820 }, { 1311, "The Sunken Choir", 2821 } } } }
 local function journalBoss(id)
 	for _, b in ipairs(EJ_BOSSES) do if b.journal == id then return b end end
 end
@@ -97,6 +103,14 @@ local function addJournal()
 		id = id or EJ_SELECTED
 		if id then return "Instance " .. id, "", 0, 0, 0, 0, 0, "|cff66bbff|Hjournal:0:" .. id .. ":" .. EJ_DIFF .. "|h[Instance]|h|r", true, 0, 0, true end
 	end
+	function EJ_GetNumTiers() return 12 end
+	function EJ_GetCurrentTier() return EJ_TIER end
+	function EJ_SelectTier(t) EJ_TIER, EJ_SELECTED, TIER_SELECTS = t, nil, TIER_SELECTS + 1 end
+	function EJ_GetInstanceByIndex(i, raid)
+		local tier = EJ_TIERS[EJ_TIER]
+		local e = tier and tier[raid and "raid" or "party"][i]
+		if e then return e[1], e[2], "", 0, 0, 0, 0, 0, "link", true, e[3], 0, raid end
+	end
 	function EJ_GetDifficulty() return EJ_DIFF end
 	function EJ_SetDifficulty(d) EJ_DIFF = d end
 	function EJ_IsValidInstanceDifficulty(d) return d == 14 or d == 15 or d == 16 end
@@ -118,7 +132,7 @@ end
 local function dropJournal()
 	EJ_GetEncounterInfoByIndex, EJ_GetEncounterInfo, EJ_GetCreatureInfo, EJ_GetInstanceForMap = nil, nil, nil, nil
 	EJ_SelectInstance, EJ_GetDifficulty, EJ_SetDifficulty, EJ_IsValidInstanceDifficulty = nil, nil, nil, nil
-	EJ_GetInstanceInfo = nil
+	EJ_GetInstanceInfo, EJ_GetNumTiers, EJ_GetCurrentTier, EJ_SelectTier, EJ_GetInstanceByIndex = nil, nil, nil, nil, nil
 	C_EncounterJournal = nil
 end
 addJournal()
@@ -387,6 +401,41 @@ check("leaving: no bosses, no next boss", CC:InstanceBosses() == nil and CC.next
 part:Refresh(300)
 check("leaving: the part says so", part.diff:GetText() == "not in an instance")
 
+---------------------------------------------------------------- the plan editor's picker on a journal client (Retail, MoP)
+if CC.InstanceInfo == nil then
+	CC.planInstances = nil
+	EncounterJournal = { IsShown = function() return true end }
+	local selects = TIER_SELECTS
+	local none = CC:PlanInstances()
+	check("picker, journal: with the Adventure Guide open on another tier, nothing read and its tier untouched",
+		#none == 0 and TIER_SELECTS == selects and EJ_TIER == 3 and EJ_SELECTED == 1190, #none)
+	EncounterJournal = nil
+	local insts = CC:PlanInstances()
+	local names = {}
+	for _, inst in ipairs(insts) do names[#names + 1] = inst.name .. (inst.raid and "*" or "") end
+	check("picker, journal: the newest tier's raids, then its dungeons, in the journal's order",
+		table.concat(names, ",") == "The Hollow Spire*,Ember Vault,The Sunken Choir" and insts[1].id == 1302
+		and insts[1].mapID == 2810, table.concat(names, ","))
+	check("picker, journal: the tier and instance the player had are put back", EJ_TIER == 3 and EJ_SELECTED == 1190,
+		tostring(EJ_TIER) .. " " .. tostring(EJ_SELECTED))
+	selects = TIER_SELECTS
+	check("picker, journal: kept once read", CC:PlanInstances() == insts and TIER_SELECTS == selects)
+	CC.bossJournal = {}
+	local picked = CC:PlanInstanceBosses(1302)
+	check("picker, journal: a picked raid's bosses in order, none killed, from anywhere", picked and picked.picked
+		and #picked.bosses == 3 and picked.bosses[1].encounter == 3001 and picked.bosses[3].name == "The Veiled Choir"
+		and not picked.bosses[1].killed and picked.instanceName == "The Hollow Spire", picked and #picked.bosses)
+	check("picker, journal: its bosses' journal IDs are known", CC.bossJournal[3002] == 2601 and CC.bossJournal[3003] == 2602)
+	check("picker, journal: an instance the list lacks has no bosses", CC:PlanInstanceBosses(4444) == nil)
+	local away = CC:BossAbilities(3002)
+	check("picker, journal: the abilities read away from the instance", away and away[1] and away[1].name == "Hollow Wail"
+		and EJ_TIER == 3 and EJ_SELECTED == 1190, away and #away)
+	local eds = CC:PlanEditorBosses(1302)
+	check("picker, journal: the plan editor lists them for any difficulty", #eds == 3 and eds[1].id == 3001
+		and eds[1].anyDifficulty and eds[1].difficulty == nil and CC:PlanEditorDifficulty(eds[1]) == nil, #eds)
+	CC.planInstances = nil
+end
+
 ---------------------------------------------------------------- a client with no journal (TBC Anniversary and Forever aren't in Ketho's lists)
 dropJournal()
 -- first an instance the built-in boss list doesn't carry (Retail and MoP have none): the lockout's path
@@ -538,6 +587,58 @@ INSTANCE = { name = "Odd Keep", kind = "party", difficulty = 9, difficultyName =
 FireEvent("ZONE_CHANGED_NEW_AREA")
 list = CC:InstanceBosses()
 check("difficulty: none of its own, the lowest difficulty's", #list.bosses == 1 and list.bosses[1].encounter == 11)
+-- the plan editor's picker (no journal): CC.InstanceInfo's raids, then its dungeons, each by name; a picked
+-- instance's bosses for no difficulty: the every-difficulty rows, else the lowest difficulty's (run on every
+-- client: a journal client gets the list for this part)
+local INFO = CC.InstanceInfo
+if FLAVOR == "era" or FLAVOR == "tbc" or FLAVOR == "forever" then
+	local n = 0
+	for id in pairs(INFO) do if BUILTIN[id] then n = n + 1 end end
+	CC.planInstances = nil
+	local insts = CC:PlanInstances()
+	local order, lastRaid = true, nil
+	for i, inst in ipairs(insts) do
+		if i > 1 then
+			local p = insts[i - 1]
+			if (p.raid == inst.raid and p.name > inst.name) or (not p.raid and inst.raid) then order = false end
+		end
+		if inst.raid then lastRaid = i end
+	end
+	check("picker, list: every instance of this client's list, raids first, each by name", #insts == n and n > 20 and order
+		and insts[1].raid and not insts[#insts].raid, #insts)
+	check("picker, list: names and kinds from the game data", INFO[409].name == "Molten Core" and INFO[409].raid == true
+		and INFO[389].name == "Ragefire Chasm" and INFO[389].raid == nil)
+	OUT(string.format("  picker, list: %d raids, %d dungeons", lastRaid or 0, #insts - (lastRaid or 0)))
+else
+	CC.InstanceInfo = { [389] = { name = "Ragefire Chasm" }, [409] = { name = "Molten Core", raid = true } }
+	CC.InstanceBossList[409] = { { id = 663, name = "Lucifron" } }
+end
+CC.InstanceInfo[99001], CC.InstanceInfo[99002] = { name = "Test Keep" }, { name = "Odd Keep" }
+-- the client's own name where GetRealZoneText reads one for the map; one that answers with where we stand is not it
+local realZone = GetRealZoneText
+GetRealZoneText = function(id) if id == 389 then return "Flammenschlund" end return "Durotar" end
+CC.planInstances = nil
+local byID = {}
+for _, inst in ipairs(CC:PlanInstances()) do byID[inst.id] = inst end
+check("picker, list: the client's own name when it reads one, else the English one", byID[389].name == "Flammenschlund"
+	and byID[409].name == "Molten Core" and byID[99001].name == "Test Keep", byID[389].name .. " " .. byID[409].name)
+check("picker, list: a raid before a dungeon", (function()
+	local insts = CC:PlanInstances()
+	for i, inst in ipairs(insts) do if inst.id == 409 then return insts[1].raid end end
+end)())
+GetRealZoneText = realZone
+local pk = CC:PlanInstanceBosses(99001)
+check("picker, list: no difficulty, the every-difficulty rows", pk and pk.picked and #pk.bosses == 2 and pk.bosses[1].encounter == 1
+	and pk.bosses[2].encounter == 2 and not pk.bosses[2].killed, pk and #pk.bosses)
+pk = CC:PlanInstanceBosses(99002)
+check("picker, list: none for every difficulty, the lowest difficulty's", pk and #pk.bosses == 1 and pk.bosses[1].encounter == 11)
+pk = CC:PlanInstanceBosses(389)
+check("picker, list: a dungeon's bosses in the game's order, none marked killed", pk and #pk.bosses == 4
+	and pk.bosses[1].encounter == RFC[1].id and pk.bosses[4].encounter == RFC[4].id and not pk.bosses[1].killed, pk and #pk.bosses)
+check("picker, list: an instance not listed has no bosses", CC:PlanInstanceBosses(555555) == nil)
+CC.InstanceInfo[99001], CC.InstanceInfo[99002] = nil, nil
+if not (FLAVOR == "era" or FLAVOR == "tbc" or FLAVOR == "forever") then CC.InstanceInfo, CC.InstanceBossList[409] = INFO, nil end
+CC.planInstances = nil
 CC.InstanceBossList[99001], CC.InstanceBossList[99002] = nil, nil
 check("built-in list: no Lua errors", #ERRORS == errsList, ERRORS[errsList + 1])
 UnitExists, UnitName, SetPortraitTexture = unitExists2, unitName, nil

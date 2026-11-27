@@ -147,6 +147,16 @@ The board (for the group's leader and assists, or anyone not in a group: `/cdc l
 - **The undock button** (⧉, in its title row): docked, **Take off the edge** makes it loose, below the top edge; loose, **Put back on the edge** docks it again. A loose board moves anywhere by its title row; dropped near the top edge it docks there, centered.
 - The close button puts it away to its RAID LEAD tab on the top edge, and a click on the tab brings it back.
 
+### The plan editor
+
+Settings › Plans holds the plan editor (the board's **Edit plan** opens it too). On the left, pick where to plan, then a boss, then one of its plans.
+
+- **Where you are** (the start) lists the bosses of the dungeon or raid you are standing in, starting on the next one you haven't killed. Outside one, it lists the bosses CDC already knows from your plans and pulls.
+- **Plan a raid before you're there**: open the list at the top left and pick any raid or dungeon (raids first). Its bosses show in the game's order, wherever you are. A plan you make for one of them is for every difficulty, so when you walk in and pull that boss on Normal, Heroic or Mythic, it is the boss's plan. Make active and Share work as they do inside. CDC remembers your pick; while you stand in an instance, the editor opens on Where you are and keeps your pick for later.
+- **A boss nobody has pulled yet** has no casts to fill. Use **+ Add call** to put calls at a time into the fight (1:30) or on a boss timer's text. After your first pull with DBM or BigWigs, CDC knows the boss's casts and lists them.
+
+On Retail and MoP Classic the list is the Adventure Guide's current raids and dungeons. On Classic Era, TBC Anniversary and WoW: Forever it is the game's own list of raids and dungeons for that client; a raid the game data doesn't have yet shows once CDC updates its list.
+
 ### Test mode
 
 Test mode plays a made-up fight through CDC's windows so you can see them move and place them where you want them, solo or in a group, without waiting for a real pull.

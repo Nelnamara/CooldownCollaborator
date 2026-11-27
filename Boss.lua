@@ -5,6 +5,7 @@
 --   CC:BossAbilities(encounter)             the Adventure Guide's abilities of a boss, with their role marks
 --   CC:BossPortrait(encounter)              the Adventure Guide's picture of a boss
 --   CC:BossAttempts(encounter, difficulty, source)  pulls, wipes, kills from DBM, BigWigs or CDC's own count
+--   CC:PlanInstances(), CC:PlanInstanceBosses(id)   any raid or dungeon and its bosses (the plan editor's picker)
 -- A boss is the dungeon encounter ID ENCOUNTER_START gives (a plan's `boss`). The Encounter Journal ("EJ_*",
 -- C_EncounterJournal) is in Ketho's function lists for Retail, MoP Classic and Classic Era; TBC Anniversary and
 -- WoW: Forever aren't listed, so every call is looked up when it is made, guarded and in a pcall. Without a
@@ -222,7 +223,8 @@ end
 -- The rows of the built-in list (Data_<client>.lua, tools/gen-bosses.py) on this difficulty: the ones for every
 -- difficulty and the ones for this one, a row for this difficulty taking the place of an every-difficulty row
 -- of the same name; a difficulty with no rows of its own and none for every difficulty gets the lowest
--- difficulty's.
+-- difficulty's. No difficulty (a boss planned away from the instance, CC:PlanInstanceBosses): the rows for every
+-- difficulty, else the lowest difficulty's.
 local function BuiltinRows(inst)
     local all = type(CC.InstanceBossList) == "table" and inst.mapID and CC.InstanceBossList[inst.mapID]
     if type(all) ~= "table" then return nil end
@@ -339,6 +341,121 @@ function CC:UpdateNextBoss()
         self.nextBoss = { id = nb.encounter, difficulty = list.difficultyID, name = nb.name }
     end
     return self.nextBoss
+end
+
+-------------------------------------------------------------------------------
+-- Any raid or dungeon, for planning away from it (the plan editor's instance picker)
+-------------------------------------------------------------------------------
+
+-- The client's own name for an instance map (GetRealZoneText with its map ID), or nil. A client that ignores the
+-- map ID answers with the zone we stand in: that name counts only when we stand in that instance.
+local function ZoneName(mapID)
+    if type(GetRealZoneText) ~= "function" then return nil end
+    local name = PlainName(Try(GetRealZoneText, mapID))
+    if not name then return nil end
+    if name == PlainName(Try(GetRealZoneText)) then
+        local inst = CC:CurrentInstance()
+        if not (inst and inst.mapID == mapID) then return nil end
+    end
+    return name
+end
+
+-- No journal (Data_<client>.lua's CC.InstanceInfo and CC.InstanceBossList): the raids, then the dungeons, each
+-- by name (the client's own where it reads one, else the English one).
+local function ListInstances()
+    local out = {}
+    for mapID, info in pairs(CC.InstanceInfo) do
+        if type(mapID) == "number" and type(info) == "table" and type(info.name) == "string"
+            and type(CC.InstanceBossList) == "table" and type(CC.InstanceBossList[mapID]) == "table" then
+            out[#out + 1] = { id = mapID, mapID = mapID, name = ZoneName(mapID) or info.name, raid = info.raid == true }
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.raid ~= b.raid then return a.raid end
+        if a.name ~= b.name then return a.name < b.name end
+        return a.id < b.id
+    end)
+    return out
+end
+
+-- EJ_GetInstanceByIndex: journalInstanceID, name, ..., the 11th the game's map ID. The selected tier's raids, then
+-- its dungeons, in the journal's order.
+local function ReadJournalTier()
+    local out = {}
+    for _, raid in ipairs({ true, false }) do
+        for i = 1, 100 do
+            local rawID, name, _, _, _, _, _, _, _, _, mapID = EJ_GetInstanceByIndex(i, raid)
+            local id = Plain(rawID)
+            if not id or type(name) ~= "string" then break end
+            out[#out + 1] = { id = id, journal = id, name = name, raid = raid, mapID = Plain(mapID) }
+        end
+    end
+    return out
+end
+
+-- The journal's newest tier. Reading another tier means selecting it, which is the player's selection: never
+-- while the Adventure Guide is open, and the tier and instance it had are put back after.
+local function JournalInstances()
+    if type(EJ_GetNumTiers) ~= "function" or type(EJ_GetInstanceByIndex) ~= "function"
+        or type(EJ_GetCurrentTier) ~= "function" then return nil end
+    local tier, had = Plain(Try(EJ_GetNumTiers)), Plain(Try(EJ_GetCurrentTier))
+    if not (tier and tier > 0 and had) then return nil end
+    local hadInstance = SelectedJournalInstance()
+    if had ~= tier then
+        if JournalOpen() or type(EJ_SelectTier) ~= "function" or not pcall(EJ_SelectTier, tier) then return nil end
+    end
+    local ok, out = pcall(ReadJournalTier)
+    if had ~= tier then pcall(EJ_SelectTier, had) end
+    if hadInstance and type(EJ_SelectInstance) == "function" and SelectedJournalInstance() ~= hadInstance then
+        pcall(EJ_SelectInstance, hadInstance)
+    end
+    return ok and out or nil
+end
+
+-- The instances the plan editor can plan: { { id, name, raid, mapID, journal }, ... }, raids first; id is the map
+-- ID (no journal) or the journal's instance ID. Kept once read.
+function CC:PlanInstances()
+    if self.planInstances then return self.planInstances end
+    local list
+    if type(self.InstanceInfo) == "table" then
+        list = Try(ListInstances)
+    else
+        list = JournalInstances()
+    end
+    if list and #list > 0 then self.planInstances = list end
+    return list or {}
+end
+
+function CC:PlanInstanceInfo(id)
+    for _, inst in ipairs(id ~= nil and self:PlanInstances() or {}) do
+        if inst.id == id then return inst end
+    end
+    return nil
+end
+
+-- A picked instance's bosses in the game's order, for no difficulty (BuiltinRows: the every-difficulty rows,
+-- else the lowest difficulty's), none killed: { instanceName, mapID, journalInstance, picked = true, bosses =
+-- { { encounter, journal, name } } }, or nil. The journal's bosses fill CC.bossJournal, so CC:BossAbilities knows
+-- them away from the instance.
+local pickedCache = {}
+function CC:PlanInstanceBosses(id)
+    local inst = self:PlanInstanceInfo(id)
+    if not inst then return nil end
+    local bosses = pickedCache[id]
+    if not bosses then
+        if inst.journal then
+            bosses = type(EJ_GetEncounterInfoByIndex) == "function" and Try(ReadJournalBosses, inst.journal) or nil
+        else
+            bosses = Try(BuiltinBosses, { mapID = inst.mapID })
+        end
+        if not bosses or #bosses == 0 then return nil end
+        if inst.journal then pickedCache[id] = bosses end
+    end
+    for _, b in ipairs(bosses) do
+        b.killed = false
+        if b.encounter and b.journal then CC.bossJournal[b.encounter] = b.journal end
+    end
+    return { instanceName = inst.name, mapID = inst.mapID, journalInstance = inst.journal, picked = true, bosses = bosses }
 end
 
 -------------------------------------------------------------------------------

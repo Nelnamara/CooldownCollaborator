@@ -237,6 +237,8 @@ local DEFAULTS = {
     activePlan       = false,  -- the plan whose rows prompt (a plan shared by the leader becomes it)
     planLead         = 5,      -- seconds the prompt bar shows before a planned use
     planAutoSwap     = false,  -- a roster change swaps the active plan's calls of players not in the group (PlanRoster.lua)
+    -- planInstance: the plan editor's picked raid or dungeon (a map ID, or the journal's instance ID on Retail and
+    -- MoP); nil = Where you are. Account-wide, not in a profile; CC:CheckPlanInstance drops an unknown one.
     planBarX         = 0,
     planBarY         = 160,
 
@@ -365,6 +367,18 @@ function CC:CheckEdgeSettings(db)
     if type(board) == "table" and (type(board.along) ~= "number" or board.along ~= board.along) then board.along = nil end
 end
 
+-- The plan editor's saved instance pick (PlanEditor.lua): a whole positive number, and on a client with the
+-- built-in list (CC.InstanceInfo) one of its instances; anything else is nil (Where you are). A journal ID the
+-- journal no longer lists is dropped when the editor reads the list.
+function CC:CheckPlanInstance(db)
+    if type(db) ~= "table" or db.planInstance == nil then return end
+    local v = db.planInstance
+    if type(v) ~= "number" or v ~= v or v < 1 or v % 1 ~= 0
+        or (type(self.InstanceInfo) == "table" and self.InstanceInfo[v] == nil) then
+        db.planInstance = nil
+    end
+end
+
 function CC:Init()
     self:ComputeStartPlaces()   -- the dead list, externals, mana and burst windows start by this screen's size
     if not CooldownCollaboratorDB then
@@ -373,6 +387,7 @@ function CC:Init()
     self.db = CooldownCollaboratorDB
     self:FillDefaults(self.db, DEFAULTS)
     self:CheckEdgeSettings(self.db)
+    self:CheckPlanInstance(self.db)
     if self.TrimPulls then self:TrimPulls() end
     self:MoveOldPlaces()
     -- a saved guildSync that isn't exactly true (a stray 0, 1 or "false") is off, as its checkbox shows it

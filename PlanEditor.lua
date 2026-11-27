@@ -1,8 +1,15 @@
 -- The plan editor on Settings' Plans tab (the planner picks in docs/RAID_LEAD_VIEW.md; the engine is
--- PlanSuggest.lua). Left: the instance's bosses (Boss.lua's CC:InstanceBosses when there, starting on the next
--- one not killed; else the bosses CDC knows from saved plans, learned times and pulls, plus "No boss"), and
--- under them that boss's plans with New plan, Make active and Share. Main: one line per boss cast in fight
--- order (time, ability with its role marks, the call or an empty slot), then the calls on no cast by time, those
+-- PlanSuggest.lua). Left: the instance picker (the kit's dropdown: Where you are, then every raid and dungeon
+-- Boss.lua's CC:PlanInstances lists: Forever, Era and TBC from Data_<client>.lua's CC.InstanceInfo, Retail and MoP
+-- from the journal's newest tier; the pick saved as db.planInstance, nil = Where you are, and while you stand in
+-- an instance each open of the tab shows Where you are without changing the saved pick); then the bosses: Where
+-- you are, the instance's (Boss.lua's CC:InstanceBosses when there, starting on the next one not killed; else the
+-- bosses CDC knows from saved plans, learned times and pulls, plus "No boss"); a picked instance, its bosses in
+-- the game's order (CC:PlanInstanceBosses), none killed, starting on the first, their plans for any difficulty (so
+-- a plan made before the raid opens is active inside on every difficulty); and under them that boss's plans with
+-- New plan, Make active and Share. Main: one line per boss cast in fight order (time, ability with its role
+-- marks, the call or an empty slot; a boss with no casts known says calls go on a time), then the calls on no
+-- cast by time, those
 -- whose boss timer no pull has shown under "Needs a time". + Add call puts one 30 s after the last; a picked
 -- call hangs on a typed time, a learned cast (< >) or a typed boss timer's text, and takes any spell of the
 -- group. Clicking a slot offers three suggestions, more..., and Skip; filling one moves on to the next empty one. A
@@ -17,6 +24,7 @@ local LEFT_W, GAP = 128, 8
 local LINE_H, LINES = 18, 14
 local BOSS_BUTTONS, PLAN_BUTTONS = 12, 6
 local NOTE_LINES = 6            -- the lines the note's text box covers
+local PICK_H = 24               -- the instance picker over the boss list, and its gap
 local EDITOR_H = 452
 CC.PLAN_EDITOR_H = EDITOR_H
 
@@ -50,7 +58,9 @@ end
 -- instance list gives them: { id, name, killed, difficulty, none }.
 -- With Boss.lua's instance list: its bosses, starting on the first not killed ("No boss" after them only when a
 -- plan has none). Without it: the bosses of saved plans, learned times and kept pulls, and "No boss".
-function CC:PlanEditorBosses()
+-- pick: an instance from the picker (Boss.lua CC:PlanInstances' id), its bosses in the game's order for any
+-- difficulty (anyDifficulty), none killed, info.picked set; nil = Where you are.
+function CC:PlanEditorBosses(pick)
     local db = self.db or {}
     local list = {}
     local noBossPlan = false
@@ -58,20 +68,29 @@ function CC:PlanEditorBosses()
         if type(p) == "table" and not p.boss then noBossPlan = true end
     end
     local info = {}
-    if self.InstanceBosses then
+    local got
+    if pick ~= nil and self.PlanInstanceBosses then
+        local ok, res = pcall(self.PlanInstanceBosses, self, pick)
+        if ok and type(res) == "table" then got, info.picked = res, true end
+    end
+    if not got and self.InstanceBosses then
         -- Boss.lua: { instanceName, difficultyID, difficultyName, bosses = { { encounter, journal, name, killed } } },
         -- or a bare list of bosses
-        local ok, got = pcall(self.InstanceBosses, self)
-        got = ok and type(got) == "table" and got or {}
+        local ok, res = pcall(self.InstanceBosses, self)
+        got = ok and type(res) == "table" and res or nil
+    end
+    if got then
         local bosses = type(got.bosses) == "table" and got.bosses or got
         info.instanceName = type(got.instanceName) == "string" and got.instanceName or nil
-        info.difficultyName = type(got.difficultyName) == "string" and got.difficultyName or nil
-        local difficulty = tonumber(got.difficultyID)
+        info.difficultyName = not info.picked and type(got.difficultyName) == "string" and got.difficultyName or nil
+        local difficulty = not info.picked and tonumber(got.difficultyID) or nil
         for _, b in ipairs(bosses) do
             local id = type(b) == "table" and tonumber(b.encounter or b.id or b.encounterID)
             if id then
                 list[#list + 1] = { id = id, name = type(b.name) == "string" and b.name or string.format(L["Boss %d"], id),
-                    killed = (b.killed or b.defeated) and true or false, difficulty = tonumber(b.difficulty) or difficulty }
+                    killed = not info.picked and (b.killed or b.defeated) and true or false,
+                    difficulty = not info.picked and (tonumber(b.difficulty) or difficulty) or nil,
+                    anyDifficulty = info.picked or nil }
             end
         end
     end
@@ -113,10 +132,11 @@ function CC:PlanEditorBosses()
     return list, picked or 1, info
 end
 
--- The difficulty a boss's plans are made for: the instance list's, the boss being (or about to be) pulled,
--- the newest kept pull of it, else the learned difficulty with the most pulls; nil = any.
+-- The difficulty a boss's plans are made for: none for a boss of a picked instance; the instance list's, the
+-- boss being (or about to be) pulled, the newest kept pull of it, else the learned difficulty with the most
+-- pulls; nil = any.
 function CC:PlanEditorDifficulty(b)
-    if not (b and b.id) then return nil end
+    if not (b and b.id) or b.anyDifficulty then return nil end
     if b.difficulty then return b.difficulty end
     local soon = self.encounterNow or self.nextBoss
     if soon and soon.id == b.id and soon.difficulty then return soon.difficulty end
@@ -302,6 +322,13 @@ end
 
 local Editor = {}   -- the editor's methods, put on the frame when it is built
 
+-- Standing in a dungeon or raid (Boss.lua's list of it).
+local function InInstance()
+    if not CC.InstanceBosses then return false end
+    local ok, got = pcall(CC.InstanceBosses, CC)
+    return ok and type(got) == "table"
+end
+
 -- The part on the Plans tab: CC:BuildPlanEditor(parent, width) -> a frame EDITOR_H tall, with
 -- ed:Reload(next) (next: start on the next boss) and ed:Refresh().
 function CC:BuildPlanEditor(parent, width)
@@ -314,17 +341,30 @@ function CC:BuildPlanEditor(parent, width)
     ed.plan = { rows = {} }
     ed.slots = {}
 
-    -- left: bosses, then their plans
-    ed.bossHead = NewText(ed, "GameFontNormalSmall", 0, 0, LEFT_W)
+    -- left: the instance picker (the kit's dropdown: Where you are, then the raids and the dungeons), the bosses,
+    -- then their plans
+    ed.viewHere = InInstance()
+    ed.instanceDrop = CC:NewDropdown(ed, LEFT_W, function() return Editor.InstanceItems(ed) end,
+        function() return Editor.InstancePick(ed) or "here" end, function(v) ed:Do("instance", v) end)
+    ed.instanceDrop:SetPoint("TOPLEFT", ed, "TOPLEFT", 0, 0)
+    -- Where you are reads the instance's name while you stand in one (on purpose: this wraps the kit's own method)
+    local dropRefresh = ed.instanceDrop.Refresh
+    ---@diagnostic disable-next-line: duplicate-set-field
+    function ed.instanceDrop.Refresh(widget)
+        dropRefresh(widget)
+        if Editor.InstancePick(ed) == nil and ed.hereName then widget.text:SetText(ed.hereName) end
+    end
+    Tip(ed.instanceDrop, L["Plan for"], L["Where you are lists the bosses of the instance you stand in. Pick a raid or dungeon to plan its bosses from anywhere; those plans are for any difficulty."])
+    ed.bossHead = NewText(ed, "GameFontNormalSmall", 0, -PICK_H, LEFT_W)
     ed.bossHead:SetText(L["Bosses"])
     ed.bossButtons = {}
     for i = 1, BOSS_BUTTONS do
         local b = NewFlat(ed, ed, LEFT_W, 16, "GameFontHighlightSmall")
-        b:SetPoint("TOPLEFT", ed, "TOPLEFT", 0, -16 - (i - 1) * 16)
+        b:SetPoint("TOPLEFT", ed, "TOPLEFT", 0, -PICK_H - 16 - (i - 1) * 16)
         b.action, b.arg = "boss", i
         ed.bossButtons[i] = b
     end
-    local planY = -16 - BOSS_BUTTONS * 16 - 6
+    local planY = -PICK_H - 16 - BOSS_BUTTONS * 16 - 6
     ed.planHead = NewText(ed, "GameFontNormalSmall", 0, planY, LEFT_W)
     ed.planButtons = {}
     for i = 1, PLAN_BUTTONS do
@@ -385,6 +425,13 @@ function CC:BuildPlanEditor(parent, width)
     ed.list:SetScript("OnMouseWheel", function(_, delta) ed:Do("scroll", delta) end)
     ed.lines = {}
     for i = 1, LINES do ed.lines[i] = NewLine(ed, ed.list, i, mainW) end
+    -- a boss with no casts known (no learned times, no journal abilities): what to do instead
+    ed.noCasts = ed.list:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ed.noCasts:SetWidth(mainW - 8)
+    ed.noCasts:SetJustifyH("LEFT")
+    ed.noCasts:SetWordWrap(true)
+    ed.noCasts:SetText(L["No casts known for this boss yet. Add calls at a time into the fight; casts show here after a pull with DBM or BigWigs."])
+    ed.noCasts:Hide()
 
     -- the note's text box, over the list's first lines in that view
     ed.noteScroll = CC:NewScroll(ed)
@@ -472,12 +519,44 @@ function Editor:Boss() return self.bosses and self.bosses[self.bossIndex] or { n
 
 function Editor:Say(text) self.said = text end
 
+-- The instance shown: nil = Where you are (for this open while you stand in an instance, else the saved pick,
+-- db.planInstance).
+function Editor:InstancePick()
+    if self.viewHere then return nil end
+    return CC.db and CC.db.planInstance or nil
+end
+
+-- The picker's entries: Where you are, then the raids and the dungeons (Boss.lua CC:PlanInstances).
+function Editor:InstanceItems()
+    local items = { { "here", L["Where you are"] } }
+    for _, inst in ipairs(CC.PlanInstances and CC:PlanInstances() or {}) do
+        items[#items + 1] = { inst.id, inst.name }
+    end
+    return items
+end
+
+-- Settings opened on this tab, or the board's Edit plan: standing in an instance shows Where you are for this
+-- open (the saved pick stays).
+function Editor:Opened(nextBoss)
+    self.viewHere = InInstance()
+    self:Reload(nextBoss)
+end
+
 -- The bosses again (and the group's cooldowns). The boss and the plan being made stay while the boss is still
--- listed, unless `nextBoss` asks for the next boss.
+-- listed in the same instance pick, unless `nextBoss` asks for the next boss.
 function Editor:Reload(nextBoss)
-    local list, picked, info = CC:PlanEditorBosses()
+    local pick = self:InstancePick()
+    -- a saved pick the list no longer has (a journal tier moved on) is Where you are
+    if pick ~= nil and CC.PlanInstances and #CC:PlanInstances() > 0 and not CC:PlanInstanceInfo(pick) then
+        CC.db.planInstance, pick = nil, nil
+    end
+    local list, picked, info = CC:PlanEditorBosses(pick)
     self.bosses, self.nextIndex, self.instanceInfo = list, picked, info or {}
-    self.fromInstance = CC.InstanceBosses ~= nil and list[1] ~= nil and not list[1].none
+    self.fromInstance = not self.instanceInfo.picked and CC.InstanceBosses ~= nil and list[1] ~= nil and not list[1].none
+    self.hereName = not self.instanceInfo.picked and self.instanceInfo.instanceName or nil
+    local shown = pick or "here"
+    if self.pickShown ~= shown then nextBoss = true end
+    self.pickShown = shown
     self.pool = CC:RaidCooldownPool()
     local at
     for i, b in ipairs(list) do
@@ -893,7 +972,13 @@ function Editor:BottomAction(i)
 end
 
 function Editor:Do(action, arg)
-    if action == "boss" then
+    if action == "instance" then
+        -- a pick in the picker is saved (Where you are: nil) and shows from now on
+        CC.db.planInstance = arg ~= "here" and arg or nil
+        self.viewHere = false
+        self:Reload(true)
+        return
+    elseif action == "boss" then
         if self.bosses[arg] then self:SelectBoss(arg) end
         return
     elseif action == "plan" then
@@ -987,8 +1072,13 @@ end
 function Editor:DrawLeft()
     local b = self:Boss()
     local info = self.instanceInfo or {}
-    self.bossHead:SetText(info.instanceName and (info.instanceName .. (info.difficultyName and (", " .. info.difficultyName) or ""))
-        or L["Bosses"])
+    self.instanceDrop:Refresh()
+    if info.picked then
+        self.bossHead:SetText(L["Bosses, any difficulty"])
+    else
+        self.bossHead:SetText(info.instanceName and (info.instanceName .. (info.difficultyName and (", " .. info.difficultyName) or ""))
+            or L["Bosses"])
+    end
     for i, btn in ipairs(self.bossButtons) do
         local boss = self.bosses[i]
         btn:SetShown(boss ~= nil)
@@ -1020,6 +1110,7 @@ end
 
 function Editor:DrawInfo()
     local b = self:Boss()
+    self.castsKnown = nil
     if b.none then
         self.info:SetText(L["Plans with no boss: calls at a time into the fight or on a boss timer's text."])
         return
@@ -1029,6 +1120,7 @@ function Editor:DrawInfo()
     for _, s in ipairs(self.slots) do
         if s.waits then waits = waits + 1 elseif not s.pull then casts = casts + 1 end
     end
+    self.castsKnown = casts + waits
     local pulls = known and known.pulls or 0
     if casts > 0 then
         self.info:SetText(string.format(pulls == 1 and L["%s: %d casts from %d pull."] or L["%s: %d casts from %d pulls."],
@@ -1306,6 +1398,14 @@ function Editor:Refresh()
         line.lock.arg, line.clear.arg, line.undo.arg = i - first, i - first, i - first
         if it then self:DrawLine(line, it, late) else line:Hide() end
     end
+    -- no casts known: the line under the list's lines saying calls go on a time, while there is room for it
+    local drawn = math.max(0, math.min(#items - self.offset, shown))
+    local noCasts = mode == "rows" and self.castsKnown == 0 and drawn < LINES - 1
+    self.noCasts:SetShown(noCasts)
+    if noCasts then
+        self.noCasts:ClearAllPoints()
+        self.noCasts:SetPoint("TOPLEFT", self.list, "TOPLEFT", 4, -drawn * LINE_H - 6)
+    end
 
     self.hint = nil
     local footer = ""
@@ -1365,7 +1465,7 @@ local function OpenNow()
     local ed = CC.planEditor
     if ed then
         if ed.showTab then ed.showTab() end
-        ed:Reload(true)
+        ed:Opened(true)
     end
 end
 

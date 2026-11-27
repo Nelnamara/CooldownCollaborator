@@ -9,8 +9,9 @@ The builds are cdtl3-dev's (tools/spell-list-check/builds.json, beside this repo
 folder's cache/<build>/ (git-ignored), as its check.js does. Per client: every DungeonEncounter row whose map
 (Map.InstanceType 1 = 5-player dungeon, 2 = raid) is an instance, keyed by its MapID (GetInstanceInfo's 8th
 return), in OrderIndex order: { id = DungeonEncounter.ID (ENCOUNTER_START's ID), name = Name_lang, difficulty =
-DifficultyID when it isn't 0 (0 = every difficulty) }. The block between the "boss list begin" and "boss list
-end" comments of each Data file is replaced; nothing else in the file is touched.
+DifficultyID when it isn't 0 (0 = every difficulty) }; and, for the plan editor's instance picker, CC.InstanceInfo[map
+ID] = { name = Map.MapName_lang, raid = true when Map.InstanceType is 2 }. The block between the "boss list begin" and
+"boss list end" comments of each Data file is replaced; nothing else in the file is touched.
 MoP Classic has the journal (its build has JournalEncounter), so it gets no list; Retail neither.
 """
 import csv
@@ -82,6 +83,13 @@ def block(client, build, offline, refresh):
             extra = (", difficulty = %d" % diff) if diff else ""
             lines.append("        { id = %d, name = %s%s }," % (int(e["ID"]), lua_string(e["Name_lang"]), extra))
         lines.append("    },")
+    lines.append("}")
+    lines.append("-- Each of those instances' English name (Map.MapName_lang) and raid = true for a raid (Map.InstanceType 2): the plan")
+    lines.append("-- editor's instance picker (PlanEditor.lua, Boss.lua CC:PlanInstances).")
+    lines.append("CC.InstanceInfo = {")
+    for mid in sorted(by_map):
+        raid = ", raid = true" if maps[mid]["InstanceType"] == "2" else ""
+        lines.append("    [%d] = { name = %s%s }," % (mid, lua_string(maps[mid]["MapName_lang"]), raid))
     lines.append("}")
     lines.append(END)
     return "\n".join(lines) + "\n", len(by_map), sum(len(v) for v in by_map.values())

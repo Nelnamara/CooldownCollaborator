@@ -2041,7 +2041,7 @@ function CC:OpenOptions()
     editor.showTab = function() ShowPage(5) end
     CC.planEditor = editor
     Track(function() editor:Reload() end)
-    planScroll:HookScript("OnShow", function() editor:Reload() end)
+    planScroll:HookScript("OnShow", function() editor:Opened() end)
     editor:Reload(true)
     y = y - CC.PLAN_EDITOR_H - 8
     -- roster changes (PlanRoster.lua): off, the Before the pull checklist counts the calls that have nobody

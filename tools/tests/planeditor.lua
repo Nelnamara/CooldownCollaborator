@@ -373,6 +373,129 @@ local callsBefore = #ed.plan.rows
 ed:Do("add")
 check("  and calls can still go on it, by time", #ed.plan.rows == callsBefore + 1 and #ERRORS == 0, #ed.plan.rows)
 
+---------------------------------------------------------------- the instance picker: plan any raid or dungeon from anywhere
+-- Forever, Era and TBC: Data_<client>.lua's CC.InstanceInfo (Ragefire Chasm is on all three). Retail and MoP: the
+-- journal's newest tier; this harness has no journal, so it gets the functions every journal client has.
+local listClient = type(CC.InstanceInfo) == "table"
+local PICK, PICK_BOSSES
+if listClient then
+	PICK = 389
+	PICK_BOSSES = {}
+	for _, r in ipairs(CC.InstanceBossList[389]) do if r.difficulty == nil then PICK_BOSSES[#PICK_BOSSES + 1] = r end end
+else
+	EJ_TIER, EJ_SELECTED = 2, 77
+	local TIER = { raid = { { 501, "Spire of Tests", 2901 } }, party = { { 502, "Cellar of Tests", 2902 } } }
+	local BOSSES = { [501] = { { "Warden One", 4101, 4001 }, { "Warden Two", 4102, 4002 } }, [502] = { { "Rat King", 4103, 4003 } } }
+	function EJ_GetNumTiers() return 5 end
+	function EJ_GetCurrentTier() return EJ_TIER end
+	function EJ_SelectTier(t) EJ_TIER, EJ_SELECTED = t, nil end
+	function EJ_GetInstanceByIndex(i, raid)
+		local e = EJ_TIER == 5 and TIER[raid and "raid" or "party"][i]
+		if e then return e[1], e[2], "", 0, 0, 0, 0, 0, "link", true, e[3], 0, raid end
+	end
+	function EJ_GetEncounterInfoByIndex(i, instance)
+		local b = BOSSES[instance] and BOSSES[instance][i]
+		if b then return b[1], "", b[2], 0, "link", instance, b[3], 0 end
+	end
+	function EJ_SelectInstance(id) EJ_SELECTED = id end
+	function EJ_GetInstanceInfo(id)
+		id = id or EJ_SELECTED
+		if id then return "Instance " .. id, "", 0, 0, 0, 0, 0, "|Hjournal:0:" .. id .. ":14|h[Instance]|h", true, 0, 0, true end
+	end
+	CC.planInstances = nil
+	PICK, PICK_BOSSES = 501, { { id = 4001, name = "Warden One" }, { id = 4002, name = "Warden Two" } }
+end
+db.planInstance = nil
+ed:Opened(true)
+local items = ed:InstanceItems()
+local nRaids, inOrder = 0, true
+for i = 2, #items do
+	local inst = CC:PlanInstanceInfo(items[i][1])
+	if inst and inst.raid then nRaids = nRaids + 1; if i > 2 and not CC:PlanInstanceInfo(items[i - 1][1]).raid then inOrder = false end end
+end
+local want = 1
+if listClient then
+	for id in pairs(CC.InstanceInfo) do if CC.InstanceBossList[id] then want = want + 1 end end
+else
+	want = 3
+end
+check("picker: Where you are, then every raid and dungeon, raids first", items[1][1] == "here" and items[1][2] == "Where you are"
+	and #items == want and nRaids > 0 and inOrder and CC:PlanInstanceInfo(items[2][1]).raid, #items)
+if not listClient then
+	check("picker: the journal's tier and instance put back after reading", EJ_TIER == 2 and EJ_SELECTED == 77,
+		tostring(EJ_TIER) .. " " .. tostring(EJ_SELECTED))
+end
+check("picker: Where you are is today's list, the button reads the instance's name", ed:InstancePick() == nil
+	and ed:Boss().id == 2732 and ed.instanceDrop.text:GetText() == "Ragefire Chasm" and ed.bossHead:GetText() == "Ragefire Chasm, Normal",
+	ed.instanceDrop.text:GetText())
+check("picker: it sits over the boss list, the editor's height unchanged", ed.instanceDrop:GetWidth() == 128
+	and CC.PLAN_EDITOR_H == 452 and ed:GetHeight() == 452)
+ed:Do("instance", PICK)
+local names = {}
+for _, b in ipairs(ed.bosses) do names[#names + 1] = b.name end
+check("picking one: its bosses in the game's order, none killed, the first picked, No boss after (a plan has none)",
+	#ed.bosses == #PICK_BOSSES + 1 and ed.bosses[1].id == PICK_BOSSES[1].id
+	and ed.bosses[#PICK_BOSSES].name == PICK_BOSSES[#PICK_BOSSES].name and not ed.bosses[1].killed and ed.bossIndex == 1
+	and ed.bosses[#ed.bosses].none, table.concat(names, ","))
+check("  saved as the pick, the button reads its name, the bosses for any difficulty", db.planInstance == PICK
+	and ed.instanceDrop.text:GetText() == CC:PlanInstanceInfo(PICK).name and ed.bossHead:GetText() == "Bosses, any difficulty"
+	and ed.difficulty == nil and ed.plan.boss == PICK_BOSSES[1].id and ed.plan.difficulty == nil, ed.instanceDrop.text:GetText())
+check("  no killed or next marks", not ed.bossButtons[1].text:GetText():find("killed", 1, true)
+	and not ed.bossButtons[1].text:GetText():find("next", 1, true))
+-- no casts known (no learned times, no journal abilities): the line says calls go on a time
+check("no casts known: one dim line under the list", ed.noCasts:IsShown() and ed.noCasts:GetText()
+	== "No casts known for this boss yet. Add calls at a time into the fight; casts show here after a pull with DBM or BigWigs.")
+-- a plan made here is for the boss and no difficulty, so it is the active one inside on any difficulty
+ed:Do("add")
+ed.nameBox:SetText("Before the raid")
+ed:Do("active")
+local away = db.plans["Before the raid"]
+check("a plan made away: the boss, no difficulty, active for boss:any", away and away.boss == PICK_BOSSES[1].id
+	and away.difficulty == nil and #away.rows == 1 and db.activePlans[CC:PlanKey(PICK_BOSSES[1].id, nil)] == "Before the raid")
+CC.encounterNow = nil
+CC.nextBoss = { id = PICK_BOSSES[1].id, difficulty = 16 }
+check("  inside on Mythic it is the active plan", CC:ActivePlanName() == "Before the raid"
+	and CC:ActivePlanName(PICK_BOSSES[1].id, 14) == "Before the raid", tostring(CC:ActivePlanName()))
+check("  Share sends it the same way", (function()
+	local n = #SENT
+	ed:Do("share")
+	RunTimers(); Advance(5)
+	for i = n + 1, #SENT do if SENT[i].msg:match("^P:2:") then return true end end
+end)())
+CC.nextBoss = { id = 2732, difficulty = 1, name = "Oggleflint" }
+CC:LearnBossTimes(PICK_BOSSES[1].id, nil, { ["Molten Spray"] = { 20, 50 } })
+ed:Reload()
+check("  casts learned (from any pull on no difficulty): the line goes", not ed.noCasts:IsShown())
+-- in an instance, the board's Edit plan and opening the Plans tab show Where you are; the saved pick stays
+CC.optionsFrame:Hide()
+CC:OpenPlanEditor()
+check("in an instance, Edit plan opens on Where you are, the pick kept", ed:InstancePick() == nil and ed:Boss().id == 2732
+	and db.planInstance == PICK and ed.instanceDrop.text:GetText() == "Ragefire Chasm", ed:Boss().name)
+CC.optionsFrame:Hide()
+CC.optionsFrame:Show()
+check("  and so does opening Settings on the Plans tab", ed:InstancePick() == nil and ed:Boss().id == 2732)
+local inside = CC.InstanceBosses
+CC.InstanceBosses = function() return nil end
+CC.nextBoss = nil
+CC.optionsFrame:Hide()
+CC:OpenPlanEditor()
+check("out of an instance, the saved pick shows", ed:InstancePick() == PICK and ed:Boss().id == PICK_BOSSES[1].id
+	and ed.name == "Before the raid", tostring(ed.name))
+ed:Do("instance", "here")
+check("picking Where you are: saved as nil, today's list (the bosses CDC knows)", db.planInstance == nil and ed:InstancePick() == nil
+	and ed.instanceDrop.text:GetText() == "Where you are" and ed.bossHead:GetText() == "Bosses", ed.bossHead:GetText())
+-- a saved pick the list doesn't have is Where you are
+db.planInstance = 987654
+ed:Reload()
+check("a saved pick the list lacks: dropped, Where you are", db.planInstance == nil and ed:InstancePick() == nil)
+CC.InstanceBosses = inside
+if not listClient then
+	EJ_GetNumTiers, EJ_GetCurrentTier, EJ_SelectTier, EJ_GetInstanceByIndex = nil, nil, nil, nil
+	EJ_GetEncounterInfoByIndex, EJ_SelectInstance, EJ_GetInstanceInfo = nil, nil, nil
+	CC.planInstances = nil
+end
+check("the picker: no Lua errors", #ERRORS == 0, ERRORS[1])
+
 -- no game template or game chrome: every control is the CDC kit's or drawn by PlanEditor.lua
 local made, realCreate = {}, CreateFrame
 CreateFrame = function(otype, name, parent, template)

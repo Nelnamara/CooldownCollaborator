@@ -263,5 +263,27 @@ check("test mode: toggle starts it (Party), a bad size is Party", CC:ToggleTestM
 CC:StopTestMode()
 check("test mode: stopped", not CC:TestModeOn())
 
+---------------------------------------------------------------- the plan editor's instance pick (db.planInstance)
+check("plan instance: not in DEFAULTS or a profile, an upgrade leaves it nil", CC.DEFAULTS.planInstance == nil
+	and not inProfile.planInstance and db.planInstance == nil)
+local function Checked(v)
+	local t = { planInstance = v }
+	CC:CheckPlanInstance(t)
+	return t.planInstance
+end
+check("plan instance: a bad value is nil (Where you are)", Checked("Molten Core") == nil and Checked(0) == nil
+	and Checked(-3) == nil and Checked(1.5) == nil and Checked(0 / 0) == nil and Checked({}) == nil)
+if type(CC.InstanceInfo) == "table" then
+	check("plan instance: a known instance is kept, one this client's list lacks is nil", Checked(389) == 389
+		and Checked(987654) == nil)
+else
+	check("plan instance: a journal instance ID is kept (the editor drops it if the journal stops listing it)",
+		Checked(1302) == 1302)
+end
+db.planInstance = 389
+CC:ApplyProfile({})
+check("plan instance: a profile leaves it alone", db.planInstance == 389)
+db.planInstance = nil
+
 check("no Lua errors", #ERRORS == 0, ERRORS[1])
 OUT(string.format("RESULT schema %s %s: checks %d, fails %d, lua errors %d", HARNESS_TOCFILE, FLAVOR, checks, fails, #ERRORS))
