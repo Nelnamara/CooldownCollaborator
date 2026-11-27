@@ -428,6 +428,13 @@ pf:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 400, -300)   -- moved in Edit Mode: 
 check("pinned: Edit Mode moves PartyFrame, the look-alikes follow", TopLeftIs(frames, pf))
 CC.TestModeStep()
 check("pinned: still there after a step", PinnedTo(pf))
+pf:SetScale(1.5)   -- Edit Mode's Frame Size
+CC.TestModeStep()
+check("pinned: the party frames' Frame Size scales the look-alikes", math.abs(frames:GetScale() - 1.5) < 0.01
+	and frames.pinnedTo == pf, frames:GetScale())
+pf:SetScale(1)
+CC.TestModeStep()
+check("pinned: back to 1", math.abs(frames:GetScale() - 1) < 0.01)
 -- raid-style party frames: Edit Mode draws CompactPartyFrame instead
 local RAID_STYLE = true
 local SETTINGS = { [4] = { [15] = 90, [16] = 40 }, [5] = { [15] = 98, [16] = 44 } }

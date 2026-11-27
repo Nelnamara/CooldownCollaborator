@@ -990,9 +990,13 @@ local function PlaceFrames(holder, kind, gameFrame)
     holder:ClearAllPoints()
     if gameFrame and pcall(holder.SetPoint, holder, "TOPLEFT", gameFrame, "TOPLEFT", 0, 0) then
         holder.pinnedTo = gameFrame
+        -- the game frame's size too (Edit Mode's Frame Size scales PartyFrame): its scale against UIParent's
+        local ok, s = pcall(function() return gameFrame:GetEffectiveScale() / UIParent:GetEffectiveScale() end)
+        holder:SetScale((ok and type(s) == "number" and s > 0.2 and s < 5) and s or 1)
         return
     end
     holder:ClearAllPoints()
+    holder:SetScale(1)
     holder.pinnedTo = nil
     local x, y = FallbackSpot(kind)
     holder:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x, -y)
