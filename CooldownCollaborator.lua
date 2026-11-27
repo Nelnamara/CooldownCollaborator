@@ -381,6 +381,8 @@ end
 
 function CC:Init()
     self:ComputeStartPlaces()   -- the dead list, externals, mana and burst windows start by this screen's size
+    -- no save yet: a first install (WhatsNew.lua: the tour, not the What's New window)
+    self.freshInstall = not CooldownCollaboratorDB
     if not CooldownCollaboratorDB then
         CooldownCollaboratorDB = CopyTable(DEFAULTS)
     end
@@ -1379,6 +1381,9 @@ SlashCmdList["COOLDOWNCOLLABORATOR"] = function(msg)
         CC:ShowReport()
     elseif cmd == "tour" then
         CC:StartTour(true)
+    elseif cmd == "whatsnew" then
+        -- the What's New window (WhatsNew.lua): what changed and the changelog; opening it marks nothing
+        CC:ShowWhatsNew()
     elseif cmd == "test" then
         -- test mode (TestMode.lua): a made-up fight through the windows, nothing sent; again stops it
         CC:ToggleTestMode()
