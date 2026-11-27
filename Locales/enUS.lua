@@ -738,7 +738,6 @@ L["Plans with no boss: calls at a time into the fight or on a boss timer's text.
 L["%s: %d casts from %d pull."] = true
 L["%s: %d casts from %d pulls."] = true
 L["%s: abilities from the Adventure Guide. No pulls yet, so no times: CDC notes the boss mod's bars on your first pull."] = true
-L["%s: no casts known yet."] = true
 L["Needs a time"] = true
 L["on a boss timer no pull has shown yet"] = true
 L["waits for a pull"] = true
@@ -849,6 +848,7 @@ L["Tick Party Frames or Raid Frames there to see the game's own samples (your na
 L["Stop"] = true
 L["Close Edit Mode"] = true
 L["Test mode sample"] = true
+L["Group %d"] = true
 L["Edit Mode can't open in a fight."] = true
 L["The game can't open Edit Mode just now."] = true
 L["Test mode is on, so nothing was sent."] = true
