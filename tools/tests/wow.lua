@@ -740,6 +740,11 @@ local ATLAS_SIZES = {
 	["raidframe-hp-bg-white"] = { 32, 32, all = true },
 	["_RaidFrame-Resource-Fill"] = { 16, 6, all = true },
 	["_RaidFrame-Resource-Background"] = { 16, 6, all = true },
+	["options_frame_child"] = { 28, 26, all = true },
+	-- the raid frames' role icons: every client but Era
+	["UI-LFG-RoleIcon-Tank-Micro-GroupFinder"] = { 21, 21, tbc = true, mop = true, forever = true, retail = true },
+	["UI-LFG-RoleIcon-Healer-Micro-GroupFinder"] = { 21, 21, tbc = true, mop = true, forever = true, retail = true },
+	["UI-LFG-RoleIcon-DPS-Micro-GroupFinder"] = { 21, 21, tbc = true, mop = true, forever = true, retail = true },
 }
 C_Texture = {
 	GetAtlasInfo = function(atlas)
@@ -748,6 +753,9 @@ C_Texture = {
 		return nil
 	end,
 }
+-- C_CVar.GetCVar (every client): the value as a string, nil for a CVar the client lacks; STUB_CVARS holds the set ones
+STUB_CVARS = {}
+C_CVar = { GetCVar = function(name) return STUB_CVARS[name] end }
 C_UnitAuras = {}
 if RETAILAPI then
 	-- aura data is secret here: reading it by index is a bug, so it throws

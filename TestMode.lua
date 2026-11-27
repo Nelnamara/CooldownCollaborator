@@ -11,8 +11,8 @@
 --   used at their times and counting down (main panel, timeline, lanes, strips), Torvald dead at 18 (Dead
 --   list, the red badges), Lunastra's Rebirth at 24 (Battle Rez to 0 ready), Torvald back at 26, Brightmane's
 --   ask at 30, the kill at 40, then over again. Party: 5 (the player as "you" in the look board's Seraphine
---   slot + Brakka, Lunastra, Brightmane, Torvald); Raid: 20 (RAIDORDER; Quill also dies at 31, as on the
---   board). Spells are CDC's own spell IDs on this client's data (Data_*.lua): a spell the client has no row
+--   slot + Brakka, Lunastra, Brightmane, Torvald; the party frame look-alikes show the four others); Raid: 20
+--   (RAIDORDER; Quill also dies at 31, as on the board). Spells are CDC's own spell IDs on this client's data (Data_*.lua): a spell the client has no row
 --   for is left out (no Bloodlust on Era or Forever), and a class the client lacks plays a class it has.
 -- - It is built on the tour's sample path (Tour.lua): CC.sample = { test = true, ... } holds the made-up
 --   world, every window's refresh (and the panel's, the board's, the timelines', the boss part's own tick)
@@ -27,11 +27,14 @@
 --   the clock · Edit Mode (only where EditModeManagerFrame and CanEnterEditMode exist) · Stop.
 -- - The look-alikes (9 C): CDC-drawn frames with the game's own art and layout (the game's templates are secure
 --   unit buttons, so none is created): the modern party frames on Forever and Retail, the Classic party frames on
---   Era, TBC and MoP (5), the compact raid frames on every client (4 x 5, at Edit Mode's raid frame size); with
---   raid-style party frames on, the party's 5 in the raid look. The made-up group, labeled "Test mode sample",
---   health wobbling, the dead grey and "Dead". Pinned (TOPLEFT to TOPLEFT) to the frame Edit Mode moves, shown or
---   hidden: PartyFrame, CompactPartyFrame (raid-style party frames), CompactRaidFrameContainer, so they sit
---   wherever the player put theirs; only on a client without that frame, the game's default spot beside the raid
+--   Era, TBC and MoP (the four others: the game's party frames never show the player), the compact raid frames on
+--   every client (20 in 4 groups, laid out as Edit Mode's Groups setting says, at its raid frame size, with its
+--   border, power bar, class color and name settings); with raid-style party frames on, the player and the four
+--   in the raid look under the "Party" title. The made-up group, labeled "Test mode sample", health wobbling, the
+--   dead grey and "Dead". Placed the way the game places its own frame (PartyFrame, CompactRaidFrameContainer):
+--   out of its default spot, Edit Mode's saved anchor (systemInfo.anchorInfo: the same point and offsets, so a
+--   TOPRIGHT anchor grows to the left as the game's does), the holder sized as the game's content; in the default
+--   spot, the frame's own live point; only on a client without that frame, the game's default spot beside the raid
 --   frame manager. Drawn only while the game shows none of its own party or raid frames with real people (solo,
 --   or the player's frames hidden); while any are shown none is drawn (the real ones show where the frames sit).
 --   A kind also hides while Edit Mode shows the game's own samples of it (ArePartyFramesForcedShown /
@@ -551,9 +554,10 @@ end
 -- The look-alikes of the game's party and raid frames (9 C)
 -------------------------------------------------------------------------------
 
--- The game's own art and layout (wow-ui-source; the art checked on all five clients against wago.tools'
--- UiTextureAtlasMember / ManifestInterfaceData), drawn with plain frames, textures and status bars: the game's
--- templates are secure unit buttons, so none is created.
+-- The game's own art and layout (Forever's UI source, Blizzard_UnitFrame / Blizzard_CompactRaidFrames /
+-- Blizzard_EditMode; the art checked on all five clients against wago.tools' UiTextureAtlasMember /
+-- ManifestInterfaceData), drawn with plain frames, textures and status bars: the game's templates are secure unit
+-- buttons, so none is created.
 -- - Party, the modern look (Forever, Retail: Mainline/PartyFrameTemplates.xml PartyMemberFrameTemplate): 120 x 53,
 --   portrait 37 at 7, -6 in CircleMask, the art UI-HUD-UnitFrame-Party-PortraitOn (120 x 49) at 1, -2, the name
 --   (GameFontNormalSmall, 57 x 12) at 46, -6, health 70 x 10 at 45, -19 (...-Party-PortraitOn-Bar-Health), power
@@ -562,20 +566,39 @@ end
 --   black 0.5 back 72 x 20 at 45, -11, the art Interface\TargetingFrame\UI-PartyFrame (128 x 64) at 0, -2, the
 --   name's bottom left at 50, 43, health and power 70 x 8 at 47, -12 and 47, -21 on UI-StatusBar (green, the
 --   power's color).
--- - Both: members 10 apart (Shared/PartyFrame.xml's spacing); a dead member's portrait greyed (0.35) and "Dead"
---   on the empty health bar, one at 20% or less red (PartyMemberHealthCheck); the player's own portrait
---   (SetPortraitTexture), the others' class circles (UI-Classes-Circles).
--- - Raid (every client: Shared/CompactUnitFrame.xml, DefaultCompactUnitFrameSetup): 72 x 36, or the size set in
---   Edit Mode; the back raidframe-hp-bg-white, health inset 1 (RaidFrame-Hp-Fill, class colored), the power bar
---   8 tall under it (_RaidFrame-Resource-Fill on _RaidFrame-Resource-Background), the name (GameFontHighlightSmall)
---   at 4, -3, "Dead" (GameFontDisable) a third up from the bottom. Members touch (CompactRaidGroup.xml); one
---   column of 5 a group; under a group title's 14 where the game keeps one (raid-style party frames, separate
---   raid groups).
+-- - Both: the four OTHER members (Shared/PartyFrame.lua: MAX_PARTY_MEMBERS 4, party1..4; the game's party frames
+--   never show the player), 10 apart (Shared/PartyFrame.xml's spacing, bottomPadding 2); a dead member's portrait
+--   greyed (0.35) and "Dead" on the empty health bar, one at 20% or less red (PartyMemberHealthCheck); the
+--   others' class circles (UI-Classes-Circles).
+-- - The raid look (Shared/CompactUnitFrame.xml and .lua DefaultCompactUnitFrameSetup, every client): Edit Mode's
+--   Frame Width / Height (GetRaidFrameWidth / Height: no smaller than 72 x 36); the back raidframe-hp-bg-white in
+--   the health back color; health inset 1 (RaidFrame-Hp-Fill) in the class color with the Class Colors option
+--   (CVar raidFramesDisplayClassColor), else the health color (raidFramesHealthBarColor); the power bar 8 tall
+--   under it (_RaidFrame-Resource-Fill on _RaidFrame-Resource-Background) only with Display Power Bars
+--   (raidFramesDisplayPowerBars, raidFramesDisplayOnlyHealerPowerBars: healers only), 2 below the health with
+--   Display Border; the role icon 17 tall (UI-LFG-RoleIcon-<role>-Micro-GroupFinder, GetMicroIconForRole) and the
+--   name (GameFontHighlightSmall) placed by the Aura Organization type (CompactUnitFrameLayoutTemplates); "Dead"
+--   (GameFontDisable, scaled with the frame) a third up from the bottom.
+-- - Raid-style party frames (Shared/CompactPartyFrame.lua and .xml): the player and the four, the player first
+--   (CRFSort_Group) or as Sort Players By says, under the "Party" title, in PartyFrame 2 in from its left.
+-- - The raid (Blizzard_CompactRaidFrames, EditModeManager.lua UpdateRaidContainerFlow): Separate Groups
+--   (Vertical) each group a column of 5 under its "Group N" title, groups side by side; (Horizontal) each group a
+--   row under its title, groups stacked; Combine Groups one flow of all 20 with Row Size per column (Vertical) or
+--   row (Horizontal), sorted by Sort Players By. A separate group with Display Border is 8 wider and 2 taller (4
+--   wider in a row), its border options_frame_child from 2 outside its first member to 2 (3 down) outside its last
+--   (Shared/CompactRaidGroup.lua CompactRaidGroup_UpdateLayout).
 local PARTY_GAP = 10
+local PARTY_PAD_BOTTOM = 2         -- PartyFrame's bottomPadding (Shared/PartyFrame.xml)
 local MODERN = { w = 120, h = 53 }
 local CLASSIC = { w = 128, h = 53 }
 local RAID_W, RAID_H = 72, 36      -- NATIVE_UNIT_FRAME_WIDTH / HEIGHT
-local GROUP_TITLE = 14             -- CompactRaidGroupTemplate's title row
+local GROUP_TITLE = 14             -- CompactRaidGroupTemplate's title button (50 x 14)
+local POWER_H = 8                  -- powerBarUsedHeight
+local ROLE_SIZE = 17               -- the role icon (CompactUnitFrame.xml)
+local GROUP_BORDER = "options_frame_child"
+local ROLE_ATLAS = { TANK = "UI-LFG-RoleIcon-Tank-Micro-GroupFinder", HEALER = "UI-LFG-RoleIcon-Healer-Micro-GroupFinder",
+    DAMAGER = "UI-LFG-RoleIcon-DPS-Micro-GroupFinder" }
+local ROLE_ORDER = { TANK = 3, HEALER = 4, DAMAGER = 5, NONE = 6 }   -- CRFSort_Role's roleValues
 local DEFAULT_X, DEFAULT_Y = 30, 160   -- the look board's spot, when the game's frames give none
 local CIRCLES = "Interface\\TargetingFrame\\UI-Classes-Circles"
 -- CLASS_ICON_TCOORDS as FrameXML has it, for a client that somehow lacks the global
@@ -607,13 +630,29 @@ local function PowerOf(p)
     return POWER[token or "MANA"]
 end
 
--- Does this client ship the modern party frame art? (C_Texture.GetAtlasInfo where it answers, else the API set)
-local function ModernParty()
+-- Does this client ship this atlas? (C_Texture.GetAtlasInfo; nil where it can't say)
+local function HasAtlas(atlas)
     if type(C_Texture) == "table" and type(C_Texture.GetAtlasInfo) == "function" then
-        local ok, info = pcall(C_Texture.GetAtlasInfo, "UI-HUD-UnitFrame-Party-PortraitOn")
+        local ok, info = pcall(C_Texture.GetAtlasInfo, atlas)
         if ok then return info ~= nil end
     end
+    return nil
+end
+
+-- Does this client ship the modern party frame art? (the atlas where the client can say, else the API set)
+local function ModernParty()
+    local has = HasAtlas("UI-HUD-UnitFrame-Party-PortraitOn")
+    if has ~= nil then return has end
     return CC.retailAPI == true
+end
+
+-- the role icon's atlas on this client, or nil (Era has no ...-Micro-GroupFinder atlases: no icon there)
+local roleAtlasKnown = {}
+local function RoleAtlas(role)
+    local atlas = ROLE_ATLAS[role]
+    if not atlas then return nil end
+    if roleAtlasKnown[atlas] == nil then roleAtlasKnown[atlas] = HasAtlas(atlas) == true end
+    return roleAtlasKnown[atlas] and atlas or nil
 end
 
 local function Fontish(name)
@@ -703,42 +742,39 @@ local function NewRaidFrame(holder)
     f.background = f:CreateTexture(nil, "BACKGROUND")
     f.background:SetAtlas("raidframe-hp-bg-white")
     f.background:SetAllPoints(f)
-    -- the back's tint: the game's own color where the client has it
-    local r, g, b = 0.1, 0.1, 0.1
-    local bg = _G["COMPACT_UNIT_FRAME_FRIENDLY_HEALTH_COLOR_BG"]
-    if type(bg) == "table" and type(bg.GetRGB) == "function" then
-        local ok, cr, cg, cb = pcall(bg.GetRGB, bg)
-        if ok and type(cr) == "number" then r, g, b = cr, cg, cb end
-    end
-    f.background:SetVertexColor(r, g, b)
     f.health = NewBar(f, "RaidFrame-Hp-Fill")
-    f.health:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
-    f.health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 9)
     f.power = NewBar(f, "_RaidFrame-Resource-Fill")
-    f.power:SetPoint("TOPLEFT", f.health, "BOTTOMLEFT", 0, 0)
-    f.power:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
     f.powerBack = f.power:CreateTexture(nil, "BACKGROUND", nil, 2)
     f.powerBack:SetAtlas("_RaidFrame-Resource-Background")
     f.powerBack:SetAllPoints(f.power)
     f.overlay = CreateFrame("Frame", nil, f)
     f.overlay:SetAllPoints(f)
     f.overlay:SetFrameLevel((f:GetFrameLevel() or 1) + 3)
+    f.role = f.overlay:CreateTexture(nil, "ARTWORK")
+    f.role:SetSize(1, ROLE_SIZE)
+    f.role:Hide()
     f.name = f.overlay:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    f.name:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -3)
-    f.name:SetPoint("TOPRIGHT", f, "TOPRIGHT", -3, -3)
-    f.name:SetJustifyH("LEFT")
     f.name:SetWordWrap(false)
     f.dead = f.overlay:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     f.dead:SetText(L["Dead"])
+    -- the dead text's own size, scaled with the frame (ScaleFontString)
+    local ok, face, size, flags = pcall(f.dead.GetFont, f.dead)
+    if ok and type(face) == "string" and type(size) == "number" then f.deadFont = { face, size, flags } end
     return f
 end
 
--- a raid-look frame at its size: the dead text a third up, as DefaultCompactUnitFrameSetup has it
-local function SizeRaidFrame(f, w, h)
-    f:SetSize(w, h)
-    f.dead:ClearAllPoints()
-    f.dead:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 3, h / 3 - 2)
-    f.dead:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, h / 3 - 2)
+-- A group's title and border (CompactRaidGroupTemplate): CDC's plain frame
+local function NewRaidGroup(holder)
+    local g = CreateFrame("Frame", nil, holder)
+    g.title = g:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    g.title:SetSize(50, GROUP_TITLE)
+    g.border = CreateFrame("Frame", nil, holder)
+    g.border.tex = g.border:CreateTexture(nil, "ARTWORK")
+    g.border.tex:SetAtlas(GROUP_BORDER)
+    g.border.tex:SetAllPoints(g.border)
+    g:Hide()
+    g.border:Hide()
+    return g
 end
 
 function CC:BuildTestFrames()
@@ -749,18 +785,24 @@ function CC:BuildTestFrames()
     holder:SetClampedToScreen(true)
     local modern = ModernParty()
     local look = modern and MODERN or CLASSIC
-    holder:SetSize(look.w, 5 * look.h + 4 * PARTY_GAP)
+    holder:SetSize(look.w, 4 * look.h + 3 * PARTY_GAP + PARTY_PAD_BOTTOM)
     holder.label = holder:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     holder.label:SetPoint("BOTTOMLEFT", holder, "TOPLEFT", 0, 4)
     holder.label:SetText(L["Test mode sample"])
     holder.look = modern and "modern" or "classic"
-    holder.party, holder.raid = {}, {}
-    for i = 1, 5 do
+    holder.party, holder.raid, holder.groups = {}, {}, {}
+    for i = 1, 4 do
         local f = NewPartyFrame(holder, modern)
         f:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, -(i - 1) * (look.h + PARTY_GAP))
         holder.party[i] = f
     end
     for i = 1, 20 do holder.raid[i] = NewRaidFrame(holder) end
+    -- the group borders over the members' bars, under their names
+    local level = (holder.raid[1]:GetFrameLevel() or 1) + 2
+    for g = 1, 4 do
+        holder.groups[g] = NewRaidGroup(holder)
+        holder.groups[g].border:SetFrameLevel(level)
+    end
     holder:Hide()
     self.testFrames = holder
     return holder
@@ -781,45 +823,220 @@ local function RaidStyleParty()
 end
 CC.TestRaidStyleParty = RaidStyleParty
 
--- The frame Edit Mode moves for this kind, and the look the game draws in it: "party" (PartyFrame), "compact"
--- (raid-style party frames: CompactPartyFrame) or "raid" (CompactRaidFrameContainer). The frame is nil where the
--- client has none.
+-- Edit Mode's saved anchor for a frame out of its default spot, as EditModeSystemMixin:ApplySystemAnchor applies it
+-- (Shared/EditModeSystemTemplates.lua): systemInfo.anchorInfo (and anchorInfo2), the offsets divided by the
+-- frame's own scale. nil in the default spot, without systemInfo, or on any error. Read only.
+local function SavedAnchor(frame)
+    if type(frame) ~= "table" then return nil end
+    local ok, points = pcall(function()
+        local info = frame.systemInfo
+        if type(info) ~= "table" or type(info.anchorInfo) ~= "table" then return nil end
+        if type(frame.IsInDefaultPosition) ~= "function" or frame:IsInDefaultPosition() then return nil end
+        local scale = frame:GetScale()
+        if type(scale) ~= "number" or scale <= 0 then scale = 1 end
+        local out = {}
+        for _, a in ipairs({ info.anchorInfo, info.anchorInfo2 }) do
+            local rel = a.relativeTo
+            if type(rel) == "string" then rel = _G[rel] end
+            if type(a.point) ~= "string" or type(rel) ~= "table" then return nil end
+            out[#out + 1] = { a.point, rel, a.relativePoint or a.point, (tonumber(a.offsetX) or 0) / scale,
+                (tonumber(a.offsetY) or 0) / scale }
+        end
+        return out
+    end)
+    if ok and type(points) == "table" and #points > 0 then return points end
+    return nil
+end
+
+-- Does Edit Mode keep this frame's place (it has systemInfo)? Read only.
+local function HasSystemInfo(frame)
+    if type(frame) ~= "table" then return false end
+    local ok, has = pcall(function() return type(frame.systemInfo) == "table" end)
+    return ok and has == true
+end
+
+-- The frame's first live point (in the default spot the game's own anchor, e.g. TOPLEFT to the raid frame
+-- manager's TOPRIGHT), its relative frame the parent when it has none. Only the first: a second would size the
+-- look-alikes by the game frame's rect, which solo is not to be trusted. Read only.
+local function LivePoint(frame)
+    if type(frame) ~= "table" then return nil end
+    local ok, points = pcall(function()
+        local n = frame:GetNumPoints()
+        if type(n) ~= "number" or n < 1 then return nil end
+        local point, rel, relPoint, x, y = frame:GetPoint(1)
+        if type(point) ~= "string" then return nil end
+        rel = rel or frame:GetParent() or UIParent
+        return { { point, rel, relPoint or point, tonumber(x) or 0, tonumber(y) or 0 } }
+    end)
+    if ok and type(points) == "table" then return points end
+    return nil
+end
+
+-- The frame Edit Mode moves for this kind, the look the game draws in it, and where the drawn frames sit in it:
+-- "party" (PartyFrame), "compact" (raid-style party frames: CompactPartyFrame, a child laid out inside PartyFrame
+-- (Shared/CompactPartyFrame.lua), so PartyFrame where Edit Mode keeps its place, else CompactPartyFrame itself) or
+-- "raid" (CompactRaidFrameContainer). The frame is nil where the client has none. inset: true when the frame is
+-- PartyFrame holding CompactPartyFrame (its paddings, PartyFrame.lua UpdatePaddingAndLayout).
 local function GameFrameFor(kind)
     if kind == "raid" then
         local f = _G["CompactRaidFrameContainer"]
-        return type(f) == "table" and f or nil, "raid"
+        return type(f) == "table" and f or nil, "raid", false
     end
+    local pf = _G["PartyFrame"]
     if RaidStyleParty() then
+        if HasSystemInfo(pf) then return pf, "compact", true end
         local f = _G["CompactPartyFrame"]
-        return type(f) == "table" and f or nil, "compact"
+        return type(f) == "table" and f or nil, "compact", false
     end
-    local f = _G["PartyFrame"]
-    return type(f) == "table" and f or nil, "party"
+    return type(pf) == "table" and pf or nil, "party", false
+end
+
+-- Edit Mode's value for a unit frame setting (index "Party" or "Raid", the setting's Enum name), or nil where the
+-- client has no Edit Mode or it can't say. Read only, inside a pcall.
+local function EditModeSetting(index, setting)
+    local emf = _G["EditModeManagerFrame"]
+    if not (type(emf) == "table" and type(emf.GetSettingValue) == "function") then return nil end
+    local ok, v = pcall(function()
+        return emf:GetSettingValue(Enum.EditModeSystem.UnitFrame, Enum.EditModeUnitFrameSystemIndices[index],
+            Enum.EditModeUnitFrameSetting[setting])
+    end)
+    if ok and type(v) == "number" then return v end
+    return nil
+end
+
+-- An enum's values as the client has them, else (missing, or not one value per name) the ones Forever's
+-- Blizzard_APIDocumentation lists. defaults: { name = value }
+local function EnumValues(enum, defaults)
+    local out, seen = {}, {}
+    for key in pairs(defaults) do
+        local ok, v = pcall(function() return Enum[enum][key] end)
+        if not (ok and type(v) == "number") or seen[v] then return defaults end
+        out[key], seen[v] = v, true
+    end
+    return out
+end
+
+local function CVar(name)
+    local ok, v = pcall(function()
+        if type(C_CVar) == "table" and type(C_CVar.GetCVar) == "function" then return C_CVar.GetCVar(name) end
+        return nil
+    end)
+    if ok and type(v) == "string" then return v end
+    return nil
+end
+
+-- a CVar as the game's CVarCallbackRegistry:GetCVarValueBool reads it; the default where the client lacks it
+local function CVarOn(name, default)
+    local v = CVar(name)
+    if v == nil then return default end
+    return v == "1"
+end
+
+-- a color CVar's "AARRGGBB" (ColorMixin:GenerateHexColor) or "RRGGBB" as r, g, b
+local function HexRGB(s)
+    if type(s) ~= "string" then return nil end
+    local hex = s:match("^%x%x(%x%x%x%x%x%x)$") or s:match("^(%x%x%x%x%x%x)$")
+    if not hex then return nil end
+    return { tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255 }
+end
+
+-- one of the game's color globals (a ColorMixin) as r, g, b
+local function GameRGB(name)
+    local c = _G[name]
+    if type(c) ~= "table" or type(c.GetRGB) ~= "function" then return nil end
+    local ok, r, g, b = pcall(c.GetRGB, c)
+    if ok and type(r) == "number" then return { r, g, b } end
+    return nil
 end
 
 -- The raid look's size: Edit Mode's width and height for that frame (no smaller than the game's 72 x 36, as
--- GetRaidFrameWidth / Height have it), else 72 x 36. index: "Raid" or "Party". Read only, inside a pcall.
+-- GetRaidFrameWidth / Height have it), else 72 x 36. index: "Raid" or "Party".
 local function RaidSize(index)
-    local emf = _G["EditModeManagerFrame"]
-    if not (type(emf) == "table" and type(emf.GetSettingValue) == "function") then return RAID_W, RAID_H end
-    local ok, w, h = pcall(function()
-        local sys = Enum.EditModeSystem.UnitFrame
-        local idx = Enum.EditModeUnitFrameSystemIndices[index]
-        local set = Enum.EditModeUnitFrameSetting
-        return emf:GetSettingValue(sys, idx, set.FrameWidth), emf:GetSettingValue(sys, idx, set.FrameHeight)
-    end)
-    if not ok then return RAID_W, RAID_H end
-    w = (type(w) == "number" and w >= RAID_W) and w or RAID_W
-    h = (type(h) == "number" and h >= RAID_H) and h or RAID_H
+    local w, h = EditModeSetting(index, "FrameWidth"), EditModeSetting(index, "FrameHeight")
+    w = (w and w >= RAID_W) and w or RAID_W
+    h = (h and h >= RAID_H) and h or RAID_H
     return w, h
 end
 
--- Separate raid groups in Edit Mode (each group under its title)? Read only.
-local function SeparateGroups()
+-- How the raid's groups are drawn (Enum.RaidGroupDisplayType): Edit Mode's setting, else its own
+-- ShouldRaidFrameShowSeparateGroups, else (no Edit Mode) one flow of columns of 5 (the old look).
+local function RaidGroupDisplay(D)
+    local v = EditModeSetting("Raid", "RaidGroupDisplayType")
+    if v then return v end
     local emf = _G["EditModeManagerFrame"]
-    if not (type(emf) == "table" and type(emf.ShouldRaidFrameShowSeparateGroups) == "function") then return false end
-    local ok, on = pcall(emf.ShouldRaidFrameShowSeparateGroups, emf)
-    return ok and on == true
+    if type(emf) == "table" and type(emf.ShouldRaidFrameShowSeparateGroups) == "function" then
+        local ok, on = pcall(emf.ShouldRaidFrameShowSeparateGroups, emf)
+        if ok then return on == true and D.SeparateGroupsVertical or D.CombineGroupsVertical end
+    end
+    return D.CombineGroupsVertical
+end
+
+-- Everything the game reads to draw its raid-look frames for this index ("Raid" or "Party"), read only.
+local function RaidLook(index)
+    local D = EnumValues("RaidGroupDisplayType", { SeparateGroupsVertical = 0, SeparateGroupsHorizontal = 1,
+        CombineGroupsVertical = 2, CombineGroupsHorizontal = 3 })
+    local A = EnumValues("RaidAuraOrganizationType", { Legacy = 0, BuffsTopDebuffsBottom = 1, BuffsRightDebuffsLeft = 2 })
+    local S = EnumValues("SortPlayersBy", { Role = 0, Group = 1, Alphabetical = 2 })
+    local look = { index = index }
+    look.w, look.h = RaidSize(index)
+    look.border = EditModeSetting(index, "DisplayBorder") == 1
+    local aura = EditModeSetting(index, "AuraOrganizationType")
+    look.aura = (aura and aura > 0) and aura or A.Legacy
+    look.auraTop, look.auraRight = A.BuffsTopDebuffsBottom, A.BuffsRightDebuffsLeft
+    look.power = CVarOn("raidFramesDisplayPowerBars", true)
+    look.healerPower = CVarOn("raidFramesDisplayOnlyHealerPowerBars", false)
+    look.classColors = CVarOn("raidFramesDisplayClassColor", true)
+    look.healthRGB = HexRGB(CVar("raidFramesHealthBarColor")) or GameRGB("COMPACT_UNIT_FRAME_FRIENDLY_HEALTH_COLOR")
+        or { 0, 1, 0 }
+    look.bgRGB = HexRGB(CVar("raidFramesHealthBarColorBG")) or GameRGB("COMPACT_UNIT_FRAME_FRIENDLY_HEALTH_COLOR_BG")
+        or { 0.1, 0.1, 0.1 }
+    local display
+    if index == "Raid" then
+        display = RaidGroupDisplay(D)
+        local rows = EditModeSetting("Raid", "RowSize")
+        look.rowSize = (rows and rows >= 1) and math.floor(rows) or 5
+    else
+        display = EditModeSetting("Party", "UseHorizontalGroups") == 1 and D.SeparateGroupsHorizontal
+            or D.SeparateGroupsVertical
+    end
+    look.separate = display == D.SeparateGroupsVertical or display == D.SeparateGroupsHorizontal
+    look.horizontal = display == D.SeparateGroupsHorizontal or display == D.CombineGroupsHorizontal
+    look.display = display
+    look.sort = EditModeSetting(index, "SortPlayersBy") or S.Group
+    look.sortRole, look.sortName = S.Role, S.Alphabetical
+    look.key = table.concat({ index, look.w, look.h, tostring(look.border), look.aura, tostring(look.power),
+        tostring(look.healerPower), display, look.rowSize or 0, look.sort }, ":")
+    return look
+end
+
+-- The made-up people in the order the game would show them: Sort Players By (CRFSort_Role: tanks, healers,
+-- damage, then by name; CRFSort_Alphabetical; CRFSort_Group: the raid's order, in a party the player first)
+local function Sorted(people, look, raid)
+    local list = {}
+    for i, p in ipairs(people) do list[i] = p end
+    if look.sort == look.sortRole or look.sort == look.sortName then
+        local byRole = look.sort == look.sortRole
+        table.sort(list, function(a, b)
+            if byRole then
+                local ra, rb = ROLE_ORDER[a.role] or 6, ROLE_ORDER[b.role] or 6
+                if ra ~= rb then return ra < rb end
+            end
+            if a.short ~= b.short then return a.short < b.short end
+            return a.index < b.index
+        end)
+    elseif not raid then
+        table.sort(list, function(a, b)
+            if a.you ~= b.you then return a.you == true end
+            return a.index < b.index
+        end)
+    end
+    return list
+end
+
+local function GroupTitle(n)
+    if n == 0 then return type(_G["PARTY"]) == "string" and _G["PARTY"] or L["Party"] end
+    local fmt = type(_G["GROUP_NUMBER"]) == "string" and _G["GROUP_NUMBER"] or L["Group %d"]
+    return string.format(fmt, n)
 end
 
 -- A frame's top left in UIParent units (y down from the screen's top), when the game can say.
@@ -857,10 +1074,16 @@ local function FallbackSpot(kind)
     return x, y
 end
 
--- Where the look-alikes of this kind sit (UIParent units, y down): the game's own frame's top left (the
--- look-alikes are pinned to it), else the fallback spot.
+-- Where the look-alikes of this kind sit (UIParent units, y down): their own top left while they show as this
+-- kind, else the game's own frame's top left, else the fallback spot.
 function CC:TestFramesSpot(kind)
-    local frame = GameFrameFor(kind == "raid" and "raid" or "party")
+    kind = kind == "raid" and "raid" or "party"
+    local holder = self.testFrames
+    if holder and holder:IsShown() and holder.kind == kind then
+        local x, y = TopLeftOf(holder)
+        if x then return x, y end
+    end
+    local frame = GameFrameFor(kind)
     if frame then
         local x, y = TopLeftOf(frame)
         if x then return x, y end
@@ -868,31 +1091,164 @@ function CC:TestFramesSpot(kind)
     return FallbackSpot(kind)
 end
 
--- The look-alikes for a kind and look: the frames shown, sized and stacked; the holder sized round them.
-local function LayoutFrames(holder, style)
-    local key
-    if style == "party" then
-        key = "party"
+-- A raid-look frame laid out as DefaultCompactUnitFrameSetup does for its size, the border setting, the power bar
+-- settings and the person's role, and the Aura Organization type's name and role places
+-- (CompactUnitFrameLayoutTemplates). Done again only when one of them changes.
+local function SetUpRaidFrame(f, look, role)
+    local roleAtlas = RoleAtlas(role)
+    local showPower = look.power and (not look.healerPower or role == "HEALER")
+    local key = look.key .. ":" .. tostring(role) .. ":" .. tostring(roleAtlas)
+    if f.setupKey == key then return end
+    f.setupKey = key
+    local w, h = look.w, look.h
+    f:SetSize(w, h)
+    local used = showPower and POWER_H or 0
+    f.health:ClearAllPoints()
+    f.health:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
+    f.health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1 + used)
+    f.power:ClearAllPoints()
+    if showPower then
+        f.power:SetPoint("TOPLEFT", f.health, "BOTTOMLEFT", 0, look.border and -2 or 0)
+        f.power:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
+    end
+    f.power:SetShown(showPower)
+    f.showPower = showPower
+    -- the role icon: 17 tall, as wide while shown, 1 wide while hidden (UnitFrameUtil UpdateUnitFrameRoleIcon)
+    local roleW = roleAtlas and ROLE_SIZE or 1
+    f.role:ClearAllPoints()
+    f.role:SetSize(roleW, ROLE_SIZE)
+    if roleAtlas then f.role:SetAtlas(roleAtlas) end
+    f.role:SetShown(roleAtlas ~= nil)
+    f.roleAtlas = roleAtlas
+    f.name:ClearAllPoints()
+    if look.aura == look.auraRight then
+        f.role:SetPoint("TOPRIGHT", f, "TOPRIGHT", -3, -2)
+        f.name:SetPoint("TOPLEFT", f, "TOPLEFT", roleW + 3, -3)
+        f.name:SetPoint("TOPRIGHT", f, "TOPRIGHT", -roleW - 3, -3)
+        f.name:SetJustifyH("CENTER")
+    elseif look.aura == look.auraTop then
+        f.role:SetPoint("TOPLEFT", f, "TOPLEFT", 3, -2)
+        f.name:SetPoint("CENTER", f, "CENTER", 0, 0)
+        f.name:SetJustifyH("CENTER")
     else
-        local w, h = RaidSize(style == "compact" and "Party" or "Raid")
-        local top = (style == "compact" or SeparateGroups()) and GROUP_TITLE or 0
-        key = style .. ":" .. w .. "x" .. h .. ":" .. top
-        if holder.layout ~= key then
-            for i, f in ipairs(holder.raid) do
-                local g, r = math.floor((i - 1) / 5), (i - 1) % 5
-                SizeRaidFrame(f, w, h)
-                f:ClearAllPoints()
-                f:SetPoint("TOPLEFT", holder, "TOPLEFT", g * w, -(top + r * h))
-            end
-            local groups = style == "compact" and 1 or 4
-            holder:SetSize(groups * w, top + 5 * h)
+        f.role:SetPoint("TOPLEFT", f, "TOPLEFT", 3, -2)
+        f.name:SetPoint("TOPLEFT", f.role, "TOPRIGHT", 0, -1)
+        f.name:SetPoint("TOPRIGHT", f, "TOPRIGHT", -3, -3)
+        f.name:SetJustifyH("LEFT")
+    end
+    -- "Dead" a third up, its font scaled with the frame (componentScale)
+    local scale = math.min(h / RAID_H, w / RAID_W)
+    if f.deadFont then
+        pcall(f.dead.SetFont, f.dead, f.deadFont[1], f.deadFont[2] * scale, f.deadFont[3])
+        f.dead:SetHeight(f.deadFont[2] * scale)
+    end
+    f.dead:ClearAllPoints()
+    f.dead:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 3, h / 3 - 2)
+    f.dead:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, h / 3 - 2)
+end
+
+-- A group's place in the holder (x, y down) and the members' places, as CompactRaidGroup_UpdateLayout lays it out
+local function PlaceGroup(holder, g, n, x, y, look, members, first)
+    local w, h = look.w, look.h
+    local gw, gh
+    g:ClearAllPoints()
+    g.title:ClearAllPoints()
+    if look.horizontal then
+        gw, gh = 5 * w + (look.border and 4 or 0), GROUP_TITLE + h
+        g.title:SetPoint("TOPLEFT", g, "TOPLEFT", 0, 0)
+        for i = 1, members do
+            local f = holder.raid[first + i - 1]
+            f:ClearAllPoints()
+            f:SetPoint("TOPLEFT", holder, "TOPLEFT", x + (i - 1) * w, -(y + GROUP_TITLE))
+        end
+    else
+        gw, gh = w + (look.border and 8 or 0), GROUP_TITLE + 5 * h + (look.border and 2 or 0)
+        g.title:SetPoint("TOP", g, "TOP", 0, 0)
+        for i = 1, members do
+            local f = holder.raid[first + i - 1]
+            f:ClearAllPoints()
+            f:SetPoint("TOPLEFT", holder, "TOPLEFT", x + (gw - w) / 2, -(y + GROUP_TITLE + (i - 1) * h))
         end
     end
-    if key == "party" and holder.layout ~= key then
-        local look = holder.party[1].look == "modern" and MODERN or CLASSIC
-        holder:SetSize(look.w, 5 * look.h + 4 * PARTY_GAP)
+    g:SetPoint("TOPLEFT", holder, "TOPLEFT", x, -y)
+    g:SetSize(gw, gh)
+    g.title:SetText(GroupTitle(n))
+    g:Show()
+    g.border:ClearAllPoints()
+    if look.border and members > 0 then
+        g.border:SetPoint("TOPLEFT", holder.raid[first], "TOPLEFT", -2, 2)
+        g.border:SetPoint("BOTTOMRIGHT", holder.raid[first + members - 1], "BOTTOMRIGHT", 2, -3)
+        g.border:Show()
+    else
+        g.border:Hide()
     end
+    return gw, gh
+end
+
+-- The look-alikes for a kind and look: the frames shown, sized and placed, the holder sized round them exactly as
+-- the game's frame would be (so an anchor on its right or bottom grows the way the game's does). holder.order is
+-- who is in each raid-look frame.
+local function LayoutFrames(holder, style, people, inset)
+    if style == "party" then
+        for _, g in ipairs(holder.groups) do g:Hide(); g.border:Hide() end
+        if holder.layout ~= "party" then
+            local look = holder.party[1].look == "modern" and MODERN or CLASSIC
+            holder:SetSize(look.w, 4 * look.h + 3 * PARTY_GAP + PARTY_PAD_BOTTOM)
+        end
+        holder.layout = "party"
+        holder.raidLook = nil
+        return
+    end
+    local look = RaidLook(style == "compact" and "Party" or "Raid")
+    holder.raidLook = look
+    local key = style .. ":" .. look.key .. ":" .. tostring(inset) .. ":" .. tostring(people) .. ":" .. #people
+    if holder.layout == key then return end
     holder.layout = key
+    for _, g in ipairs(holder.groups) do g:Hide(); g.border:Hide() end
+    -- PartyFrame's paddings round CompactPartyFrame (PartyFrame.lua UpdatePaddingAndLayout)
+    local left, right, bottom = 0, 0, 0
+    if inset then
+        left, right, bottom = 2, 2, PARTY_PAD_BOTTOM
+        if look.horizontal and look.border then left, right = 6, 0 end
+    end
+    local order, cw, ch = {}, 0, 0
+    if style == "compact" then
+        order = Sorted(people, look, false)
+        cw, ch = PlaceGroup(holder, holder.groups[1], 0, left, 0, look, #order, 1)
+    elseif look.separate then
+        -- the raid's groups of 5 in the raid's order, each under its title, side by side or stacked
+        for i, p in ipairs(people) do order[i] = p end
+        local x, y = 0, 0
+        for n = 1, math.ceil(#order / 5) do
+            local members = math.min(5, #order - (n - 1) * 5)
+            local gw, gh = PlaceGroup(holder, holder.groups[n], n, x, y, look, members, (n - 1) * 5 + 1)
+            if look.horizontal then
+                y = y + gh
+                cw = math.max(cw, gw)
+                ch = y
+            else
+                x = x + gw
+                cw = x
+                ch = math.max(ch, gh)
+            end
+        end
+    else
+        -- combined: one flow, Row Size a column (vertical) or a row (horizontal)
+        order = Sorted(people, look, true)
+        local rows = look.rowSize or 5
+        for i = 1, #order do
+            local line, at = math.floor((i - 1) / rows), (i - 1) % rows
+            local col, row = line, at
+            if look.horizontal then col, row = at, line end
+            local f = holder.raid[i]
+            f:ClearAllPoints()
+            f:SetPoint("TOPLEFT", holder, "TOPLEFT", col * look.w, -row * look.h)
+            cw = math.max(cw, (col + 1) * look.w)
+            ch = math.max(ch, (row + 1) * look.h)
+        end
+    end
+    holder.order = order
+    holder:SetSize(left + cw + right, ch + bottom)
 end
 
 -- how full the made-up power bars are: rage and runic power low, the rest high
@@ -945,14 +1301,24 @@ local function PaintParty(f, p, d)
     f.isDead = dead
 end
 
-local function PaintRaid(f, p, d)
+-- CompactUnitFrame_UpdateHealthColor / UpdateStatusText for a player: the class color (or the health color), the
+-- back's color, "Dead" while dead
+local function PaintRaid(f, p, d, look)
+    SetUpRaidFrame(f, look, p.role)
     local dead = d.sampleDead[p.name] == true
     local hp = dead and 0 or (d.health[p.name] or 100)
-    f.health:SetStatusBarColor(ClassRGB(p.class))
+    if look.classColors then
+        f.health:SetStatusBarColor(ClassRGB(p.class))
+    else
+        f.health:SetStatusBarColor(look.healthRGB[1], look.healthRGB[2], look.healthRGB[3])
+    end
+    f.background:SetVertexColor(look.bgRGB[1], look.bgRGB[2], look.bgRGB[3])
     f.health:SetValue(hp)
-    local pw = PowerOf(p)
-    f.power:SetStatusBarColor(pw[1], pw[2], pw[3])
-    f.power:SetValue(dead and 0 or PowerFill(pw))
+    if f.showPower then
+        local pw = PowerOf(p)
+        f.power:SetStatusBarColor(pw[1], pw[2], pw[3])
+        f.power:SetValue(dead and 0 or PowerFill(pw))
+    end
     f.name:SetText(p.short)
     f.dead:SetShown(dead)
     f.isDead = dead
@@ -983,21 +1349,45 @@ local function GameGroupFramesShown()
 end
 CC.TestGameGroupFramesShown = GameGroupFramesShown
 
--- The holder's place: its top left pinned to the game's own frame's top left, shown or hidden (the frame Edit
--- Mode moves, so the look-alikes sit wherever the player put theirs; anchoring CDC's plain frame to it changes
--- nothing of the game's), else at the fallback spot.
+local function AnchorTo(holder, points)
+    holder:ClearAllPoints()
+    for _, p in ipairs(points) do
+        if not pcall(holder.SetPoint, holder, p[1], p[2], p[3], p[4], p[5]) then
+            holder:ClearAllPoints()
+            return false
+        end
+    end
+    return true
+end
+
+-- The holder's place, the way the game places its own frame (anchoring CDC's plain frame to the game's changes
+-- nothing of the game's): out of its default spot, Edit Mode's saved anchor (the same point, relative frame,
+-- relative point and offsets: a TOPRIGHT or BOTTOM anchor grows the way the game's frames do); in its default
+-- spot or without systemInfo, the frame's own live point; else pinned TOPLEFT to its TOPLEFT; else the fallback
+-- spot. Scaled as the game frame is against UIParent (Edit Mode's Frame Size). holder.placedBy says which.
 local function PlaceFrames(holder, kind, gameFrame)
     holder:ClearAllPoints()
-    if gameFrame and pcall(holder.SetPoint, holder, "TOPLEFT", gameFrame, "TOPLEFT", 0, 0) then
-        holder.pinnedTo = gameFrame
-        -- the game frame's size too (Edit Mode's Frame Size scales PartyFrame): its scale against UIParent's
+    if gameFrame then
         local ok, s = pcall(function() return gameFrame:GetEffectiveScale() / UIParent:GetEffectiveScale() end)
         holder:SetScale((ok and type(s) == "number" and s > 0.2 and s < 5) and s or 1)
-        return
+        local saved = SavedAnchor(gameFrame)
+        if saved and AnchorTo(holder, saved) then
+            holder.pinnedTo, holder.placedBy = gameFrame, "saved"
+            return
+        end
+        local live = LivePoint(gameFrame)
+        if live and AnchorTo(holder, live) then
+            holder.pinnedTo, holder.placedBy = gameFrame, "live"
+            return
+        end
+        if pcall(holder.SetPoint, holder, "TOPLEFT", gameFrame, "TOPLEFT", 0, 0) then
+            holder.pinnedTo, holder.placedBy = gameFrame, "pin"
+            return
+        end
     end
     holder:ClearAllPoints()
     holder:SetScale(1)
-    holder.pinnedTo = nil
+    holder.pinnedTo, holder.placedBy = nil, "spot"
     local x, y = FallbackSpot(kind)
     holder:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x, -y)
 end
@@ -1019,18 +1409,22 @@ local function RefreshFrames(tm, d)
         return
     end
     holder.hiddenBy = nil
-    local gameFrame, style = GameFrameFor(kind)
-    LayoutFrames(holder, style)
+    local gameFrame, style, inset = GameFrameFor(kind)
+    LayoutFrames(holder, style, tm.group, inset)
     PlaceFrames(holder, kind, gameFrame)
-    local partyLook = style == "party"
+    -- the party look: the four others, never the player (the game's party frames are party1..4)
+    local others = {}
+    if style == "party" then
+        for _, p in ipairs(tm.group) do if not p.you then others[#others + 1] = p end end
+    end
     for i, f in ipairs(holder.party) do
-        local p = partyLook and tm.group[i]
+        local p = others[i]
         if p then PaintParty(f, p, d); f:Show() else f:Hide() end
     end
-    local count = (style == "raid") and 20 or (style == "compact" and 5 or 0)
+    local order = style ~= "party" and holder.order or {}
     for i, f in ipairs(holder.raid) do
-        local p = i <= count and tm.group[i]
-        if p then PaintRaid(f, p, d); f:Show() else f:Hide() end
+        local p = order[i]
+        if p then PaintRaid(f, p, d, holder.raidLook); f:Show() else f:Hide() end
     end
     holder.kind, holder.style = kind, style
     holder:Show()
@@ -1239,7 +1633,7 @@ function CC:StopTestMode(reason)
     if self.testFrames then
         self.testFrames:Hide()
         self.testFrames:ClearAllPoints()   -- let go of the game's frame
-        self.testFrames.pinnedTo = nil
+        self.testFrames.pinnedTo, self.testFrames.placedBy = nil, nil
     end
     if self.testToast then self.testToast:Hide() end
     -- Edit Mode: closed only if the strip opened it, and never in combat

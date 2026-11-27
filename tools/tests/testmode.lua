@@ -50,7 +50,12 @@ function SetPortraitTexture(tex, unit) tex:SetTexture("portrait:" .. unit) end
 -- Edit Mode's enums as the clients have them (Blizzard_APIDocumentation), so the settings read below are told apart
 Enum.EditModeSystem = { UnitFrame = 3 }
 Enum.EditModeUnitFrameSystemIndices = { Party = 4, Raid = 5 }
-Enum.EditModeUnitFrameSetting = { FrameWidth = 15, FrameHeight = 16 }
+Enum.EditModeUnitFrameSetting = { UseRaidStylePartyFrames = 4, UseHorizontalGroups = 6, FrameWidth = 10, FrameHeight = 11,
+	DisplayBorder = 12, RaidGroupDisplayType = 13, SortPlayersBy = 14, RowSize = 15, AuraOrganizationType = 18 }
+Enum.RaidGroupDisplayType = { SeparateGroupsVertical = 0, SeparateGroupsHorizontal = 1, CombineGroupsVertical = 2,
+	CombineGroupsHorizontal = 3 }
+Enum.SortPlayersBy = { Role = 0, Group = 1, Alphabetical = 2 }
+Enum.RaidAuraOrganizationType = { Legacy = 0, BuffsTopDebuffsBottom = 1, BuffsRightDebuffsLeft = 2 }
 
 LoadTOC(HARNESS_TOCFILE)
 for id, d in pairs(CC.SpellData) do
@@ -130,13 +135,14 @@ check("look-alikes: party frames shown, labeled", frames:IsShown() and frames.ki
 local shownParty, shownRaid = 0, 0
 for _, f in ipairs(frames.party) do if f:IsShown() then shownParty = shownParty + 1 end end
 for _, f in ipairs(frames.raid) do if f:IsShown() then shownRaid = shownRaid + 1 end end
-check("look-alikes: 5 party frames, no raid frames", shownParty == 5 and shownRaid == 0, shownParty .. "/" .. shownRaid)
+check("look-alikes: 4 party frames (the game's never show the player), no raid frames", shownParty == 4 and shownRaid == 0,
+	shownParty .. "/" .. shownRaid)
 -- the client's own party frame look: the modern art on Forever and Retail, the Classic art on Era, TBC and MoP
 local modern = FLAVOR == "retail" or FLAVOR == "forever"
 local p1, p2 = frames.party[1], frames.party[2]
 local function Top(f) local r = STUB_RECT(f); return r and r[4] end
-check("look-alikes: 5 of the game's size, 10 apart", p1:GetWidth() == (modern and 120 or 128) and p1:GetHeight() == 53
-	and math.abs(Top(p1) - Top(p2) - 63) < 0.01 and frames:GetWidth() == p1:GetWidth() and frames:GetHeight() == 305,
+check("look-alikes: 4 of the game's size, 10 apart, PartyFrame's 2 under", p1:GetWidth() == (modern and 120 or 128) and p1:GetHeight() == 53
+	and math.abs(Top(p1) - Top(p2) - 63) < 0.01 and frames:GetWidth() == p1:GetWidth() and frames:GetHeight() == 244,
 	p1:GetWidth() .. "x" .. p1:GetHeight())
 if modern then
 	check("look-alikes: the modern party art", p1.look == "modern" and frames.look == "modern"
@@ -150,13 +156,16 @@ else
 		and p1.health:GetWidth() == 70 and p1.health:GetHeight() == 8 and p1.health.__barColor[2] == 1
 		and p1.mask == nil and p1.portrait:GetWidth() == 37, p1.look)
 end
-local youFrame, otherFrame
+local youFrame, circles, partyNames = nil, 0, {}
 for _, f in ipairs(frames.party) do
-	if f.name:GetText() == CC:ShortName(me) then youFrame = f elseif not otherFrame then otherFrame = f end
+	if f:IsShown() then
+		partyNames[#partyNames + 1] = f.name:GetText()
+		if f.name:GetText() == CC:ShortName(me) then youFrame = f end
+		if f.portrait.__tex == "Interface\\TargetingFrame\\UI-Classes-Circles" and #f.portrait.__coords == 4 then circles = circles + 1 end
+	end
 end
-check("look-alikes: your own portrait, the others' class circles", youFrame ~= nil and youFrame.portrait.__tex == "portrait:player"
-	and otherFrame.portrait.__tex == "Interface\\TargetingFrame\\UI-Classes-Circles" and #otherFrame.portrait.__coords == 4,
-	youFrame and youFrame.portrait.__tex)
+check("look-alikes: the four others in the party's order, class circles, never you", youFrame == nil and circles == 4
+	and table.concat(partyNames, ",") == "Brakka,Lunastra,Brightmane,Torvald", table.concat(partyNames, ","))
 
 ---------------------------------------------------------------- the moments
 Advance(1)
@@ -405,89 +414,233 @@ pf:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 140, -220)
 pf:Show()
 local x, y = CC:TestFramesSpot("party")
 check("look-alikes: at the game's party frames' spot", math.abs(x - 140) < 1 and math.abs(y - 220) < 1, x .. "," .. y)
--- pinned to the frame Edit Mode moves, wherever it is put, shown or hidden
+local function Near(a, b) return math.abs(a - b) < 0.01 end
 local function TopLeftIs(f, g)
 	local a, b = STUB_RECT(f), STUB_RECT(g)
-	return a ~= nil and b ~= nil and math.abs(a[1] - b[1]) < 0.01 and math.abs(a[4] - b[4]) < 0.01
+	return a ~= nil and b ~= nil and Near(a[1], b[1]) and Near(a[4], b[4])
 end
-local function PinnedTo(g)
-	local pt, rel, rp, ox, oy = frames:GetPoint(1)
-	return frames:GetNumPoints() == 1 and pt == "TOPLEFT" and rel == g and rp == "TOPLEFT" and ox == 0 and oy == 0
-		and frames.pinnedTo == g and TopLeftIs(frames, g)
-end
+local function Point(f, i) return { f:GetPoint(i or 1) } end
+-- a frame without systemInfo (a client without Edit Mode): the frame's own live point, copied
 pf:ClearAllPoints()
 pf:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 600, 330)   -- the lower half of the screen
 pf:Hide()
 CC:StartTestMode("party")
 frames = CC.testFrames
-check("pinned: to PartyFrame, low on the screen and hidden", frames:IsShown() and frames.style == "party" and PinnedTo(pf),
-	STUB_RECT(frames) and STUB_RECT(frames)[4])
-check("pinned: clamped to the screen", frames:IsClampedToScreen())
+local pt = Point(frames)
+check("placed: no systemInfo: PartyFrame's own live point, hidden as it is", frames:IsShown() and frames.style == "party"
+	and frames.placedBy == "live" and frames.pinnedTo == pf and frames:GetNumPoints() == 1 and pt[1] == "BOTTOMLEFT"
+	and pt[2] == UIParent and pt[3] == "BOTTOMLEFT" and pt[4] == 600 and pt[5] == 330, frames.placedBy)
+check("  its bottom left on PartyFrame's, sized as the game's four (not PartyFrame's own leftover size)",
+	Near(STUB_RECT(frames)[1], STUB_RECT(pf)[1]) and Near(STUB_RECT(frames)[2], STUB_RECT(pf)[2]) and frames:GetHeight() == 244)
+check("  clamped to the screen", frames:IsClampedToScreen())
 pf:ClearAllPoints()
-pf:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 400, -300)   -- moved in Edit Mode: they follow at once
-check("pinned: Edit Mode moves PartyFrame, the look-alikes follow", TopLeftIs(frames, pf))
+pf:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 400, -100)   -- moved: they follow at the next step
 CC.TestModeStep()
-check("pinned: still there after a step", PinnedTo(pf))
+check("  PartyFrame moved: the look-alikes follow", TopLeftIs(frames, pf) and frames.placedBy == "live")
 pf:SetScale(1.5)   -- Edit Mode's Frame Size
 CC.TestModeStep()
-check("pinned: the party frames' Frame Size scales the look-alikes", math.abs(frames:GetScale() - 1.5) < 0.01
-	and frames.pinnedTo == pf, frames:GetScale())
+check("  the party frames' Frame Size scales the look-alikes, still on its spot", math.abs(frames:GetScale() - 1.5) < 0.01
+	and TopLeftIs(frames, pf), frames:GetScale())
 pf:SetScale(1)
 CC.TestModeStep()
-check("pinned: back to 1", math.abs(frames:GetScale() - 1) < 0.01)
--- raid-style party frames: Edit Mode draws CompactPartyFrame instead
+check("  back to 1", math.abs(frames:GetScale() - 1) < 0.01)
+-- Edit Mode out of its default spot: its saved anchor wins over the live point (the owner's layout, 27 Nov:
+-- party TOPLEFT to UIParent's TOPLEFT at 439, -486)
+local partyDefault = false
+pf.systemInfo = { anchorInfo = { point = "TOPLEFT", relativeTo = "UIParent", relativePoint = "TOPLEFT", offsetX = 439, offsetY = -486 } }
+pf.IsInDefaultPosition = function() return partyDefault end
+pf:ClearAllPoints()
+pf:SetPoint("CENTER", UIParent, "CENTER", 0, 0)   -- not where Edit Mode keeps it
+CC.TestModeStep()
+x, y = CC:TestFramesSpot("party")
+pt = Point(frames)
+check("saved: PartyFrame out of its default spot: Edit Mode's anchor, not the live point", frames.placedBy == "saved"
+	and pt[1] == "TOPLEFT" and pt[2] == UIParent and pt[3] == "TOPLEFT" and Near(x, 439) and Near(y, 486), x .. "," .. y)
+pf.systemInfo.anchorInfo.offsetY = -200   -- the stub's screen is 768 tall: clear of the clamp at Frame Size 125
+pf:SetScale(1.25)
+CC.TestModeStep()
+x, y = CC:TestFramesSpot("party")
+check("  offsets divided by the frame's scale (ApplySystemAnchor): the same spot at Frame Size 125",
+	frames.placedBy == "saved" and math.abs(frames:GetScale() - 1.25) < 0.01 and Near(x, 439) and Near(y, 200), x .. "," .. y)
+pf:SetScale(1)
+pf.systemInfo.anchorInfo.offsetY = -486
+partyDefault = true
+CC.TestModeStep()
+check("  in its default spot: the live point again", frames.placedBy == "live" and Point(frames)[1] == "CENTER")
+pf.systemInfo.anchorInfo.relativeTo = "NoSuchFrame"
+partyDefault = false
+CC.TestModeStep()
+check("  a saved anchor that can't be read: the live point", frames.placedBy == "live")
+pf.systemInfo.anchorInfo.relativeTo = "UIParent"
+CC.TestModeStep()
+check("  read again", frames.placedBy == "saved")
+
+-- raid-style party frames: CompactPartyFrame is laid out inside PartyFrame, which Edit Mode moves
 local RAID_STYLE = true
-local SETTINGS = { [4] = { [15] = 90, [16] = 40 }, [5] = { [15] = 98, [16] = 44 } }
+local S = Enum.EditModeUnitFrameSetting
+local SETTINGS = { [4] = { [S.FrameWidth] = 90, [S.FrameHeight] = 40 }, [5] = { [S.FrameWidth] = 98, [S.FrameHeight] = 44 } }
 emf.UseRaidStylePartyFrames = function() return RAID_STYLE end
 emf.GetSettingValue = function(_, sys, idx, setting) return sys == 3 and SETTINGS[idx] and SETTINGS[idx][setting] or nil end
-local cpf = CreateFrame("Frame", "CompactPartyFrame", UIParent)
+local cpf = CreateFrame("Frame", "CompactPartyFrame", pf)
 cpf:SetSize(72, 199)
 cpf:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 700, -500)
 cpf:Hide()
 CC.TestModeStep()
-local shownR, shownP = 0, 0
-for _, f in ipairs(frames.raid) do if f:IsShown() then shownR = shownR + 1 end end
-for _, f in ipairs(frames.party) do if f:IsShown() then shownP = shownP + 1 end end
-check("pinned: raid-style party frames on: to CompactPartyFrame, hidden", frames:IsShown() and frames.style == "compact" and PinnedTo(cpf))
-check("  the 5 drawn with the raid look in one column, Edit Mode's party size, under the title row",
-	shownR == 5 and shownP == 0 and frames.raid[1]:GetWidth() == 90 and frames.raid[1]:GetHeight() == 40
-	and math.abs(Top(frames) - Top(frames.raid[1]) - 14) < 0.01 and math.abs(Top(frames.raid[1]) - Top(frames.raid[2]) - 40) < 0.01
-	and frames:GetWidth() == 90 and frames:GetHeight() == 214, shownR .. "/" .. shownP .. " " .. frames.raid[1]:GetWidth())
-check("  the made-up group in it", frames.raid[1].name:GetText() == "Brakka" and frames.raid[5].name:GetText() == "Torvald")
+local function Shown(list) local n = 0; for _, f in ipairs(list) do if f:IsShown() then n = n + 1 end end; return n end
+local function RaidNames(n)
+	local out = {}
+	for i = 1, n do out[i] = frames.raid[i].name:GetText() end
+	return table.concat(out, ",")
+end
+x, y = CC:TestFramesSpot("party")
+check("compact: raid-style party frames on: PartyFrame's saved anchor", frames:IsShown() and frames.style == "compact"
+	and frames.pinnedTo == pf and frames.placedBy == "saved" and Near(x, 439) and Near(y, 486), x .. "," .. y)
+local g1 = frames.groups[1]
+check("  the player and the four with the raid look in one column, Edit Mode's party size, under the Party title",
+	Shown(frames.raid) == 5 and Shown(frames.party) == 0 and frames.raid[1]:GetWidth() == 90 and frames.raid[1]:GetHeight() == 40
+	and Near(Top(frames) - Top(frames.raid[1]), 14) and Near(Top(frames.raid[1]) - Top(frames.raid[2]), 40)
+	and g1:IsShown() and g1.title:GetText() == "Party", Shown(frames.raid) .. " " .. frames.raid[1]:GetWidth())
+check("  2 in from PartyFrame's left, its paddings round it (2, 2, 2 under)", Near(STUB_RECT(frames.raid[1])[1] - STUB_RECT(frames)[1], 2)
+	and frames:GetWidth() == 94 and frames:GetHeight() == 216, frames:GetWidth() .. "x" .. frames:GetHeight())
+check("  the player first (Sort by Group)", RaidNames(5) == CC:ShortName(me) .. ",Brakka,Lunastra,Brightmane,Torvald", RaidNames(5))
+SETTINGS[4][S.SortPlayersBy] = Enum.SortPlayersBy.Role
+CC.TestModeStep()
+check("  Sort by Role: tank, healers by name, then damage", RaidNames(5):find("^Brakka,") ~= nil
+	and RaidNames(5):find(",Torvald$") ~= nil, RaidNames(5))
+SETTINGS[4][S.SortPlayersBy] = nil
+SETTINGS[4][S.UseHorizontalGroups] = 1
+CC.TestModeStep()
+check("  Horizontal Groups: one row under the title", Near(Top(frames.raid[1]), Top(frames.raid[5]))
+	and Near(STUB_RECT(frames.raid[2])[1] - STUB_RECT(frames.raid[1])[1], 90) and frames:GetWidth() == 454
+	and frames:GetHeight() == 56, frames:GetWidth() .. "x" .. frames:GetHeight())
+SETTINGS[4][S.UseHorizontalGroups] = nil
+pf.systemInfo, pf.IsInDefaultPosition = nil, nil
+CC.TestModeStep()
+pt = Point(frames)
+check("  no systemInfo: CompactPartyFrame's own live point, no paddings", frames.pinnedTo == cpf and frames.placedBy == "live"
+	and pt[1] == "TOPLEFT" and pt[4] == 700 and pt[5] == -500 and frames:GetWidth() == 90 and frames:GetHeight() == 214,
+	frames:GetWidth() .. "x" .. frames:GetHeight())
 CompactPartyFrame = nil
 CC.TestModeStep()
-check("  raid-style on but no CompactPartyFrame: the fallback spot", frames.pinnedTo == nil and frames:GetPoint(1) == "TOPLEFT"
-	and select(2, frames:GetPoint(1)) == UIParent)
+check("  raid-style on but no CompactPartyFrame: the fallback spot", frames.pinnedTo == nil and frames.placedBy == "spot"
+	and frames:GetPoint(1) == "TOPLEFT" and select(2, frames:GetPoint(1)) == UIParent)
 RAID_STYLE = false
 CC.TestModeStep()
-check("pinned: raid-style off: back on PartyFrame, the party look", frames.style == "party" and PinnedTo(pf) and frames.party[1]:IsShown())
--- raid: CompactRaidFrameContainer, at Edit Mode's raid frame size
+check("compact off: back on PartyFrame, the party look", frames.style == "party" and frames.pinnedTo == pf and frames.party[1]:IsShown()
+	and not frames.groups[1]:IsShown())
+
+-- raid: CompactRaidFrameContainer. The owner's layout: TOPRIGHT to UIParent's TOPRIGHT at -897, -302. Solo its own
+-- rect is left over (a huge height, anchored CENTER): the saved anchor wins, the look-alikes grow to the left.
 local crc = CreateFrame("Frame", "CompactRaidFrameContainer", UIParent)
-crc:SetSize(300, 200)
-crc:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 20, 60)   -- low on the screen
+crc:SetSize(300, 2000)
+crc:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 crc:Hide()
+crc.systemInfo = { anchorInfo = { point = "TOPRIGHT", relativeTo = "UIParent", relativePoint = "TOPRIGHT", offsetX = -897, offsetY = -302 } }
+crc.IsInDefaultPosition = function() return false end
 CC:StartTestMode("raid")
-check("pinned: raid: to CompactRaidFrameContainer, low and hidden", frames:IsShown() and frames.style == "raid" and PinnedTo(crc))
-check("  Edit Mode's raid frame size (98 x 44), groups touching", frames.raid[1]:GetWidth() == 98 and frames.raid[1]:GetHeight() == 44
-	and frames:GetWidth() == 392 and frames:GetHeight() == 220 and TopLeftIs(frames.raid[1], frames), frames:GetWidth() .. "x" .. frames:GetHeight())
-emf.ShouldRaidFrameShowSeparateGroups = function() return true end
+local function RightTop(f)
+	local r = STUB_RECT(f)
+	local e = UIParent:GetEffectiveScale()
+	return r[3] / e, UIParent:GetHeight() - r[4] / e
+end
+local rr, rt = RightTop(frames)
+check("raid: the saved anchor: the right edge 897 in from the screen's, 302 down", frames:IsShown() and frames.style == "raid"
+	and frames.pinnedTo == crc and frames.placedBy == "saved" and Near(UIParent:GetWidth() - rr, 897) and Near(rt, 302),
+	string.format("%.1f,%.1f", UIParent:GetWidth() - rr, rt))
+check("  Edit Mode's raid frame size (98 x 44); no Groups setting read: one flow, columns of 5, touching",
+	frames.raid[1]:GetWidth() == 98 and frames.raid[1]:GetHeight() == 44 and frames:GetWidth() == 392 and frames:GetHeight() == 220
+	and TopLeftIs(frames.raid[1], frames) and not frames.groups[1]:IsShown(), frames:GetWidth() .. "x" .. frames:GetHeight())
+-- the Groups setting (EditModeManager.lua UpdateRaidContainerFlow)
+local G = Enum.RaidGroupDisplayType
+SETTINGS[5][S.RaidGroupDisplayType] = G.SeparateGroupsVertical
 CC.TestModeStep()
-check("  separate groups: under the groups' title row", math.abs(Top(frames) - Top(frames.raid[1]) - 14) < 0.01
-	and frames:GetHeight() == 234)
-emf.ShouldRaidFrameShowSeparateGroups = nil
-SETTINGS[5] = { [15] = 50, [16] = 20 }   -- below the game's least: the game's 72 x 36
+rr, rt = RightTop(frames)
+check("separate vertical: each group a column of 5 under its Group N title, side by side",
+	frames.groups[1]:IsShown() and frames.groups[4]:IsShown() and frames.groups[1].title:GetText() == "Group 1"
+	and frames.groups[4].title:GetText() == "Group 4" and Near(Top(frames) - Top(frames.raid[1]), 14)
+	and Near(STUB_RECT(frames.raid[6])[1] - STUB_RECT(frames.raid[1])[1], 98) and frames:GetWidth() == 392
+	and frames:GetHeight() == 234 and Near(UIParent:GetWidth() - rr, 897), frames:GetWidth() .. "x" .. frames:GetHeight())
+check("  the raid's order in its groups", RaidNames(6) == "Brakka,Lunastra," .. CC:ShortName(me) .. ",Brightmane,Torvald,Thalric",
+	RaidNames(6))
+SETTINGS[5][S.DisplayBorder] = 1
+CC.TestModeStep()
+local b1 = frames.groups[1].border
+check("  Display Border: each group 8 wider and 2 taller, the member 4 in, the border round its 5",
+	frames:GetWidth() == 424 and frames:GetHeight() == 236 and Near(STUB_RECT(frames.raid[1])[1] - STUB_RECT(frames)[1], 4)
+	and b1:IsShown() and b1.tex.__atlas == "options_frame_child"
+	and Near(STUB_RECT(b1)[1], STUB_RECT(frames.raid[1])[1] - 2) and Near(STUB_RECT(b1)[2], STUB_RECT(frames.raid[5])[2] - 3),
+	frames:GetWidth() .. "x" .. frames:GetHeight())
+check("  Display Border: the power bar 2 under the health", select(5, frames.raid[1].power:GetPoint(1)) == -2)
+SETTINGS[5][S.DisplayBorder] = nil
+SETTINGS[5][S.RaidGroupDisplayType] = G.SeparateGroupsHorizontal
+CC.TestModeStep()
+check("separate horizontal: each group a row under its title, stacked", frames.groups[2]:IsShown()
+	and Near(Top(frames.raid[1]), Top(frames.raid[5])) and Near(Top(frames.raid[1]) - Top(frames.raid[6]), 58)
+	and frames:GetWidth() == 490 and frames:GetHeight() == 232, frames:GetWidth() .. "x" .. frames:GetHeight())
+SETTINGS[5][S.RaidGroupDisplayType] = G.CombineGroupsHorizontal
+SETTINGS[5][S.RowSize] = 10
+CC.TestModeStep()
+check("combine horizontal: rows of Row Size (10), no titles", not frames.groups[1]:IsShown() and frames:GetWidth() == 980
+	and frames:GetHeight() == 88 and Near(Top(frames.raid[1]), Top(frames.raid[10])), frames:GetWidth() .. "x" .. frames:GetHeight())
+SETTINGS[5][S.RaidGroupDisplayType] = G.CombineGroupsVertical
+SETTINGS[5][S.RowSize] = nil
+SETTINGS[5][S.SortPlayersBy] = Enum.SortPlayersBy.Role
+CC.TestModeStep()
+check("combine vertical, Sort by Role: tanks first, then healers", RaidNames(3) == "Brakka,Thalric,Fenwyn", RaidNames(3))
+SETTINGS[5][S.SortPlayersBy] = nil
+-- the unit frame's own settings
+local r1 = frames.raid[1]
+if FLAVOR == "era" then
+	check("role icon: none on Era (no ...-Micro-GroupFinder atlas)", not r1.role:IsShown() and r1.role:GetWidth() == 1)
+else
+	check("role icon: the tank's, 17 at 3, -2, the name beside it", r1.role:IsShown()
+		and r1.role.__atlas == "UI-LFG-RoleIcon-Tank-Micro-GroupFinder" and r1.role:GetWidth() == 17
+		and select(2, r1.name:GetPoint(1)) == r1.role)
+end
+SETTINGS[5][S.AuraOrganizationType] = Enum.RaidAuraOrganizationType.BuffsRightDebuffsLeft
+CC.TestModeStep()
+check("Aura Organization (buffs right): the role icon top right, the name centered", r1.role:GetPoint(1) == "TOPRIGHT")
+SETTINGS[5][S.AuraOrganizationType] = nil
+check("power bars: shown by default", r1.power:IsShown() and r1.showPower == true)
+STUB_CVARS.raidFramesDisplayPowerBars = "0"
+CC.TestModeStep()
+check("power bars: Display Power Bars off, none; the health to the bottom", not r1.power:IsShown()
+	and select(5, r1.health:GetPoint(2)) == 1)
+STUB_CVARS.raidFramesDisplayPowerBars = "1"
+STUB_CVARS.raidFramesDisplayOnlyHealerPowerBars = "1"
+CC.TestModeStep()
+local healerShown, othersShown = false, false
+for i, p in ipairs(frames.order) do
+	if p.role == "HEALER" and frames.raid[i].power:IsShown() then healerShown = true end
+	if p.role ~= "HEALER" and frames.raid[i].power:IsShown() then othersShown = true end
+end
+check("power bars: healers only", healerShown and not othersShown)
+STUB_CVARS.raidFramesDisplayPowerBars, STUB_CVARS.raidFramesDisplayOnlyHealerPowerBars = nil, nil
+check("class colors: by default", r1.health.__barColor[1] == CC.ClassColors.WARRIOR[1])
+STUB_CVARS.raidFramesDisplayClassColor = "0"
+STUB_CVARS.raidFramesHealthBarColor = "ff336699"
+CC.TestModeStep()
+check("class colors off: the health color set", Near(r1.health.__barColor[1], 0x33 / 255) and Near(r1.health.__barColor[3], 0x99 / 255))
+STUB_CVARS.raidFramesHealthBarColor = nil
+CC.TestModeStep()
+check("class colors off, no color set: green", r1.health.__barColor[1] == 0 and r1.health.__barColor[2] == 1)
+STUB_CVARS.raidFramesDisplayClassColor = nil
+SETTINGS[5] = { [S.FrameWidth] = 50, [S.FrameHeight] = 20 }   -- below the game's least: the game's 72 x 36
 CC.TestModeStep()
 check("  a size below 72 x 36 reads as 72 x 36", frames.raid[1]:GetWidth() == 72 and frames.raid[1]:GetHeight() == 36)
 emf.GetSettingValue = function() error("hidden value") end
 CC.TestModeStep()
 check("  a setting that errors on read: 72 x 36, no error", frames.raid[1]:GetWidth() == 72 and #ERRORS == 0)
+crc.IsInDefaultPosition = function() error("hidden value") end
+CC.TestModeStep()
+check("  a default-spot read that errors: the live point, no error", frames.placedBy == "live" and #ERRORS == 0)
 emf.GetSettingValue, emf.UseRaidStylePartyFrames = nil, nil
 -- the fallback: no game frame of the kind
 CompactRaidFrameContainer = nil
 CC.TestModeStep()
 local fx, fy = STUB_RECT(frames)[1], UIParent:GetHeight() - STUB_RECT(frames)[4]
-check("fallback: no CompactRaidFrameContainer: the default spot", frames.pinnedTo == nil and math.abs(fx - 30) < 0.01
-	and math.abs(fy - 160) < 0.01, fx .. "," .. fy)
+check("fallback: no CompactRaidFrameContainer: the default spot", frames.pinnedTo == nil and frames.placedBy == "spot"
+	and math.abs(fx - 30) < 0.01 and math.abs(fy - 160) < 0.01, fx .. "," .. fy)
 CC:StopTestMode()
 check("stop: the look-alikes let go of the game's frame", frames:GetNumPoints() == 0 and frames.pinnedTo == nil)
 PartyFrame = nil
