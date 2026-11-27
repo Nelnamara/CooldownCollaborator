@@ -82,9 +82,10 @@ local function VersionParts(v)
     return tonumber(a) or 0, tonumber(b) or 0, tonumber(c) or 0
 end
 
-function CC:IsOlderVersion(version)
+-- true when version is older than than (this copy's own version when than is left out)
+function CC:IsOlderVersion(version, than)
     local a1, b1, c1 = VersionParts(version)
-    local a2, b2, c2 = VersionParts(self.version)
+    local a2, b2, c2 = VersionParts(than or self.version)
     if a1 ~= a2 then return a1 < a2 end
     if b1 ~= b2 then return b1 < b2 end
     return c1 < c2

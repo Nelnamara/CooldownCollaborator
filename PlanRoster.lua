@@ -189,11 +189,12 @@ local function JoinCalls(texts, room)
     return table.concat(out, ", ")
 end
 
--- A copy that reads the A kind: a format 2 hello at this version or newer.
+-- A copy that reads the A kind: a format 2 hello from 2.1.0 (the release that brought it) or newer.
+local READS_NOTICES = "2.1.0"
 local function ReadsNotices(name)
     local peer = CC.peers and CC.peers[name]
     return type(peer) == "table" and (tonumber(peer.proto) or 0) >= 2 and peer.version ~= nil
-        and not CC:IsOlderVersion(peer.version)
+        and not CC:IsOlderVersion(peer.version, READS_NOTICES)
 end
 
 -- A:2:<target Name-Realm>:<boss name>:<spellID>,t,<timer text>;<spellID>,a,<seconds>;...[;+N]
