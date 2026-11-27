@@ -2,7 +2,7 @@
 -- install (which marks it seen), not again after Close, again after the X or Escape; /cdc whatsnew and Getting
 -- Started's What's new open it without marking; Take the tour, Try test mode and Close; combat, an encounter and
 -- test mode put it off; nothing overlaps and every button label fits at five text sizes and on a short screen;
--- the changelog has every version in README.md. Each scenario in its own stubbed client, as final.lua does.
+-- the changelog has every version in README.md and CHANGELOG.md's lines. Each scenario in its own stubbed client, as final.lua does.
 -- Works whether CC.version is 2.0.0 or 2.1.0: seen versions are set against WN.noticeVersion, not CC.version.
 -- node tools/tests/run.js <addon folder> <interface> tools/tests/whatsnew.lua <toc file>
 
@@ -346,23 +346,25 @@ do
 		local empty = false
 		for _, e in ipairs(WN.CHANGELOG) do if #e.lines == 0 then empty = true end end
 		check("every version has lines", not empty)
-		-- the released versions below the newest have as many lines as README gives them
+		-- every version has as many lines as CHANGELOG.md (the release notes) gives it
+		local md = HARNESS_READ(HARNESS_SRC .. "/CHANGELOG.md")
+		check("CHANGELOG.md read", md ~= nil)
 		local counts, cur = {}, nil
-		for line in (log .. "\n"):gmatch("([^\n]*)\n") do
-			local head = line:match("^### (.*)")
+		for line in ((md or ""):gsub("\r\n", "\n") .. "\n"):gmatch("([^\n]*)\n") do
+			local head = line:match("^## v(%S+)")
 			if head then
-				cur = head:match("^v(%S+)")
-				if cur then counts[cur] = 0 end
+				cur = head
+				counts[cur] = 0
 			elseif cur and line:match("^%- ") then
 				counts[cur] = counts[cur] + 1
 			end
 		end
 		local off = {}
-		for i = 2, #WN.CHANGELOG do
-			local e = WN.CHANGELOG[i]
-			if counts[e.version] and counts[e.version] ~= #e.lines then off[#off + 1] = e.version end
+		for _, e in ipairs(WN.CHANGELOG) do
+			if counts[e.version] ~= #e.lines then off[#off + 1] = e.version end
 		end
-		check("older versions: as many lines as README", #off == 0, table.concat(off, ", "))
+		for v in pairs(counts) do if not have[v] then off[#off + 1] = v end end
+		check("every version: as many lines as CHANGELOG.md", #off == 0, table.concat(off, ", "))
 		local mark = false
 		for _, e in ipairs(WN.CHANGELOG) do
 			for _, ln in ipairs(e.lines) do if ln:find("`", 1, true) or ln:find("**", 1, true) then mark = true end end
