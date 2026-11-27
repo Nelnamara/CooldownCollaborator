@@ -105,6 +105,30 @@ check("  and opens once (no second wait)", #ERRORS == 0, ERRORS[1])
 CC.optionsFrame:Hide()
 check("out of a fight it opens at once", CC:OpenPlanEditor() == true and CC.optionsFrame:IsShown() and CC.optionsFrame.page == 5)
 
+-- The picker's row (label, when box, < > Set, more..., Skip): the shown controls left to right, none on another,
+-- all inside the editor's main column. Returns nil when so, else what is wrong.
+local function pickRowFault()
+	local items = { { "label", ed.pickLabel }, { "when", ed.whenBox.field }, { "<", ed.prevCast }, { ">", ed.nextCast },
+		{ "Set", ed.setWhen }, { "more...", ed.moreBtn }, { "Skip", ed.skipBtn } }
+	local rects = {}
+	for _, it in ipairs(items) do
+		if it[2]:IsShown() then
+			local r = STUB_RECT(it[2])
+			if not r then return it[1] .. " has no place" end
+			rects[#rects + 1] = { it[1], r[1], r[3] }
+		end
+	end
+	table.sort(rects, function(x, y) return x[2] < y[2] end)
+	for i = 2, #rects do
+		if rects[i][2] < rects[i - 1][3] - 0.5 then
+			return string.format("%s [%.0f..%.0f] on %s [%.0f..%.0f]", rects[i][1], rects[i][2], rects[i][3], rects[i - 1][1],
+				rects[i - 1][2], rects[i - 1][3])
+		end
+	end
+	local edr = STUB_RECT(ed)
+	if rects[#rects] and rects[#rects][3] > edr[3] + 0.5 then return rects[#rects][1] .. " past the editor's edge" end
+end
+
 ---------------------------------------------------------------- the list
 local function lineOf(label, nth)
 	nth = nth or 1
@@ -127,6 +151,18 @@ check("lines: the pull first, then the casts with their time and role marks", fi
 	and ed.lines[2].ability:GetText():find("Healer", 1, true), ed.lines[2].ability:GetText())
 check("lines: a filled slot shows the call", ed.lines[2].call:GetText():find("Aura Mastery", 1, true))
 check("lines: the first empty slot is being filled (the pull)", ed.cur == 1 and ed.lines[1].call:GetText():find("pick one below", 1, true))
+check("picker: a slot picked: the label, more... and Skip on one row, none on another",
+	ed.skipBtn:IsShown() and not ed.whenBox.field:IsShown() and pickRowFault() == nil, pickRowFault())
+check("picker: a suggestion's text stays inside its button (cut to it), its whole text in the tooltip", (function()
+	for _, b in ipairs(ed.sugButtons) do
+		if b:IsShown() and (b.label:GetWidth() > b:GetWidth() - 16 + 0.5 or not b.tip or b.tip[1] ~= b:GetText()) then return false end
+	end
+	ed.sugButtons[1]:SetText("Tranquility · Marykatherin")
+	local held = ed.sugButtons[1].label:GetWidth() <= ed.sugButtons[1]:GetWidth() - 16 + 0.5
+		and ed.sugButtons[1].label:GetStringWidth() > ed.sugButtons[1].label:GetWidth()
+	ed:Refresh()
+	return held
+end)())
 check("picker: the pull offers the lust", ed.sugButtons[1]:IsShown() and ed.sugButtons[1]:GetText():find("Lust", 1, true)
 	and not ed.sugButtons[2]:IsShown())
 ed:Do("suggest", 1)
@@ -282,6 +318,8 @@ check("  it is listed (the list scrolled to it) and highlighted", (function()
 	end
 end)())
 check("  three suggestions for it and more...", ed.sugButtons[1]:IsShown() and ed.moreBtn:IsShown() and not ed.skipBtn:IsShown())
+check("  the picker row: the label, the when box, < > Set and more... side by side, none on another",
+	ed.setWhen:IsShown() and pickRowFault() == nil, pickRowFault())
 ed.whenBox:SetText("1:30")
 ed:Do("when")
 check("a typed time hangs it there", added.at == 90 and added.timer == nil)
@@ -367,8 +405,8 @@ CC.nextBoss = { id = 2732, difficulty = 1, name = "Oggleflint" }
 CC.planEditor:Reload(true)
 check("no journal, nothing learned: the boss's plan opens", ed:Boss().id == 2732 and ed.plan.boss == 2732
 	and ed.nameBox:GetText() == "Oggleflint" and #ERRORS == 0, ed.nameBox:GetText())
-check("  with a line saying no casts are known, and the one saying times come from a pull with DBM or BigWigs",
-	(ed.info:GetText() or ""):find("no casts known yet", 1, true) ~= nil and ed.noCasts:IsShown()
+check("  with the one line under the list saying no casts are known and times come from a pull with DBM or BigWigs"
+	.. ", and the top line not saying it again", (ed.info:GetText() or "") == "" and ed.noCasts:IsShown()
 	and (ed.noCasts:GetText() or ""):find("DBM or BigWigs", 1, true) ~= nil, ed.info:GetText())
 local callsBefore = #ed.plan.rows
 ed:Do("add")

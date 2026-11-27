@@ -528,6 +528,30 @@ CC:RefreshPanelSettings()
 check("settings: Put them all back counts the loose", s.join:IsShown() and s.join:GetText() == "Put them all back (1 loose)")
 s.join:GetScript("OnClick")(s.join)
 check("settings: and puts them back", next(CC.looseWindows) == nil)
+check("settings: the pop-up's buttons hold their words (Back to ..., Put them all back, Test mode / Stop test mode)", (function()
+	for _, b in ipairs({ s.reset, s.join, s.test }) do
+		if b.label:GetWidth() > b:GetWidth() - 16 + 0.5 or b.label:GetStringWidth() > b.label:GetWidth() + 0.5 then return false, b:GetText() end
+	end
+	return true
+end)())
+-- nothing loose: the hint on its row, the button hidden (it was shown over the hint), nothing on top of anything
+s:Show()
+CC:RefreshPanelSettings()
+do
+	local hint, sc, ts = STUB_RECT(s.joinHint), STUB_RECT(s.scale), STUB_RECT(s.test)
+	check("settings: nothing loose: Put them all back is hidden and only the hint shows",
+		not s.join:IsShown() and s.joinHint:IsShown() and not s.joinHint.__text:find("loose", 1, true))
+	check("  the hint sits between Size and Test mode, two lines of room, wrapping at the column's width",
+		hint and sc and ts and hint[4] <= sc[2] + 0.5 and hint[4] - 24 >= ts[4] - 0.5 and s.joinHint:GetWidth() == s.test:GetWidth(),
+		hint and string.format("hint top %.0f, size bottom %.0f, test top %.0f", hint[4], sc[2], ts[4]))
+	CC:PullPanelPart("burst", false)
+	CC:RefreshPanelSettings()
+	local jr, tr, sr = STUB_RECT(s.join), STUB_RECT(s.test), STUB_RECT(s.scale)
+	check("  parts loose: only the button with its count, between Size and Test mode",
+		s.join:IsShown() and not s.joinHint:IsShown() and jr[4] <= sr[2] + 0.5 and jr[2] >= tr[4] - 0.5, s.join:GetText())
+	s.join:GetScript("OnClick")(s.join)
+	check("  and put back, the hint again", not s.join:IsShown() and s.joinHint:IsShown())
+end
 
 ---------------------------------------------------------------- the pass 6 look (RL6_SPEC elements 3, 4, 7, 8, 10)
 Layout()

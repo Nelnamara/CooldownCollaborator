@@ -16,6 +16,16 @@ local COMBAT = false
 function UnitAffectingCombat() return COMBAT end
 
 LoadTOC(HARNESS_TOCFILE)
+-- every kit button the Settings window builds, to check each label fits its button (at the stub's 6 per letter)
+local BUTTONS = {}
+do
+	local made = CC.NewButton
+	CC.NewButton = function(self, ...)
+		local b = made(self, ...)
+		BUTTONS[#BUTTONS + 1] = b
+		return b
+	end
+end
 -- Settings is drawn with CDC's widget kit (pass 6, Essentials.lua): a widget's words, a tick, the one dropdown list
 local function words(w) return (w.label and w.label.__text) or (w.text and w.text.__text) or w.__text end
 local function ticked(cb) return cb.mark:IsShown() end
@@ -1629,6 +1639,26 @@ end
 -- CDC draws every control of Settings, its lists and dialogs, the setup boxes and the tour bubble: no game template
 check("no game template (UIPanelButtonTemplate, UIPanelCloseButton, UICheckButtonTemplate, OptionsSliderTemplate, InputBoxTemplate, *ScrollFrameTemplate ...) from Options.lua, Setups.lua or Tour.lua",
 	SOURCES_SEEN > 20 and #GAME_TEMPLATES == 0, table.concat(GAME_TEMPLATES, ", ") .. " (" .. SOURCES_SEEN .. " frames seen)")
+
+-- a kit button's label is held to the button (one line inside its padding), and no button's words are cut at the
+-- stub's 6 per letter: every tab of Settings, every button it built
+do
+	CC:OpenOptions()
+	local f = CC.optionsFrame
+	for page = 1, 6 do f.ShowPage(page); if f.RefreshAll then f.RefreshAll() end end
+	local cut, long, n = {}, {}, 0
+	for _, b in ipairs(BUTTONS) do
+		local t = b:GetText() or ""
+		if t ~= "" then
+			n = n + 1
+			if b.label:GetWidth() > b:GetWidth() - 16 + 0.5 then long[#long + 1] = t end
+			if b.label:GetStringWidth() > b:GetWidth() - 16 + 0.5 then cut[#cut + 1] = string.format("%s (%d in %d)", t, b.label:GetStringWidth(), b:GetWidth() - 16) end
+		end
+	end
+	check("settings buttons: every label is held inside its button", n > 20 and #long == 0, #long > 0 and table.concat(long, ", ") or n)
+	check("  and none reads cut off (the words fit the button)", #cut == 0, table.concat(cut, "; "))
+	f:Hide()
+end
 
 check("no Lua errors", #ERRORS == 0, ERRORS[1])
 OUT(string.format("RESULT settings %s %s: checks %d, fails %d, lua errors %d",

@@ -1089,8 +1089,18 @@ function CC:NewButton(parent, text, width)
     b.label = KitText(b, "GameFontNormalSmall")
     b.label:SetJustifyH("CENTER")
     b.label:SetPoint("CENTER", b, "CENTER", 0, 0)
+    -- the label never draws past the button: one line, as wide as the button inside its 8 padding, the game
+    -- cutting what does not fit with an ellipsis
+    function b.FitLabel(wd)
+        local w = math.max(1, (wd:GetWidth() or 0) - 16)
+        if wd.label:GetWidth() ~= w then wd.label:SetWidth(w) end
+    end
     function b.Fit(wd)
-        if not wd.fixedWidth then wd:SetWidth(math.floor(TextWidth(wd.label) + 16 + 0.5)) end
+        if not wd.fixedWidth then
+            wd.label:SetWidth(0)   -- measured free, so a width set before does not cut what it measures
+            wd:SetWidth(math.floor(TextWidth(wd.label) + 16 + 0.5))
+        end
+        wd:FitLabel()
     end
     -- (closures over b: these replace the Button's own SetText / GetText)
     function b.SetText(_, t)
@@ -1122,11 +1132,13 @@ function CC:NewButton(parent, text, width)
     b:SetScript("OnEnable", function(wd) wd:Paint() end)
     b:SetScript("OnDisable", function(wd) wd:Paint() end)
     b:HookScript("OnSizeChanged", function(wd)
+        wd:FitLabel()
         DrawBox(wd.box)
         local square = KitSquare()
         DrawShape(wd.fade, wd, "fade", square and 8 or FitRadius(wd, 8), 0, square, nil, true)
     end)
     b.label:SetText(text or "")
+    b:FitLabel()
     return Kit(b)
 end
 

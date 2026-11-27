@@ -421,6 +421,14 @@ Leave(btn)
 local fixed = CC:NewButton(UIParent, "Edit plan", 90)
 fixed:SetText("Edit")
 check("button: a set width stays", fixed:GetWidth() == 90)
+-- a label never draws outside its button: one line, no wider than the button less its 8 padding each side
+check("button: the label is no wider than the button inside its padding", btn.label:GetWidth() == btn:GetWidth() - 16
+	and fixed.label:GetWidth() == 90 - 16, btn.label:GetWidth())
+local tight = CC:NewButton(UIParent, "Tranquility - Marykatherin", 60)
+check("button: a long text on a set width: the label is held to the button's inner width",
+	tight.label:GetWidth() == 44 and tight.label:GetStringWidth() > tight.label:GetWidth(), tight.label:GetWidth())
+tight:SetWidth(120)
+check("  and follows the button when it is resized", tight.label:GetWidth() == 104, tight.label:GetWidth())
 local clicked = false
 btn:SetScript("OnClick", function() clicked = true end)
 Click(btn)

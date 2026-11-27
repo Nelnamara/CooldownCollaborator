@@ -2622,7 +2622,8 @@ local function LayoutPanelSettings(s)
     for _, it in ipairs(s.right) do
         local on = it.key ~= "bottomSide" or bottom
         if it.label then Shown(it.label, on) end
-        Shown(it.w, on)
+        -- (the join row's two, the button and the hint, are shown by RefreshPanelSettings: one or the other)
+        if not it.also then Shown(it.w, on) end
         if on then
             if it.label then
                 it.label:ClearAllPoints()

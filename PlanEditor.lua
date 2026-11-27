@@ -463,10 +463,10 @@ function CC:BuildPlanEditor(parent, width)
 
     -- the picker under the list: the slot, three suggestions with why, more... and Skip
     local pickY = listY - LINES * LINE_H - 6
+    ed.pickY = pickY
     ed.pickLabel = NewText(ed, "GameFontNormalSmall", mainX, pickY - 4, mainW - 120)
     ed.moreBtn = NewButton(ed, ed, L["more..."], "more")
     ed.skipBtn = NewButton(ed, ed, L["Skip"], "skip")
-    Row(ed, mainX + mainW - ed.moreBtn:GetWidth() - ed.skipBtn:GetWidth() - 4, pickY, { ed.moreBtn, ed.skipBtn })
     -- a picked call's hook: a time (1:30) or a boss timer's text typed, or one of the learned casts in turn
     ed.whenBox = NewField(ed, 64, 20)
     ed.whenBox.field:SetPoint("TOPLEFT", ed, "TOPLEFT", mainX + 112, pickY)
@@ -481,13 +481,14 @@ function CC:BuildPlanEditor(parent, width)
     Tip(ed.prevCast, L["The boss cast before"])
     Tip(ed.nextCast, L["The next boss cast"])
     Tip(ed.setWhen, L["Set"], L["A time into the fight (1:30), or a boss timer's text as the boss mod shows it (Soul Tide (2))."])
-    Row(ed, mainX + 182, pickY, { ed.prevCast, ed.nextCast, ed.setWhen })
+    ed.pickRow = { mainX = mainX, mainW = mainW }
     ed.sugButtons = {}
     ed.sugY = pickY - 24
     local sw = math.floor((mainW - 8) / 3)
     for i = 1, 3 do
         local b = NewButton(ed, ed, "", "suggest", sw)
         b.arg = i
+        Tip(b)   -- (its text is cut to the button; b.tip holds the whole of it)
         b:SetPoint("TOPLEFT", ed, "TOPLEFT", mainX + (i - 1) * (sw + 4), pickY - 24)
         b.why = NewText(ed, "GameFontDisableSmall", mainX + (i - 1) * (sw + 4) + 4, pickY - 48, sw - 8)
         ed.sugButtons[i] = b
@@ -1128,7 +1129,8 @@ function Editor:DrawInfo()
     elseif waits > 0 then
         self.info:SetText(string.format(L["%s: abilities from the Adventure Guide. No pulls yet, so no times: CDC notes the boss mod's bars on your first pull."], b.name))
     else
-        self.info:SetText(string.format(L["%s: no casts known yet."], b.name))
+        -- (nothing: the list's own line under it says this boss has no casts known yet)
+        self.info:SetText("")
     end
 end
 
@@ -1255,6 +1257,35 @@ function Editor:DrawLine(line, it, late)
     end
 end
 
+-- The picker's one row, left to right with nothing on anything: the label (cut to what is left), then for a picked
+-- call the when box with < > Set, and at the right edge more... and Skip, whichever show.
+function Editor:PlacePickRow()
+    local r = self.pickRow
+    if not r then return end
+    local y = self.pickY
+    local right = r.mainX + r.mainW
+    for _, b in ipairs({ self.skipBtn, self.moreBtn }) do
+        if b:IsShown() then
+            right = right - b:GetWidth()
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", self, "TOPLEFT", right, y)
+            right = right - 4
+        end
+    end
+    local x = r.mainX
+    if self.whenBox.field:IsShown() then
+        -- the label is "Hang it on:" here: the box starts past its text
+        x = x + math.max(78, math.floor((self.pickLabel:GetStringWidth() or 0) + 8))
+        self.pickLabel:SetWidth(x - r.mainX - 4)
+        self.whenBox.field:ClearAllPoints()
+        self.whenBox.field:SetPoint("TOPLEFT", self, "TOPLEFT", x, y)
+        x = x + self.whenBox.field:GetWidth() + 4
+        Row(self, x, y, { self.prevCast, self.nextCast, self.setWhen })
+    else
+        self.pickLabel:SetWidth(math.max(40, right - r.mainX - 2))
+    end
+end
+
 -- The suggestion buttons in three equal places.
 function Editor:PlaceSuggestions()
     local sw = math.floor((self.mainW - 8) / 3)
@@ -1285,8 +1316,10 @@ function Editor:DrawPicker()
         local c = self.top[i]
         b:SetShown(c ~= nil)
         b.why:SetShown(c ~= nil)
+        b.tip = nil
         if c then
             b:SetText(SpellName(c.spellID) .. " · " .. CC:ShortName(c.player))
+            b.tip = { b:GetText() }
             b.action, b.arg = "suggest", i
             b:SetEnabled(true)
             b.why:SetText(c.why or "")
@@ -1297,6 +1330,7 @@ function Editor:DrawPicker()
     local row = self.curRow and self.plan.rows[self.curRow]
     self:ShowWhen(row)
     if row then self.pickLabel:SetText(L["Hang it on:"]) end
+    self:PlacePickRow()
 end
 
 -- The hook controls for a picked call (nil: hidden).
@@ -1314,9 +1348,11 @@ function Editor:DrawBottom(buttons)
     self:ShowWhen(nil)
     self.moreBtn:Hide()
     self.skipBtn:Hide()
+    self:PlacePickRow()
     for i, b in ipairs(self.sugButtons) do
         local spec = buttons[i]
         b.why:Hide()
+        b.tip = nil
         if spec then SetButton(b, spec[1], "suggest", i, spec[2]) else b:Hide() end
     end
     Row(self, LEFT_W + GAP, self.sugY, self.sugButtons)
