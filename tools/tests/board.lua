@@ -230,6 +230,14 @@ for _, sc in ipairs({ 0.8, 1.5 }) do
 end
 CC:SetBoardScale(1)
 Tick()
+-- the board's body takes the drag too (the owner's walk, 26 Nov: his drags landed on the body and did nothing)
+db.board.along = nil
+Tick()
+local leftB = STUB_RECT(f)[1]
+DragWidget(f, -150, -40)
+r = STUB_RECT(f)
+check("docked: a drag on the board's body slides it too, still on top", db.board.state == "docked"
+	and math.abs(r[1] - (leftB - 150)) < 0.5 and math.abs(r[4] - SCREEN_H) < 0.5, string.format("%.1f", r[1]))
 -- the drag always ends: a mouse-up with no OnDragStop
 STUB_MOUSE_UP = false
 CURSOR_X, CURSOR_Y = (STUB_RECT(f)[1] + STUB_RECT(f)[3]) / 2, SCREEN_H - 10

@@ -536,7 +536,7 @@ function CC:TourStep(i)
         if i == 1 then
             more[#more + 1] = L["Move the panel: drag its title row to the left, right or bottom edge (the edge glows), or drag its CDC tab to slide it along. The gear's Sits on row places it too."]
         end
-        if w.board then more[#more + 1] = L["Drag the board's title row to slide it along the top."] end
+        if w.board then more[#more + 1] = L["Drag the board anywhere to slide it along the top."] end
         if last then
             more[#more + 1] = L["Test mode (/cdc test, or Settings \226\128\186 Getting Started) plays a made-up fight through every window, so you can see where everything goes."]
         end

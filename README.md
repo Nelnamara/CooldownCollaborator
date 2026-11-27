@@ -143,7 +143,7 @@ In the one panel style (the start; `/cdc separate` gives each window its own pla
 
 The board (for the group's leader and assists, or anyone not in a group: `/cdc lead`, or right-click the minimap button) docks on the top edge, centered at the start.
 
-- **Slide it along the top**: drag its title row. Docked, the board moves sideways only, follows the cursor and stays on the screen; its RAID LEAD tab moves with it. The drag never takes it off the top, and it works in a fight. Where you leave it is kept.
+- **Slide it along the top**: drag it anywhere on the board (its title row or its body; its buttons and rows keep their own clicks). Docked, the board moves sideways only, follows the cursor and stays on the screen; its RAID LEAD tab moves with it. The drag never takes it off the top, and it works in a fight. Where you leave it is kept.
 - **The undock button** (⧉, in its title row): docked, **Take off the edge** makes it loose, below the top edge; loose, **Put back on the edge** docks it again. A loose board moves anywhere by its title row; dropped near the top edge it docks there, centered.
 - The close button puts it away to its RAID LEAD tab on the top edge, and a click on the tab brings it back.
 
@@ -211,7 +211,7 @@ Every rank of a spell counts on Classic Era, TBC Anniversary and WoW: Forever. E
 - Rounder window corners, and ElvUI's flat look when ElvUI is loaded
 - The tour and Getting Started know the panel: the tour walks its parts and the board
 - The panel docks on any edge: the left (the start), the right, or the bottom by the action bars (beside them where that side has room, on top of them where it hasn't, as with WoW: Forever's default bars), or loose. Drag its title row and the edge it would dock on glows; let go to dock there. Drag its CDC tab to slide it along its edge, or pull it off to take it loose. The gear's Sits on row (and, on the bottom, Left of the bars or Right of the bars) and the undock button place it too, and on the bottom a ▼ folds it to its title row (see Placing the panel)
-- The raid lead board slides along the top edge: drag its title row
+- The raid lead board slides along the top edge: drag it anywhere on the board
 - Test mode: a made-up 45-second fight in a loop through every open window, solo or in a group, Party or Raid, with look-alike party and raid frames and a button for the game's Edit Mode. Nothing is sent to your group and nothing is saved. Start it from Settings › Getting Started, the panel's gear or `/cdc test` (see Test mode)
 - The docked panel starts right of Blizzard's raid frame manager while it shows, and follows it as it opens and closes
 - Rows grow with Settings › Display › Looks' Text size: the heights in the panel, its parts, loose and Separate windows and the board

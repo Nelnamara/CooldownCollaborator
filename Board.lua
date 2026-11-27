@@ -1183,6 +1183,12 @@ function CC:BuildBoard()
     bar:SetScript("OnDragStart", StartDrag)
     bar:SetScript("OnDragStop", function() StopDrag() end)
     f.bar = bar
+    -- the whole board takes the drag too (its buttons and rows keep their own clicks): the title bar alone is a
+    -- thin strip at the top of the screen, and the owner's walk (26 Nov, /fstack) found his drags landing on the
+    -- board's body, which took the mouse and did nothing
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", StartDrag)
+    f:SetScript("OnDragStop", function() StopDrag() end)
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.title:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 2, -8)
     f.title:SetText(L["Raid lead"])   -- gold: the game font's own color
