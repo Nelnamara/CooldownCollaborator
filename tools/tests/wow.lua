@@ -392,6 +392,9 @@ Methods.SetStatusBarColor = function(s, r, g, b, a) s.__barColor = { r, g, b, a 
 -- StatusBar:SetStatusBarTexture and Texture:SetTexCoord (every client): recorded for the harnesses
 Methods.SetStatusBarTexture = function(s, t) s.__barTex = t end
 Methods.SetTexCoord = function(s, ...) s.__coords = { ... } end
+-- Texture:SetAtlas (every client): the atlas name kept for the harnesses (useAtlasSize sizes nothing here)
+Methods.SetAtlas = function(s, atlas) s.__atlas = atlas; return true end
+Methods.GetAtlas = function(s) return s.__atlas end
 Methods.SetMinMaxValues = function(s, lo, hi) s.__min, s.__max = lo, hi end
 Methods.SetValue = function(s, v) s.__value = v end
 Methods.GetValue = function(s) return s.__value end
@@ -726,6 +729,25 @@ function AurasOf(u)
 end
 -- id -> true (GetPlayerAuraBySpellID on Retail / Forever: hidden fields), or { expirationTime =, duration = } (readable)
 PLAYER_AURA_IDS = {}
+-- C_Texture.GetAtlasInfo (every client): a table for an atlas the client ships, nil for one it lacks. Only the
+-- atlases the harnesses ask about, per client (wago.tools UiTextureAtlasMember: era 1.15.9, tbc 2.5.6, mop 5.5.4,
+-- forever 1.60.1, retail 12.1.5)
+local ATLAS_SIZES = {
+	["UI-HUD-UnitFrame-Party-PortraitOn"] = { 120, 49, forever = true, retail = true },
+	["UI-HUD-UnitFrame-Party-PortraitOn-Bar-Health"] = { 70, 10, forever = true, retail = true },
+	["CircleMask"] = { 64, 64, mop = true, forever = true, retail = true },
+	["RaidFrame-Hp-Fill"] = { 32, 32, all = true },
+	["raidframe-hp-bg-white"] = { 32, 32, all = true },
+	["_RaidFrame-Resource-Fill"] = { 16, 6, all = true },
+	["_RaidFrame-Resource-Background"] = { 16, 6, all = true },
+}
+C_Texture = {
+	GetAtlasInfo = function(atlas)
+		local a = ATLAS_SIZES[atlas]
+		if a and (a.all or a[FLAVOR]) then return { width = a[1], height = a[2], file = 0 } end
+		return nil
+	end,
+}
 C_UnitAuras = {}
 if RETAILAPI then
 	-- aura data is secret here: reading it by index is a bug, so it throws

@@ -45,6 +45,12 @@ local function MakeEditMode()
 	return emf
 end
 local emf = MakeEditMode()
+-- SetPortraitTexture (every client): the unit's face, kept as a made-up file name
+function SetPortraitTexture(tex, unit) tex:SetTexture("portrait:" .. unit) end
+-- Edit Mode's enums as the clients have them (Blizzard_APIDocumentation), so the settings read below are told apart
+Enum.EditModeSystem = { UnitFrame = 3 }
+Enum.EditModeUnitFrameSystemIndices = { Party = 4, Raid = 5 }
+Enum.EditModeUnitFrameSetting = { FrameWidth = 15, FrameHeight = 16 }
 
 LoadTOC(HARNESS_TOCFILE)
 for id, d in pairs(CC.SpellData) do
@@ -125,7 +131,32 @@ local shownParty, shownRaid = 0, 0
 for _, f in ipairs(frames.party) do if f:IsShown() then shownParty = shownParty + 1 end end
 for _, f in ipairs(frames.raid) do if f:IsShown() then shownRaid = shownRaid + 1 end end
 check("look-alikes: 5 party frames, no raid frames", shownParty == 5 and shownRaid == 0, shownParty .. "/" .. shownRaid)
-check("look-alikes: 150 x 34 each, 36 apart", frames.party[1]:GetWidth() == 150 and frames.party[1]:GetHeight() == 34)
+-- the client's own party frame look: the modern art on Forever and Retail, the Classic art on Era, TBC and MoP
+local modern = FLAVOR == "retail" or FLAVOR == "forever"
+local p1, p2 = frames.party[1], frames.party[2]
+local function Top(f) local r = STUB_RECT(f); return r and r[4] end
+check("look-alikes: 5 of the game's size, 10 apart", p1:GetWidth() == (modern and 120 or 128) and p1:GetHeight() == 53
+	and math.abs(Top(p1) - Top(p2) - 63) < 0.01 and frames:GetWidth() == p1:GetWidth() and frames:GetHeight() == 305,
+	p1:GetWidth() .. "x" .. p1:GetHeight())
+if modern then
+	check("look-alikes: the modern party art", p1.look == "modern" and frames.look == "modern"
+		and p1.art.__atlas == "UI-HUD-UnitFrame-Party-PortraitOn" and p1.health.tex.__atlas == "UI-HUD-UnitFrame-Party-PortraitOn-Bar-Health"
+		and p1.health:GetWidth() == 70 and p1.health:GetHeight() == 10
+		and p1.power.tex.__atlas:find("^UI%-HUD%-UnitFrame%-Player%-PortraitOn%-Bar%-") ~= nil
+		and p1.mask ~= nil and p1.mask.__atlas == "CircleMask" and p1.portrait:GetWidth() == 37, p1.look)
+else
+	check("look-alikes: the Classic party art", p1.look == "classic" and frames.look == "classic"
+		and p1.art.__tex == "Interface\\TargetingFrame\\UI-PartyFrame" and p1.health.tex.__tex == "Interface\\TargetingFrame\\UI-StatusBar"
+		and p1.health:GetWidth() == 70 and p1.health:GetHeight() == 8 and p1.health.__barColor[2] == 1
+		and p1.mask == nil and p1.portrait:GetWidth() == 37, p1.look)
+end
+local youFrame, otherFrame
+for _, f in ipairs(frames.party) do
+	if f.name:GetText() == CC:ShortName(me) then youFrame = f elseif not otherFrame then otherFrame = f end
+end
+check("look-alikes: your own portrait, the others' class circles", youFrame ~= nil and youFrame.portrait.__tex == "portrait:player"
+	and otherFrame.portrait.__tex == "Interface\\TargetingFrame\\UI-Classes-Circles" and #otherFrame.portrait.__coords == 4,
+	youFrame and youFrame.portrait.__tex)
 
 ---------------------------------------------------------------- the moments
 Advance(1)
@@ -171,7 +202,8 @@ local torvald = dead[1] and dead[1].name
 check("18: his rows grey (dead)", InSample(function() return CC:OwnerState(torvald) end) == "dead")
 local torvaldFrame
 for _, f in ipairs(frames.party) do if f.name:GetText() == "Torvald" then torvaldFrame = f end end
-check("18: his look-alike grey, Dead", torvaldFrame ~= nil and torvaldFrame.isDead == true and torvaldFrame.dead:IsShown())
+check("18: his look-alike grey, Dead", torvaldFrame ~= nil and torvaldFrame.isDead == true and torvaldFrame.dead:IsShown()
+	and torvaldFrame.portrait.__vertex[1] == 0.35 and torvaldFrame.health:GetValue() == 0 and torvaldFrame.dead:GetText() == "Dead")
 check("18: the toast says so", CC.testToast.head:GetText() == "Torvald has died", CC.testToast.head:GetText())
 check("nothing real: CC.deaths outside a refresh is the group's", next(CC.deaths or {}) == nil)
 
@@ -256,6 +288,14 @@ for _, f in ipairs(frames.party) do if f:IsShown() then shownParty = shownParty 
 for _, f in ipairs(frames.raid) do if f:IsShown() then shownRaid = shownRaid + 1 end end
 check("raid: 4 x 5 raid look-alikes of 72 x 36", shownRaid == 20 and shownParty == 0 and frames.raid[1]:GetWidth() == 72
 	and frames.raid[1]:GetHeight() == 36, shownParty .. "/" .. shownRaid)
+local r1 = frames.raid[1]
+check("raid: the game's raid frame art, class colored", r1.background.__atlas == "raidframe-hp-bg-white"
+	and r1.health.tex.__atlas == "RaidFrame-Hp-Fill" and r1.power.tex.__atlas == "_RaidFrame-Resource-Fill"
+	and r1.powerBack.__atlas == "_RaidFrame-Resource-Background"
+	and r1.health.__barColor[1] == CC.ClassColors.WARRIOR[1] and r1.name:GetText() == "Brakka")
+check("raid: 4 groups of 5, touching", frames:GetWidth() == 288 and frames:GetHeight() == 180
+	and math.abs(Top(frames.raid[1]) - Top(frames.raid[2]) - 36) < 0.01
+	and math.abs(STUB_RECT(frames.raid[6])[1] - STUB_RECT(frames.raid[1])[1] - 72) < 0.01, frames:GetWidth() .. "x" .. frames:GetHeight())
 check("raid: the size row says Raid", strip.size.buttons[2].on == true)
 local hasLust = CC.SpellData[2825] ~= nil
 local lustSeen = InSample(function()
@@ -365,6 +405,84 @@ pf:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 140, -220)
 pf:Show()
 local x, y = CC:TestFramesSpot("party")
 check("look-alikes: at the game's party frames' spot", math.abs(x - 140) < 1 and math.abs(y - 220) < 1, x .. "," .. y)
+-- pinned to the frame Edit Mode moves, wherever it is put, shown or hidden
+local function TopLeftIs(f, g)
+	local a, b = STUB_RECT(f), STUB_RECT(g)
+	return a ~= nil and b ~= nil and math.abs(a[1] - b[1]) < 0.01 and math.abs(a[4] - b[4]) < 0.01
+end
+local function PinnedTo(g)
+	local pt, rel, rp, ox, oy = frames:GetPoint(1)
+	return frames:GetNumPoints() == 1 and pt == "TOPLEFT" and rel == g and rp == "TOPLEFT" and ox == 0 and oy == 0
+		and frames.pinnedTo == g and TopLeftIs(frames, g)
+end
+pf:ClearAllPoints()
+pf:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 600, 330)   -- the lower half of the screen
+pf:Hide()
+CC:StartTestMode("party")
+frames = CC.testFrames
+check("pinned: to PartyFrame, low on the screen and hidden", frames:IsShown() and frames.style == "party" and PinnedTo(pf),
+	STUB_RECT(frames) and STUB_RECT(frames)[4])
+check("pinned: clamped to the screen", frames:IsClampedToScreen())
+pf:ClearAllPoints()
+pf:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 400, -300)   -- moved in Edit Mode: they follow at once
+check("pinned: Edit Mode moves PartyFrame, the look-alikes follow", TopLeftIs(frames, pf))
+CC.TestModeStep()
+check("pinned: still there after a step", PinnedTo(pf))
+-- raid-style party frames: Edit Mode draws CompactPartyFrame instead
+local RAID_STYLE = true
+local SETTINGS = { [4] = { [15] = 90, [16] = 40 }, [5] = { [15] = 98, [16] = 44 } }
+emf.UseRaidStylePartyFrames = function() return RAID_STYLE end
+emf.GetSettingValue = function(_, sys, idx, setting) return sys == 3 and SETTINGS[idx] and SETTINGS[idx][setting] or nil end
+local cpf = CreateFrame("Frame", "CompactPartyFrame", UIParent)
+cpf:SetSize(72, 199)
+cpf:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 700, -500)
+cpf:Hide()
+CC.TestModeStep()
+local shownR, shownP = 0, 0
+for _, f in ipairs(frames.raid) do if f:IsShown() then shownR = shownR + 1 end end
+for _, f in ipairs(frames.party) do if f:IsShown() then shownP = shownP + 1 end end
+check("pinned: raid-style party frames on: to CompactPartyFrame, hidden", frames:IsShown() and frames.style == "compact" and PinnedTo(cpf))
+check("  the 5 drawn with the raid look in one column, Edit Mode's party size, under the title row",
+	shownR == 5 and shownP == 0 and frames.raid[1]:GetWidth() == 90 and frames.raid[1]:GetHeight() == 40
+	and math.abs(Top(frames) - Top(frames.raid[1]) - 14) < 0.01 and math.abs(Top(frames.raid[1]) - Top(frames.raid[2]) - 40) < 0.01
+	and frames:GetWidth() == 90 and frames:GetHeight() == 214, shownR .. "/" .. shownP .. " " .. frames.raid[1]:GetWidth())
+check("  the made-up group in it", frames.raid[1].name:GetText() == "Brakka" and frames.raid[5].name:GetText() == "Torvald")
+CompactPartyFrame = nil
+CC.TestModeStep()
+check("  raid-style on but no CompactPartyFrame: the fallback spot", frames.pinnedTo == nil and frames:GetPoint(1) == "TOPLEFT"
+	and select(2, frames:GetPoint(1)) == UIParent)
+RAID_STYLE = false
+CC.TestModeStep()
+check("pinned: raid-style off: back on PartyFrame, the party look", frames.style == "party" and PinnedTo(pf) and frames.party[1]:IsShown())
+-- raid: CompactRaidFrameContainer, at Edit Mode's raid frame size
+local crc = CreateFrame("Frame", "CompactRaidFrameContainer", UIParent)
+crc:SetSize(300, 200)
+crc:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 20, 60)   -- low on the screen
+crc:Hide()
+CC:StartTestMode("raid")
+check("pinned: raid: to CompactRaidFrameContainer, low and hidden", frames:IsShown() and frames.style == "raid" and PinnedTo(crc))
+check("  Edit Mode's raid frame size (98 x 44), groups touching", frames.raid[1]:GetWidth() == 98 and frames.raid[1]:GetHeight() == 44
+	and frames:GetWidth() == 392 and frames:GetHeight() == 220 and TopLeftIs(frames.raid[1], frames), frames:GetWidth() .. "x" .. frames:GetHeight())
+emf.ShouldRaidFrameShowSeparateGroups = function() return true end
+CC.TestModeStep()
+check("  separate groups: under the groups' title row", math.abs(Top(frames) - Top(frames.raid[1]) - 14) < 0.01
+	and frames:GetHeight() == 234)
+emf.ShouldRaidFrameShowSeparateGroups = nil
+SETTINGS[5] = { [15] = 50, [16] = 20 }   -- below the game's least: the game's 72 x 36
+CC.TestModeStep()
+check("  a size below 72 x 36 reads as 72 x 36", frames.raid[1]:GetWidth() == 72 and frames.raid[1]:GetHeight() == 36)
+emf.GetSettingValue = function() error("hidden value") end
+CC.TestModeStep()
+check("  a setting that errors on read: 72 x 36, no error", frames.raid[1]:GetWidth() == 72 and #ERRORS == 0)
+emf.GetSettingValue, emf.UseRaidStylePartyFrames = nil, nil
+-- the fallback: no game frame of the kind
+CompactRaidFrameContainer = nil
+CC.TestModeStep()
+local fx, fy = STUB_RECT(frames)[1], UIParent:GetHeight() - STUB_RECT(frames)[4]
+check("fallback: no CompactRaidFrameContainer: the default spot", frames.pinnedTo == nil and math.abs(fx - 30) < 0.01
+	and math.abs(fy - 160) < 0.01, fx .. "," .. fy)
+CC:StopTestMode()
+check("stop: the look-alikes let go of the game's frame", frames:GetNumPoints() == 0 and frames.pinnedTo == nil)
 PartyFrame = nil
 local rx, ry = CC:TestFramesSpot("raid")
 check("look-alikes: the default spot without the game's frames", rx == 30 and ry == 160, rx .. "," .. ry)
