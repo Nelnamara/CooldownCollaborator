@@ -367,8 +367,9 @@ CC.nextBoss = { id = 2732, difficulty = 1, name = "Oggleflint" }
 CC.planEditor:Reload(true)
 check("no journal, nothing learned: the boss's plan opens", ed:Boss().id == 2732 and ed.plan.boss == 2732
 	and ed.nameBox:GetText() == "Oggleflint" and #ERRORS == 0, ed.nameBox:GetText())
-check("  with a line saying times come from a pull with DBM or BigWigs",
-	(ed.info:GetText() or ""):find("Times come from a pull with DBM or BigWigs", 1, true) ~= nil, ed.info:GetText())
+check("  with a line saying no casts are known, and the one saying times come from a pull with DBM or BigWigs",
+	(ed.info:GetText() or ""):find("no casts known yet", 1, true) ~= nil and ed.noCasts:IsShown()
+	and (ed.noCasts:GetText() or ""):find("DBM or BigWigs", 1, true) ~= nil, ed.info:GetText())
 local callsBefore = #ed.plan.rows
 ed:Do("add")
 check("  and calls can still go on it, by time", #ed.plan.rows == callsBefore + 1 and #ERRORS == 0, #ed.plan.rows)
