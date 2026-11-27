@@ -84,6 +84,15 @@ known = CC:BossTimes(100, 16)
 check("short: a pull under 15 s teaches nothing", known.pulls == 2 and known.abilities["Reset Bar"] == nil
 	and next(CC.castsThisPull) == nil)
 
+---------------------------------------------------------------- no difficulty asked (a plan for any difficulty, a picked instance)
+CC:LearnBossTimes(100, 14, { ["Hush"] = { 40 } })
+check("any difficulty: the difficulty with the most pulls", CC:BossTimes(100, nil) == CC:BossTimes(100, 16))
+CC.nextBoss = { id = 100, difficulty = 14 }
+check("any difficulty: the one about to be pulled first", CC:BossTimes(100, nil) == CC:BossTimes(100, 14))
+CC.nextBoss = nil
+check("any difficulty: a boss never pulled has none", CC:BossTimes(999, nil) == nil)
+CC.db.bossTimes[100][14] = nil
+
 ---------------------------------------------------------------- bars outside a fight
 CC:OnBossBar("bw", "Out", "Out", 30, nil)
 check("outside: no cast noted, the live bar kept", CC.castsThisPull["Out"] == nil and CC.bossBars["Out"] ~= nil)

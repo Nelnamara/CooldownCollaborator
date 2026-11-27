@@ -195,9 +195,21 @@ local MAX_ABILITIES, MAX_CASTS = 40, 60
 
 -- What has been learned of a boss: { pulls, abilities = { [text] = { at = { mean seconds of cast 1, 2, ... },
 -- seen = { pulls each cast was seen } } } }, or nil.
+-- With no difficulty (a plan for any difficulty, or the plan editor's picked instance): the times learned with
+-- none, else the difficulty this boss is being fought (or about to be pulled) on, else the one with the most pulls.
 function CC:BossTimes(encounter, difficulty)
     local byBoss = encounter and self.db and type(self.db.bossTimes) == "table" and self.db.bossTimes[encounter]
-    return type(byBoss) == "table" and byBoss[difficulty or 0] or nil
+    if type(byBoss) ~= "table" then return nil end
+    if difficulty ~= nil then return byBoss[difficulty] end
+    if type(byBoss[0]) == "table" then return byBoss[0] end
+    local e = self.encounterNow or self.nextBoss
+    if e and e.id == encounter and e.difficulty and type(byBoss[e.difficulty]) == "table" then return byBoss[e.difficulty] end
+    local best, most
+    for d, known in pairs(byBoss) do
+        local n = type(known) == "table" and tonumber(known.pulls) or 0
+        if type(known) == "table" and (not most or n > most or (n == most and d < best)) then best, most = d, n end
+    end
+    return best ~= nil and byBoss[best] or nil
 end
 
 -- One pull's casts, { [ability text] = { seconds of cast 1, 2, ... } } from the pull, folded into what is

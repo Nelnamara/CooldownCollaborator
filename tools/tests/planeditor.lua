@@ -466,6 +466,11 @@ CC.nextBoss = { id = 2732, difficulty = 1, name = "Oggleflint" }
 CC:LearnBossTimes(PICK_BOSSES[1].id, nil, { ["Molten Spray"] = { 20, 50 } })
 ed:Reload()
 check("  casts learned (from any pull on no difficulty): the line goes", not ed.noCasts:IsShown())
+CC:LearnBossTimes(PICK_BOSSES[2].id, 14, { ["Grave Chill"] = { 30 } })
+ed:Do("boss", 2)
+check("  casts learned on a difficulty show in the picked view too", not ed.noCasts:IsShown() and #(ed.slots or {}) > 0,
+	tostring(ed.slots and #ed.slots))
+ed:Do("boss", 1)
 -- in an instance, the board's Edit plan and opening the Plans tab show Where you are; the saved pick stays
 CC.optionsFrame:Hide()
 CC:OpenPlanEditor()
