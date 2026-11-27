@@ -4,13 +4,22 @@
 
 CooldownCollaborator gives your group a live shared view of every major defensive and utility cooldown — who has it, how long until it's back, and whether it's ready to assign. Works for both 5-man party and full 40-player raids with automatic layout switching. One download covers all five clients, and each client tracks its own spell list.
 
-**Try it in your groups.** Most of this is new since 1.1.1, on every client. Testing in all kinds of groups (dungeons, raids, battlegrounds, with friends who run it too) is encouraged and appreciated. Tell us what you see, good or bad, in [Issues](https://github.com/Nelnamara/CooldownCollaborator/issues).
+**New in 2.1.0:** every window in one panel that docks on any edge, a raid lead board, the boss you're on with its abilities, a plan editor that can plan any raid before you're there, and a test mode that plays a made-up fight through every window. A What's New window opens once after the update (`/cdc whatsnew` any time).
+
+**Try it in your groups.** Testing in all kinds of groups (dungeons, raids, battlegrounds, with friends who run it too) is encouraged and appreciated. Tell us what you see, good or bad, in [Issues](https://github.com/Nelnamara/CooldownCollaborator/issues).
 
 ---
 
 ## Features
 
-- **Unified CD panel** — one draggable list. Running cooldowns first, ready ones folded per spell, two columns from 10 players, grayed dead and offline owners, a `?` on guessed ones, version dots by each name, the next Bloodlust in the title, an icon style, an effect bar for active externals, spell tooltips, click to ask (whisper; Shift for the group). Retail tracks 43 spells, each other client has its own list (see Tracked Cooldowns)
+- **One panel, on any edge** — every window is a part of one panel, docked on the left edge (the start), the right edge, or the bottom by your action bars, or loose. Parts fold open or shut, or show as tabs; drag one out by its grip to make it its own window. The orb folds the panel to a small round icon. `/cdc separate` gives each window its own place instead (see Placing the panel)
+- **Raid lead board** — for the group's leader and assists, on the top edge: the boss, Battle Rez and Bloodlust, the raid cooldowns (click one to ask), the plan's next calls with Post plan and Edit plan, and the dead with a Call button each. In the panel, leaders also get Raid lead and Before the pull (flask, food, rez, lust, the ready check, the plan, and plan calls that have nobody)
+- **Boss part** — the boss you're on or pull next: its picture, health, tonight's attempts and its abilities from the Adventure Guide, counting down to their next cast. CDC learns each boss's casts from your boss mod's bars, pull after pull (`/cdc bosstimes`)
+- **Fight timeline** — the raid's cooldowns over the next three minutes, with a mark where the plan calls each one, red when it won't be back
+- **Plan editor** — Settings › Plans: pick a raid or dungeon (where you are, or any of them ahead of time), then a boss, then fill a call for each of its casts from three suggestions, or let Fill it for me do it. Take turns, start from your best pull or last week's plan, or bring in an Angry Assignments or MRT note. When the roster changes, Before the pull says which calls have nobody and Fix swaps them
+- **Test mode** — a made-up 45-second fight in a loop through every open window, solo or in a group, Party or Raid, with look-alike party and raid frames where Edit Mode puts yours. Nothing is sent and nothing is saved (see Test mode)
+- **What's New window** — opens once after an update with what changed and the whole changelog; `/cdc whatsnew` opens it any time
+- **The cooldown list** — one list. Running cooldowns first, ready ones folded per spell, two columns from 10 players, grayed dead and offline owners, a `?` on guessed ones, version dots by each name, the next Bloodlust in the title, an icon style, an effect bar for active externals, spell tooltips, click to ask (whisper; Shift for the group). Retail tracks 43 spells, each other client has its own list (see Tracked Cooldowns)
 - **Roster capability scan** — knows who *can* provide Bloodlust/Heroism/Time Warp/Fury of the Aspects or a Battle Rez before anyone has cast anything, based on class and level (no Bloodlust or Heroism on Classic Era and WoW: Forever)
 - **Essentials Bar** — slim always-visible view of those raid-wide resources: the first few ready providers then "+N", Battle Rez charges, Soulstones, world buffs, and a flask/food count
 - **Lane View** — icons slide along a bar from "just used" to "ready"; ready providers line up on a row under each lane; `/cdc nexthit` rings what will be back by then
@@ -18,10 +27,10 @@ CooldownCollaborator gives your group a live shared view of every major defensiv
 - **Dead list** — a window listing the dead in the leader's order with a Call button each; opens when someone dies in combat
 - **Externals strip, mana strip, burst line** — externals with owner and time left; mana spells with how many are ready and an Ask button anyone may press; your big cooldowns above the group's lust and Power Infusion
 - **Ready alerts** — per spell: sound, row and bar flash, optional icon mid screen, optional warning N seconds before
-- **Raid plans and rotation order** — a leader shares a plan over the group channel; a prompt bar shows your planned uses from BigWigs or DBM timers or a time into the fight; rotation order shows as numbers on the rows
+- **Raid plans and rotation order** — a leader makes a plan in the plan editor and shares it over the group channel; a prompt bar shows your planned uses from BigWigs or DBM timers or a time into the fight; rotation order shows as numbers on the rows
 - **Teams** — a tab on the panel for the players you pick
 - **Your role** — Everything (default), Basics, Healer, Tank, DPS, each saying what it tracks; or tick whole kinds of spells
-- **Joined windows** — the panel, Essentials Bar and Lane View start as one block that moves together; pull one loose, drop it back to rejoin
+- **Joined windows** — in the Separate style, the panel, Essentials Bar and Lane View start as one block that moves together; pull one loose, drop it back to rejoin
 - **Profiles and officer setups** — named profiles, export and import, per-character window places; an officer can send a setup, and members Accept, Not now or Never
 - **Guild sharing** — off by default; adds a Guild tab and sends hello, state requests and states on the guild channel
 - **Pulls and keys** — last pull log, post who is ready to raid chat, ask the group again when a key starts
@@ -100,6 +109,7 @@ CooldownCollaborator works together with the addon **CooldownTimeline3** (CDTL3)
 - **`/cdc report`** — Open a box with what to paste into a new issue on GitHub
 - **`/cdc tour`** — Take the tour again: one step for each window that is on, with Lock in place at the end (it also runs by itself the first time you are in a group)
 - **`/cdc test`** — Start or stop test mode: a made-up fight through every open window, nothing sent (see Test mode below)
+- **`/cdc whatsnew`** — Open the What's New window: what changed in this version, and the whole changelog
 - **`/cdc consumable <spellID> <seconds> <flask|food|other> <name>`** — Register a flask, food or Cauldron/Feast-style buff for tracking. `flask` and `food` count in the Flask / Food line; `other` is tracked but not counted. Leave the category out and it is guessed from the name (the word flask or food anywhere in it)
 - **`/cdc consumable remove <spellID>`** — Stop tracking a consumable you added (they are also listed, with Remove buttons, on the Custom Spells tab in settings)
 - **`/cdc verbose`** — Toggle detailed cast/sync logging, for diagnosing tracking issues
@@ -107,7 +117,7 @@ CooldownCollaborator works together with the addon **CooldownTimeline3** (CDTL3)
 
 ### Settings
 
-Open with `/cdc settings`, or right-click the minimap button. Six tabs: **Getting Started** (pick a window to read what it is for and see it with made-up players, Test mode, Take the tour, Report a problem, the CooldownTimeline3 link), **Display** (windows on or off, lock and reset, opacity and scale, lighter mode, windows only in combat or at a boss, guild sharing), **Lists** (Essentials bar and burst line choices, rezzers to skip), **Spells** (Your role, kinds of spells, Default Spells, Custom Spells), **Plans** (the raid cooldown plan, rotation order, teams) and **Profiles** (Default, New, Copy from, Delete and Reset like every Ace addon, export and import, officer setups, layouts, last pull). Settings > Spells opens with **Your role** cards.
+Open with `/cdc settings`, or right-click the minimap button. Six tabs: **Getting Started** (pick a window to read what it is for and see it with made-up players, Test mode, Take the tour, What's new, Report a problem, the CooldownTimeline3 link), **Display** (windows on or off, lock and reset, opacity and scale, Looks (frame style, background, border, bar texture, text size, font, panel and board size), lighter mode, windows only in combat or at a boss, guild sharing), **Lists** (Essentials bar and burst line choices, rezzers to skip), **Spells** (Your role, kinds of spells, Default Spells, Custom Spells), **Plans** (the plan editor, rotation order, teams) and **Profiles** (Default, New, Copy from, Delete and Reset like every Ace addon, export and import, officer setups, layouts, last pull). Settings > Spells opens with **Your role** cards.
 
 Any other text after `/cdc` toggles the panel.
 
@@ -208,9 +218,7 @@ Every rank of a spell counts on Classic Era, TBC Anniversary and WoW: Forever. E
 
 ## Changelog
 
-### Unreleased
-<!-- For the release notes (not shown): the roster swap's notice (message kind A) goes only to copies on the
-     sender's version or newer. Once this release has its number, gate it on "this release or newer" instead. -->
+### v2.1.0
 - One panel: every window now sits in one panel, docked on the left edge of the screen at the start, each part folding open or shut (or as tabs), in a narrow, normal or wide width, docked or loose. Drag a part out by its grip to make it its own window and drop it back near the panel; the panel's gear picks what shows for a raid member and for a leader. `/cdc separate` (or the gear's Style) brings back today's separate windows, and `/cdc panel` puts them in one panel again. Upgrading players start in the one panel too
 - The raid lead board, for the group's leader and assists: a board on the top edge with the boss, Battle Rez and Bloodlust, the raid cooldowns (click one to ask), the plan's next calls with Post plan and Edit plan, and the dead with a Call button each. Pull it off the edge or put it away to its tab; `/cdc lead` or a right-click on the minimap button opens it. In the panel, leaders also get Raid lead and Before the pull (flask, food, rez, lust, the ready check, the plan, and plan calls that have nobody)
 - The boss part: the boss you are on or pull next, its picture, health, tonight's attempts (from DBM, BigWigs or CDC's own count) and its abilities from the Adventure Guide, counting down to their next cast
@@ -226,6 +234,10 @@ Every rank of a spell counts on Classic Era, TBC Anniversary and WoW: Forever. E
 - The docked panel starts right of Blizzard's raid frame manager while it shows, and follows it as it opens and closes
 - Rows grow with Settings › Display › Looks' Text size: the heights in the panel, its parts, loose and Separate windows and the board
 - American spelling in the addon's text (color, not colour)
+- The plan editor plans any raid or dungeon before you're there: pick it from the list at its top left, and a plan made there is the boss's plan on every difficulty
+- Test mode's look-alike party frames show the four others (the game's party frames never show you), and the raid look-alikes sit where Edit Mode keeps your raid frames, in Group 1 to Group 4 columns with role icons, the game's colors, and power bars only when Edit Mode shows them
+- A What's New window opens once after an update, with this list and the whole changelog; `/cdc whatsnew` opens it any time, and so does What's new on Settings › Getting Started
+- Fixed: a blank button in the panel's gear pop-up, the plan editor's call row overlapping, and button text running past its button
 
 ### v2.0.0
 - New main panel, dead list, externals strip, mana strip, burst line, Essentials Bar and Lane View looks (see Features)

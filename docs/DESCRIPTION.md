@@ -8,7 +8,9 @@ One download covers Retail 12.1.5, MoP Classic 5.5.4, TBC Anniversary 2.5.6, Cla
 
 **On Classic Era, TBC Anniversary and MoP Classic, your groupmates don't need it for their cooldowns to show.** It reads their casts from the combat log. Ready-now announcements and flask and food status still only come from players who have it.
 
-**Please try it in your groups!** Most of this is new since 1.1.1, on every client. Testing in all kinds of groups (dungeons, raids, battlegrounds, with friends who run it too) is encouraged and really appreciated. Let me know what you see, good or bad, at https://github.com/Nelnamara/CooldownCollaborator/issues.
+**New in 2.1.0:** every window can sit in one panel that docks on any edge of the screen. Raid leaders get a board on the top edge, the boss part shows the boss you're on with its abilities, and a plan editor lets you plan any raid before you're there. Test mode plays a made-up fight through every window so you can see it all move. A What's New window opens once after the update, and `/cdc whatsnew` opens it any time.
+
+**Please try it in your groups!** Testing in all kinds of groups (dungeons, raids, battlegrounds, with friends who run it too) is encouraged and really appreciated. Let me know what you see, good or bad, at https://github.com/Nelnamara/CooldownCollaborator/issues.
 
 ## What it does
 
@@ -21,9 +23,13 @@ One download covers Retail 12.1.5, MoP Classic 5.5.4, TBC Anniversary 2.5.6, Cla
 - **Externals strip, mana strip and burst line.** Externals show with their owner and time left. Mana spells show how many are ready, with an Ask button anyone can press. The burst line puts your big cooldowns above the group's lust and Power Infusion, with a gold band where they meet.
 - **Ready alerts.** A sound (thirty of the game's own to pick from, plus any your other addons add), a flash on the row, an icon mid screen, or a warning a few seconds before, set per spell with its speaker button.
 - **One panel, on any edge.** Every window can sit in one panel, docked on the left edge (the start), the right edge, or the bottom by your action bars. On the bottom it sits beside the bars where there's room, and on top of them where there isn't (WoW: Forever's default bars fill the whole bottom row on most screens), its title row at the bottom and its parts stacked above. Drag the title row to move it: the edge it would dock on glows, and letting go docks it there (no glow, and it stays loose where you dropped it). Drag its CDC tab to slide it along the edge, or pull it away to take it loose. The gear's **Sits on** row and the undock button in the title row place it too, the orb folds it to a small round icon, and on the bottom a ▼ folds it down to its title row. The raid lead board on the top edge slides sideways: drag it anywhere on the board.
+- **Raid lead board.** For the group's leader and assists, on the top edge of the screen: the boss, Battle Rez and Bloodlust, the raid cooldowns (click one to ask for it), the plan's next calls with Post plan and Edit plan, and the dead with a Call button each. Put it away to its tab, or open it with `/cdc lead` or a right-click on the minimap button. In the panel, leaders also get a Before the pull check: flask, food, rez, lust, the ready check, the plan, and any plan calls that have nobody.
+- **The boss you're on.** The boss part shows the boss you're on or pull next, with its picture, health, tonight's attempts and its abilities from the Adventure Guide, counting down to their next cast. CDC learns each boss's casts from your boss mod's bars, pull after pull, and keeps the night's pulls through a /reload.
+- **Fight timeline.** The raid's cooldowns over the next three minutes, with a mark where the plan calls each one, red when it won't be back in time. With CooldownTimeline3's next release, the plan's calls and the boss's casts show on its Fight Timeline too.
+- **Plan editor.** Settings › Plans: pick where you are, or any raid or dungeon ahead of time, then a boss, then fill a call for each of its casts from three suggestions, or let Fill it for me do it. Take turns, start from your best pull or last week's plan, or bring in an Angry Assignments or MRT note. A plan you make ahead of time is the boss's plan on every difficulty. When the roster changes, Before the pull says which calls have nobody and Fix swaps them, and whoever is swapped in is told.
 - **Test mode.** Try every window without waiting for a pull. A made-up 45-second fight plays over and over through every open window, solo or in a group: a pull countdown, a boss losing health, cooldowns used and counting down, a death and a Battle Rez, an ask, the kill. Pick Party (you and four made-up players) or Raid (twenty) on its strip. CDC draws look-alikes of the game's party or raid frames while you're solo, and an Edit Mode button opens the game's own Edit Mode, where Party Frames or Raid Frames show the game's samples with your name on each. Nothing is sent to your group (your own cooldowns aren't shared until it stops) and nothing is saved. Start it from Settings › Getting Started, the panel's gear or `/cdc test`. Stop it there, with Stop on its strip, or by going into combat. It's never on after a /reload.
-- **Windows that stay together.** The panel, the Essentials Bar and the Lane View start as one block that moves as one. Pull a window loose if you'd rather, and drop it back to rejoin.
-- **Plans and rotations.** A leader writes a raid plan (a spell used at a boss timer or a time into the fight) and shares it with the group. You get a prompt bar on your own planned uses from BigWigs or DBM timers. A rotation order (who goes first for a spell) shows as numbers on the rows.
+- **Windows that stay together.** In the Separate style (`/cdc separate`), the panel, the Essentials Bar and the Lane View start as one block that moves as one. Pull a window loose if you'd rather, and drop it back to rejoin.
+- **Plans and rotations.** A leader makes a raid plan in the plan editor and shares it with the group. You get a prompt bar on your own planned uses from BigWigs or DBM timers. A rotation order (who goes first for a spell) shows as numbers on the rows.
 - **Your role.** Everything, Basics, Healer, Tank or DPS, each saying what it tracks, so the list only shows what you want. Or tick whole kinds of spells yourself. Everything is the default.
 - **Profiles and officer setups.** Profiles work like every Ace addon's: a Default profile every character starts on, plus New, Copy from, Delete and Reset. Export and import a setup as text. A guild officer can send a setup, and members see a box and choose Accept, Not now or Never.
 - **Guild sharing.** Off by default. Turn it on and your cooldowns go out on the guild channel, and the panel gets a Guild tab.
@@ -31,7 +37,7 @@ One download covers Retail 12.1.5, MoP Classic 5.5.4, TBC Anniversary 2.5.6, Cla
 - **Ready-now announcements.** When your own spell comes off cooldown, your client tells the group, so talent-shortened cooldowns don't show long on everyone else's screen.
 - **Cauldrons and Feasts.** Register a shared buff once with `/cdc consumable` and it's tracked like everything else.
 - **Your own spells.** Untick any default spell, or add your own in Settings.
-- **Its own settings window.** It never gets in the way of your spellbook. It has six tabs: Getting Started, Display, Lists, Spells, Plans and Profiles. Getting Started says what each window is for and can show it with sample players, even solo, and a short tour walks through each window the first time you're in a group (`/cdc tour` runs it again). You can switch each window on or off, show them only in combat or at a boss, skip certain rezzers, and turn on a lighter mode that refreshes less often.
+- **Its own settings window.** It never gets in the way of your spellbook. It has six tabs: Getting Started, Display, Lists, Spells, Plans and Profiles. Getting Started says what each window is for and can show it with sample players, even solo, and a short tour walks through each window the first time you're in a group (`/cdc tour` runs it again). What's new opens the What's New window. You can switch each window on or off, show them only in combat or at a boss, skip certain rezzers, and turn on a lighter mode that refreshes less often.
 - **Translations.** Every word in the addon goes through a phrase table, ready for German, Spanish, Latin American Spanish, French, Italian, Korean, Portuguese, Russian and Chinese. A language shows in English until someone translates it, and that is done on CurseForge.
 - **For other addons.** A small public feed lets other addons read who has which cooldown and when it's back.
 
@@ -103,6 +109,7 @@ CooldownCollaborator works with my other addon, **CooldownTimeline3** (CDTL3), o
 - `/cdc report` opens a box with what to paste into a new issue on GitHub
 - `/cdc tour` takes the tour again
 - `/cdc test` starts or stops test mode
+- `/cdc whatsnew` opens the What's New window
 - `/cdc lead` opens the raid lead board
 - `/cdc panel` puts every window in one panel, and `/cdc separate` gives each its own place
 - `/cdc join` puts the parts you pulled out back in the panel
@@ -116,6 +123,20 @@ CooldownCollaborator works with my other addon, **CooldownTimeline3** (CDTL3), o
 Found a bug, or want a spell added? Open an issue at https://github.com/Nelnamara/CooldownCollaborator/issues and tell me which class and spell you mean.
 
 ## Changelog
+
+### 2.1.0
+- One panel: every window can sit in one panel, docked on the left edge (the start), the right edge, or the bottom by your action bars, or loose. Parts fold open or shut or show as tabs, and you can drag one out to make it its own window. Drag the title row to move it (the edge it would dock on glows), drag its CDC tab to slide it along the edge, or fold it to a small round icon. `/cdc separate` brings back separate windows
+- The raid lead board for leaders and assists, on the top edge, with Before the pull in the panel
+- The boss part: the boss you're on, its health, tonight's attempts and its abilities counting down. CDC learns each boss's casts from your boss mod (`/cdc bosstimes`)
+- The fight timeline: the raid's cooldowns over the next three minutes against the plan
+- A new plan editor: suggestions for every boss cast, Fill it for me, take turns, your best pull, last week's plan, or an Angry Assignments or MRT note. Plan any raid or dungeon before you're there
+- Roster changes: Before the pull says which plan calls have nobody, and Fix swaps them. An auto swap can do it for you (off by default)
+- Test mode: a made-up fight through every window, solo or in a group, Party or Raid, with look-alike party and raid frames right where Edit Mode puts yours. Nothing is sent and nothing is saved
+- A What's New window after each update, and `/cdc whatsnew`
+- Rounder window corners, and ElvUI's flat look when ElvUI is loaded
+- Text size in Settings › Display › Looks makes the rows taller too
+- The tour and Getting Started know the panel and the board
+- Fixed: a blank button in the panel's gear pop-up, the plan editor's call row overlapping, and button text running past its button
 
 ### 2.0.0
 - New main panel: running cooldowns first, ready ones folded per spell, two columns from 10 players, grayed dead and offline players, spell tooltips, click a row to ask, team tabs, rotation numbers and an icon style
