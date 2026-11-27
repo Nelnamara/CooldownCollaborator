@@ -1294,6 +1294,40 @@ for _, n in ipairs(CC.ACTION_BAR_FRAMES) do _G[n] = savedBars[n] end
 CC:SetPanelEdge("left")
 Layout()
 
+---------------------------------------------------------------- Blizzard's raid frame manager on the left edge
+-- Blizzard_CompactRaidFrameManager.lua (Mainline): collapsed at TOPLEFT -200, -140, 222 x 275 (a 22-unit tab from
+-- 140 to 415 down); the docked panel steps aside only where that tab is beside it (the owner's walk, 26 Nov).
+do
+	local saved = _G.CompactRaidFrameManager
+	local m = CreateFrame("Frame", "CompactRaidFrameManager", UIParent)
+	m:SetSize(222, 275)
+	m:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -200, -140)
+	m:Show()
+	db.panel.along = nil
+	CC:SetPanelEdge("left")
+	Layout()
+	check("raid manager: beside the docked panel (30% down overlaps its 140..415): the panel starts past its tab",
+		Near(Rect(p)[1], 22, 0.6), Rect(p)[1])
+	local openBefore3 = db.panel.open
+	db.panel.open = {}   -- every part folded: the panel short enough to sit wholly below the tab
+	CC:RefreshOnePanel(true)
+	db.panel.along = 430   -- the panel's top below the tab's bottom (415)
+	CC:PlaceOnePanel()
+	Layout()
+	check("raid manager: the panel below its tab stays flush on the screen's edge",
+		Rect(p)[4] <= SCREEN_H - 415 + 0.5 and Near(Rect(p)[1], 0, 0.6), Rect(p)[1] .. " top " .. Rect(p)[4])
+	db.panel.open = openBefore3
+	CC:RefreshOnePanel(true)
+	m:Hide()
+	db.panel.along = nil
+	CC:PlaceOnePanel()
+	Layout()
+	check("raid manager: hidden, the panel is flush on the edge", Near(Rect(p)[1], 0, 0.6), Rect(p)[1])
+	_G.CompactRaidFrameManager = saved
+	CC:PlaceOnePanel()
+	Layout()
+end
+
 ---------------------------------------------------------------- profiles carry the style
 CC:ApplyProfile({ panel = { mode = "separate" } })
 check("profile: a profile in Separate puts the windows back", db.panel.mode == "separate" and CC.frame:GetParent() == UIParent)

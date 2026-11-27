@@ -899,13 +899,19 @@ end
 
 -- Where the left edge is for CDC: the screen's, or the right side of Blizzard's raid frame manager while it
 -- shows (in any group, on every client: a 22-unit tab collapsed, 222 wide open), so neither covers the other.
-local function DockLeft()
+-- y1, y2 (optional): the panel's bottom and top in UIParent units; the manager counts only when its tab is beside
+-- that span (the owner's walk, 26 Nov: a panel below the tab stepped aside for nothing). Without them, any height.
+local function DockLeft(y1, y2)
     local m = CompactRaidFrameManager
     if not (m and m:IsShown()) then return 0 end
     local right = m:GetRight()
     if not right then return 0 end
-    right = right * m:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    return math.max(0, math.floor(right + 0.5))
+    local k = m:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    if y1 and y2 then
+        local mb, mt = m:GetBottom(), m:GetTop()
+        if mb and mt and (mb * k >= y2 or mt * k <= y1) then return 0 end
+    end
+    return math.max(0, math.floor(right * k + 0.5))
 end
 
 -- The panel follows the manager as it shows, hides, opens and closes (hooked once, when both exist).
@@ -1190,9 +1196,13 @@ end
 -- (onBars), within the bars' span or the screen, whichever is narrower.
 function CC:PanelBottomRange(w, side, onBars)
     local uw = UIParent:GetWidth()
-    local bl, br = self:ActionBarsRect()
-    -- the screen's left end for CDC: past Blizzard's raid frame manager while it shows, as on the left edge
-    local left = DockLeft()
+    local bl, br, bt = self:ActionBarsRect()
+    -- the screen's left end for CDC: past Blizzard's raid frame manager where its tab is beside the panel
+    local p = self.onePanel
+    local _, ph = 0, 0
+    if p then _, ph = PanelSizeUI(self, p) end
+    local y1 = onBars and ((bt or 0) + BARS_LIFT) or 0
+    local left = DockLeft(y1, y1 + (ph or 0))
     if onBars then
         local lo = math.min(math.max(left, bl), math.max(left, uw - w))
         return lo, math.max(lo, math.min(uw, br) - w)
@@ -1239,7 +1249,7 @@ function CC:PlaceOnePanel()
     end
     p.topNow = top
     p.alongNow = edge == "bottom" and bx or top
-    local left = DockLeft()
+    local left = DockLeft(uh - top - h, uh - top)
     -- the CDC tab for this edge (the others hide): on the open panel's outer edge, on the screen's edge while
     -- put away, standing on the panel's top on the bottom edge
     local tab = self:PanelEdgeTab(TAB_SIDE[edge])
@@ -1322,7 +1332,7 @@ function CC:PanelDockTarget()
         dist = math.max(0, dist)
         if dist < NEAR and (not d or dist < d) then best, side, d = e, sd, dist end
     end
-    Try("left", r[1] - DockLeft())
+    Try("left", r[1] - DockLeft(r[2], r[4]))
     Try("right", uw - r[3])
     -- the bottom: beside the bars on a side with room for the panel, else on top of them on that side
     local bs = (r[1] + r[3]) / 2 < (bl + br) / 2 and "left" or "right"
