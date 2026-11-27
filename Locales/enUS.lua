@@ -510,6 +510,7 @@ L["A made-up fight runs through CDC's windows, solo or in a group, until you sto
 L["Stop test mode"] = true
 L["%d. %s"] = true
 L["Take the tour"] = true
+L["What's new"] = true
 L["Report a problem"] = true
 L["Open Group cooldowns settings"] = true
 L["Not installed. Get it on CurseForge or Wago."] = true
@@ -855,6 +856,13 @@ L["Test mode is on, so nothing was sent."] = true
 L["Test mode waits until you are out of combat."] = true
 L["Test mode stopped: you are in combat."] = true
 L["Test mode is off"] = true
+
+-- WhatsNew.lua
+L["Found a problem or have an idea? Open an issue on GitHub (click the link, then Ctrl+C to copy it), or leave a comment on CurseForge."] = true
+L["Changelog"] = true
+L["Close marks it as read. Closing it with the X or Escape shows it again at your next login."] = true
+L["Try test mode"] = true
+L["New in %s"] = true
 
 -- Setups.lua
 L["%d default spell ticked or unticked (%d unticked afterwards)"] = true

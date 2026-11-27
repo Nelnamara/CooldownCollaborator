@@ -1356,15 +1356,19 @@ function CC:OpenOptions()
         for _, row in ipairs(rows) do row.pick:SetEnabled(row.window ~= w) end
     end
 
-    -- the foot: the CooldownTimeline3 card, then Take the tour and Report a problem
+    -- the foot: the CooldownTimeline3 card, then Take the tour, What's new and Report a problem
     local FOOT_H = 16
     local tourBtn = CC:NewButton(startPage, L["Take the tour"])
     tourBtn:SetPoint("BOTTOMLEFT", startPage, "BOTTOMLEFT", 4, 6)
     tourBtn:SetScript("OnClick", function() CC:StartTour(true) end)
+    -- What's new (WhatsNew.lua): what changed in this version and the changelog; opening it marks nothing
+    local newsBtn = CC:NewButton(startPage, L["What's new"])
+    newsBtn:SetPoint("LEFT", tourBtn, "RIGHT", 8, 0)
+    newsBtn:SetScript("OnClick", function() CC:ShowWhatsNew() end)
     local reportBtn = CC:NewButton(startPage, L["Report a problem"])
-    reportBtn:SetPoint("LEFT", tourBtn, "RIGHT", 8, 0)
+    reportBtn:SetPoint("LEFT", newsBtn, "RIGHT", 8, 0)
     reportBtn:SetScript("OnClick", function() CC:ShowReport() end)
-    startPage.tourBtn, startPage.reportBtn = tourBtn, reportBtn
+    startPage.tourBtn, startPage.newsBtn, startPage.reportBtn = tourBtn, newsBtn, reportBtn
 
     do
         local CARD_H = 84
