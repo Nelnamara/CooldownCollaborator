@@ -1,5 +1,5 @@
--- CDTL3 bridge: feeds group cooldowns onto CooldownTimeline3's lanes through
--- its timer-type API. Collaborator stays the group brain (sync, roster);
+-- CDTL3 bridge: feeds the group's cooldowns (everyone's but ours: CDTL3 tracks ours
+-- itself) onto CooldownTimeline3's lanes through its timer-type API. Collaborator stays the group brain (sync, roster);
 -- CDTL3 is the screen. Every call is guarded so CC works with no CDTL3 or an
 -- older CDTL3 that lacks the API.
 
@@ -61,6 +61,9 @@ function CC:BridgeStart(owner, spellID, usedAt, classTag)
     if not self:BridgeActive() then return end
     local data = CC.SpellData[spellID]
     if not data or not owner then return end
+    -- Our own cooldowns stay off CDTL3: it tracks our spells itself, with the real (talented) time,
+    -- so a Group cooldowns icon of our own cast showed the spell twice on its lane (27 Nov 2026).
+    if owner == self:FullName("player") then return end
     if not self:SpellShown(spellID) then
         self:BridgeStop(owner, spellID)
         return

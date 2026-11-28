@@ -14,6 +14,7 @@
 - Text size in Settings › Display › Looks makes the rows taller too
 - The tour and Getting Started know the panel and the board
 - Fixed: a blank button in the panel's gear pop-up, the plan editor's call row overlapping, and button text running past its button
+- Fixed: your own cooldowns no longer show twice on CooldownTimeline3's lanes. CooldownTimeline3 tracks yours itself, so Group cooldowns now brings only your group's
 
 ## v2.0.0
 

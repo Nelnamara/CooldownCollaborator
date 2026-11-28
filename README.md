@@ -79,7 +79,7 @@ Works immediately in any party or raid; `/cdc` toggles the panel.
 CooldownCollaborator works together with the addon **CooldownTimeline3** (CDTL3), on every client both support. CC tracks and syncs your group's cooldowns. CDTL3 can show them on its lanes.
 
 - When CDTL3 is loaded, CC adds a timer type called **Group cooldowns** at login.
-- Each tracked cooldown, yours and your group members' (on Retail and WoW: Forever, those who run CC), then shows as an icon on a CDTL3 lane with a countdown. The icon leaves when the cooldown ends or the player reports it ready.
+- Each of your group members' tracked cooldowns (on Retail and WoW: Forever, those who run CC) then shows as an icon on a CDTL3 lane with a countdown. Your own aren't sent: CDTL3 already tracks your spells, with your real cooldown times. The icon leaves when the cooldown ends or the player reports it ready.
 - Icons go to **Lane 1** by default. To pick another lane, or switch them off, open CDTL3 and go to **Filters > Defaults**, then choose **Group cooldowns**.
 - To see who owns each icon, open CDTL3 and go to **Lanes > (your lane) > General** and turn on **Caster lane**. Each caster's name shows in class color under the icon.
 - In CC's settings window, the checkbox **Show group cooldowns on CooldownTimeline3's lanes** turns this on or off. It is on by default and only appears when CDTL3 is loaded.
@@ -238,6 +238,7 @@ Every rank of a spell counts on Classic Era, TBC Anniversary and WoW: Forever. E
 - Test mode's look-alike party frames show the four others (the game's party frames never show you), and the raid look-alikes sit where Edit Mode keeps your raid frames, in Group 1 to Group 4 columns with role icons, the game's colors, and power bars only when Edit Mode shows them
 - A What's New window opens once after an update, with this list and the whole changelog; `/cdc whatsnew` opens it any time, and so does What's new on Settings › Getting Started
 - Fixed: a blank button in the panel's gear pop-up, the plan editor's call row overlapping, and button text running past its button
+- Fixed: your own cooldowns no longer show twice on CooldownTimeline3's lanes. CooldownTimeline3 tracks yours itself, so Group cooldowns now brings only your group's
 
 ### v2.0.0
 - New main panel, dead list, externals strip, mana strip, burst line, Essentials Bar and Lane View looks (see Features)

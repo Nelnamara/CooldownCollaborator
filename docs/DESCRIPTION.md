@@ -79,7 +79,7 @@ On Retail, every combat rez draws from the raid's one pool of charges. With none
 
 CooldownCollaborator works with my other addon, **CooldownTimeline3** (CDTL3), on every client both of them support. When both are loaded, it adds a timer type called **Group cooldowns** to CDTL3.
 
-- Every tracked cooldown, yours and your group's, shows up as an icon with a countdown on a CDTL3 lane. It goes away when the cooldown ends or the player reports it ready.
+- Every tracked cooldown of your group's shows up as an icon with a countdown on a CDTL3 lane. Your own don't come from here, since CDTL3 already tracks your spells. It goes away when the cooldown ends or the player reports it ready.
 - Icons go to Lane 1. To pick another lane, or turn them off, open CDTL3 and go to **Filters › Defaults › Group cooldowns**.
 - To see whose icon is whose, turn on **Caster lane** in CDTL3 under **Lanes › (your lane) › General**. Names show in class color under the icons.
 - In CooldownCollaborator's settings, the **Show group cooldowns on CooldownTimeline3's lanes** box turns this on or off. It only shows up when CDTL3 is loaded.
@@ -137,6 +137,7 @@ Found a bug, or want a spell added? Open an issue at https://github.com/Nelnamar
 - Text size in Settings › Display › Looks makes the rows taller too
 - The tour and Getting Started know the panel and the board
 - Fixed: a blank button in the panel's gear pop-up, the plan editor's call row overlapping, and button text running past its button
+- Fixed: your own cooldowns no longer show twice on CooldownTimeline3's lanes. CooldownTimeline3 tracks yours itself, so Group cooldowns now brings only your group's
 
 ### 2.0.0
 - New main panel: running cooldowns first, ready ones folded per spell, two columns from 10 players, grayed dead and offline players, spell tooltips, click a row to ask, team tabs, rotation numbers and an icon style

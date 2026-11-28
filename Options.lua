@@ -1606,7 +1606,7 @@ function CC:OpenOptions()
     y = y - 26
 
     -- CDTL3 bridge: greyed/hidden unless CDTL3 (with the timer API) is loaded
-    local bridgeTip = L["Your cooldowns and your group's show as icons with a countdown on CooldownTimeline3's lanes. CooldownTimeline3 decides which lane. Change it in CooldownTimeline3 under Filters > Defaults > Group cooldowns."]
+    local bridgeTip = L["Your group's cooldowns show as icons with a countdown on CooldownTimeline3's lanes (your own come from CooldownTimeline3 itself). CooldownTimeline3 decides which lane. Change it in CooldownTimeline3 under Filters > Defaults > Group cooldowns."]
     local cbBridge, lBridge = NewCheck(d, 4, y, L["Show group cooldowns on CooldownTimeline3's lanes"],
         function() return CC.db.showOnCDTL3 ~= false end, function(v) CC:SetShowOnCDTL3(v) end, bridgeTip)
     function CC:RefreshBridgeOption()

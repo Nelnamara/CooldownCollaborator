@@ -54,6 +54,7 @@ WN.CHANGELOG = {
         "Text size in Settings > Display > Looks makes the rows taller too",
         "The tour and Getting Started know the panel and the board",
         "Fixed: a blank button in the panel's gear pop-up, the plan editor's call row overlapping, and button text running past its button",
+        "Fixed: your own cooldowns no longer show twice on CooldownTimeline3's lanes. CooldownTimeline3 tracks yours itself, so Group cooldowns now brings only your group's",
     } },
     { version = "2.0.0", lines = {
         "New main panel: running cooldowns first, ready ones folded per spell, two columns from 10 players, grayed dead and offline players, spell tooltips, click a row to ask, team tabs, rotation numbers and an icon style",

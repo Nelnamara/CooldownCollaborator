@@ -429,9 +429,7 @@ local wire = lastSent("CDCOLLAB")
 check("one message, base ID on the wire, PARTY", #SENT == sent0 + 1 and wire.msg:match("^20484:") ~= nil and wire.channel == "PARTY",
 	wire and wire.msg)
 check("a sent message (result " .. tostring(SendResult()) .. ") is not queued again", #CC.pendingSyncs == 0, #CC.pendingSyncs)
-local st = lastStarted(ME .. ":20484")
-check("bridge: StartTimer with duration, start, owner and class", st and st.key == "cdcGroup" and st.t.duration == rebirth.duration
-	and st.t.startedAt == NOW and st.t.owner == ME and st.t.class == "DRUID" and st.t.name == rebirth.name)
+check("bridge: our own cast is not sent to CDTL3 (it tracks our spells itself)", countStarted(ME .. ":20484") == 0)
 
 ---------------------------------------------------------------- local readiness (legacy readers, ranks, charges, secrets)
 local r = CC:GetLocalReadiness(20484)
@@ -554,6 +552,9 @@ if E.log then
 	local t = CC.state["Tania-Realm"]
 	check("a party member's cast (" .. tranqCast .. ") records under its base, with their class",
 		t and t.spells[740] == castAt and t.class == "DRUID" and countStarted("Tania-Realm:740") == 1)
+	local st = lastStarted("Tania-Realm:740")
+	check("bridge: a groupmate's cast: StartTimer with duration, start, owner and class", st and st.key == "cdcGroup"
+		and st.t.startedAt == castAt and st.t.owner == "Tania-Realm" and st.t.class == "DRUID" and st.t.duration == CC.SpellData[740].duration)
 	check("  nothing is sent for another player's cast", #SENT == sentBefore)
 	Advance(0.5)
 	FireEvent("CHAT_MSG_ADDON", "CDCOLLAB", "740:0.400:Tania:DRUID", "PARTY", "Tania-Realm")
@@ -653,8 +654,12 @@ check("bridge off: running timers stopped, no new ones", #bridge.stopped > stops
 local starts0 = #bridge.started
 FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-4", 29166)
 check("  a cast while off starts nothing", #bridge.started == starts0)
+-- a groupmate's running timer (ours never goes to CDTL3: it tracks our spells itself)
+CC.state["Tania-Realm"] = CC.state["Tania-Realm"] or { spells = {}, class = "DRUID" }
+CC.state["Tania-Realm"].spells[20484] = GetTime()
 CC:SetShowOnCDTL3(true)
-check("bridge on again: timers resent", #bridge.started > starts0 and CC:BridgeActive())
+check("bridge on again: timers resent", #bridge.started > starts0 and countStarted("Tania-Realm:20484") >= 1
+	and countStarted(ME .. ":20484") == 0 and CC:BridgeActive())
 
 local e0 = #ERRORS
 -- Blizzard's link-insert calls (newer and older name), there when the options window is built
