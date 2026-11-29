@@ -16,8 +16,13 @@ local L = CC.L
 local FRAME_WIDTH  = 320
 local WIDE_WIDTH   = 380   -- two columns
 local WIDE_FROM    = 10    -- a group this big gets two columns
-local TITLE_HEIGHT = 20
-local TAB_HEIGHT   = 16
+-- the window's title row (RL6_SPEC element 3, the mockup's `.wt`): 6 above it, 18 tall, 4 under it; its title
+-- buttons (element 4) 18 x 18, 4 apart, 8 in from the right
+local TITLE_HEIGHT = 28
+local TITLE_TOP    = 6
+local TITLE_ROW    = 18
+local TITLE_X      = 8
+local TB_GAP       = 4
 local ROW_HEIGHT   = 28    -- one column: a running cooldown
 local CELL_HEIGHT  = 22    -- two columns: one cell
 local FOLD_HEIGHT  = 20    -- one column: a folded ready line
@@ -33,6 +38,8 @@ local ICON_GAP     = 5
 local MAX_ICONS    = 30
 local FLASH_TIME   = 1.2   -- a ready flash: two green pulses
 local ASK_BUTTON   = 44    -- the Asks tab's Cast button (40 px) and its gap
+-- the heights above at the Looks' text size (CC:TextH, Essentials.lua), read at layout time
+local function TH(n) return CC:TextH(n) end
 local ASK_PINK     = "|cffff80ff"   -- Second Wind's accent, 1, 0.5, 1
 
 local GREEN = { 0.30, 1.00, 0.30 }
@@ -131,6 +138,12 @@ local function UnitMark(unit)
 end
 
 CC.UnitMark = UnitMark   -- Roster.lua's OwnerState reads a name's state through it
+
+-- A group member's mark by name: test mode's made-up dead (CC.sampleDead, TestMode.lua), else the unit's.
+local function NameMark(units, name)
+    if CC.sampleDead and CC.sampleDead[name] then return "DEAD" end
+    return UnitMark(units[name])
+end
 
 -- What a state shows as; the codes DEAD and OFFLINE themselves stay as data.
 local STATE_WORD = { DEAD = L["DEAD"], OFFLINE = L["OFFLINE"] }
@@ -351,7 +364,7 @@ function CC:BuildPanelData()
     local units = GroupUnits()
     local members = self:PanelMembers()
     local out = { rotation = {}, running = {}, folded = {}, greyed = {},
-        wide = (GetNumGroupMembers() or 0) >= WIDE_FROM }
+        wide = (self.sampleCount or GetNumGroupMembers() or 0) >= WIDE_FROM }   -- test mode's group size (TestMode.lua)
     local rows, hiddenReady = self:BuildRowData()
     out.hiddenReady = hiddenReady
     out.any = #rows > 0
@@ -379,7 +392,7 @@ function CC:BuildPanelData()
                     class = classTag or "UNKNOWN"
                 end
                 local row = { name = name, class = class, spellID = spellID, data = data, remaining = remaining,
-                    usedAt = usedAt, place = place, state = UnitMark(units[name]),
+                    usedAt = usedAt, place = place, state = NameMark(units, name),
                     effectLeft = remaining > 0 and EffectLeft(data, usedAt, now) or nil }
                 if remaining <= 0 then
                     row.guessed = self:IsGuessedReady(name, spellID)
@@ -397,7 +410,7 @@ function CC:BuildPanelData()
     local foldedBy = {}
     for _, row in ipairs(rows) do
         if not taken[row.name .. "\t" .. row.spellID] then
-            row.state = UnitMark(units[row.name])
+            row.state = NameMark(units, row.name)
             if row.remaining > 0 then
                 row.effectLeft = EffectLeft(row.data, row.usedAt, now)
                 out.running[#out.running + 1] = row
@@ -501,6 +514,7 @@ function CC:ClosePanel()
     self.db.panelClosed = true
     self.panelForced = nil
     if self.frame then self.frame:Hide() end
+    if self.RefreshOnePanel then self:RefreshOnePanel(true) end   -- Separate, solo: the raid lead part windows go with it
 end
 
 function CC:OpenPanel()
@@ -511,9 +525,12 @@ function CC:OpenPanel()
     if not self.frame then return end
     self.frame:Show()
     self:RefreshRows()
+    if self.RefreshOnePanel then self:RefreshOnePanel(true) end   -- Separate, solo: the raid lead part windows show too
 end
 
 function CC:TogglePanel()
+    -- the one panel (Panel.lua) is "the panel" while every window lives in it
+    if self:OnePanelMode() then return self:ToggleOnePanel() end
     if self.frame and self.frame:IsShown() then
         self:ClosePanel()
     else
@@ -527,13 +544,10 @@ end
 -- spell or a dead or offline owner's.
 -------------------------------------------------------------------------------
 
--- Every client has C_ChatInfo.SendChatMessage; the bare global is a deprecation fallback.
+-- Through CC:SendChat (Comms.lua), which sends nothing in test mode (and says so itself).
 local function SendChatLine(msg, chatType, target)
-    ---@diagnostic disable-next-line: deprecated
-    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    if not send then return false end
-    local ok = pcall(send, msg, chatType, nil, target)
-    if not ok then print("|cFF54a3ffCDC|r " .. L["The game didn't let that message go out just now."]) end
+    local ok, why = CC:SendChat(msg, chatType, target)
+    if not ok and why ~= "test" then print("|cFF54a3ffCDC|r " .. L["The game didn't let that message go out just now."]) end
     return ok
 end
 
@@ -759,18 +773,9 @@ function CC:BuildUI()
     frame:SetPoint("CENTER", UIParent, "CENTER", db.x or 0, db.y or 200)
     frame:SetScale(db.scale or 1.0)
     frame:SetAlpha(db.alpha or 0.9)
-    frame:SetFrameStrata("MEDIUM")
-    frame:SetMovable(true)
-    frame:EnableMouse(true)
-    frame:SetClampedToScreen(true)
-    frame:SetBackdrop({
-        bgFile   = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 32, edgeSize = 12,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    frame:SetBackdropColor(0.05, 0.05, 0.08, 0.88)
-    frame:SetBackdropBorderColor(0.35, 0.35, 0.55, 0.85)
+    -- the panel look the other windows share (Essentials.lua): strata, drag, clamp, the chosen look (Settings > Display > Looks)
+    -- (ElvUI's flat one when ElvUI is loaded)
+    self:StylePanelFrame(frame, 0.35, 0.35, 0.55)
 
     -- dragged as one of the joined windows (Setups.lua): the block's top one moves the block
     frame:RegisterForDrag("LeftButton")
@@ -778,75 +783,59 @@ function CC:BuildUI()
     frame:SetScript("OnDragStop", function() CC:StopWindowDrag("main") end)
     frame:SetScript("OnMouseUp", function() CC:StopWindowDrag("main") end)
 
-    -- Title bar: who runs it at the left, the name in the middle, the next lust
-    -- at the right, then the close button
-    local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    title:SetPoint("TOP", frame, "TOP", 0, -5)
-    title:SetText("|cFF54a3ffCD Collab|r  |cFF888888" .. CC.version .. "|r")
-    title:SetJustifyH("CENTER")
+    -- The title row (as the one panel's): the full name in gold at the left, how many run it dim after it, the
+    -- next lust, then Post, the gear (Separate only) and close. Every button is CDC's own (the kit's).
+    local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("LEFT", frame, "TOPLEFT", TITLE_X, -(TITLE_TOP + TITLE_ROW / 2))
+    title:SetText(L["CooldownCollaborator"])
+    title:SetWordWrap(false)   -- cut short (never wrapped) when the title row has no room for it
     self.titleText = title
 
     local runs = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    runs:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -5)
-    runs:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
+    runs:SetPoint("LEFT", title, "RIGHT", 8, 0)
+    local dim = CC.LOOK_COLORS.dim
+    runs:SetTextColor(dim[1], dim[2], dim[3])
     self.runsText = runs
 
-    local lust = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    lust:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -38, -5)
-    lust:SetJustifyH("RIGHT")
-    self.lustText = lust
+    local close = CC:NewTitleButton(frame, "close", L["Close (it stays shut until /cdc or the minimap button opens it)"])
+    frame.closeBtn = close
+    close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -TITLE_X, -TITLE_TOP)
+    close:SetScript("OnClick", function()
+        if CC:SampleIsOn(CC.frame) then CC:HideSample() else CC:ClosePanel() end
+    end)
+    self.closeButton = close
 
-    -- Post (P38): what is ready for the spells picked in Settings, to the group's chat
-    local post = CreateFrame("Button", nil, frame)
-    post:SetSize(13, 13)
-    post:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -21, -4)
-    local postBg = post:CreateTexture(nil, "BACKGROUND")
-    postBg:SetAllPoints()
-    postBg:SetColorTexture(1, 1, 1, 0.07)
-    local postText = post:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    postText:SetPoint("CENTER", post, "CENTER", 0, 0)
-    postText:SetText("P")
-    postText:SetTextColor(0.7, 0.7, 0.7)
-    post:SetScript("OnEnter", function(widget)
-        postText:SetTextColor(1, 1, 1)
+    -- Back to one panel: the gear title button, only in Separate (the panel has its own gear). It is not in
+    -- ccChrome (the panel would show it with the rest); CC:SyncPanelGear shows it out of combat only.
+    local gear = CC:NewTitleButton(frame, "gear", L["Put every window back in one panel (the same as /cdc panel)"])
+    gear:SetPoint("RIGHT", close, "LEFT", -TB_GAP, 0)
+    gear:SetScript("OnClick", function() CC:SetPanelMode("panel") end)
+    gear:Hide()
+    self.panelGearButton = gear
+
+    -- Post (P38): what is ready for the spells picked in Settings, to the group's chat (an in-part button, `.btn`)
+    local post = CC:NewButton(frame, L["Post"])
+    post:SetPoint("RIGHT", close, "LEFT", -TB_GAP, 0)
+    post:HookScript("OnEnter", function(widget)
         GameTooltip:SetOwner(widget, "ANCHOR_BOTTOM")
         GameTooltip:SetText(L["Post to chat"])
         GameTooltip:AddLine(L["Says what is ready, and who has it, in group chat (the spells picked in Settings)."], 1, 1, 1, true)
         GameTooltip:Show()
     end)
-    post:SetScript("OnLeave", function() postText:SetTextColor(0.7, 0.7, 0.7); GameTooltip:Hide() end)
+    post:HookScript("OnLeave", function() GameTooltip:Hide() end)
     post:SetScript("OnClick", function() CC:PostReady() end)
     self.postButton = post
 
-    local close = CreateFrame("Button", nil, frame)
-    frame.closeBtn = close
-    close:SetSize(13, 13)
-    close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -5, -4)
-    local closeBg = close:CreateTexture(nil, "BACKGROUND")
-    closeBg:SetAllPoints()
-    closeBg:SetColorTexture(1, 1, 1, 0.07)
-    local closeX = close:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    closeX:SetPoint("CENTER", close, "CENTER", 0, 1)
-    closeX:SetText("\195\151")   -- the multiplication sign
-    closeX:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
-    close:SetScript("OnClick", function()
-        if CC:SampleIsOn(CC.frame) then CC:HideSample() else CC:ClosePanel() end
-    end)
-    close:SetScript("OnEnter", function(widget)
-        GameTooltip:SetOwner(widget, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(L["Close"])
-        GameTooltip:AddLine(L["It stays shut until /cdc or the minimap button opens it."], 0.7, 0.7, 0.7, true)
-        GameTooltip:Show()
-    end)
-    close:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    self.closeButton = close
+    local lust = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    lust:SetPoint("LEFT", runs, "RIGHT", 8, 0)   -- between the count and Post: a long name is cut short
+    lust:SetPoint("RIGHT", post, "LEFT", -6, 0)
+    lust:SetJustifyH("RIGHT")
+    lust:SetWordWrap(false)
+    self.lustText = lust
 
-    -- Divider line under title
-    local divider = frame:CreateTexture(nil, "BACKGROUND")
-    divider:SetHeight(1)
-    divider:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -(TITLE_HEIGHT - 2))
-    divider:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -(TITLE_HEIGHT - 2))
-    divider:SetColorTexture(0.3, 0.3, 0.5, 0.6)
+    -- what the one panel (Panel.lua) hides while it holds this window: the title row and its buttons
+    frame.ccChrome = { title, runs, lust, post, close }
+    frame.ccChromeH = TITLE_HEIGHT
 
     -- Empty state: says why (P13)
     local emptyLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -860,13 +849,25 @@ function CC:BuildUI()
     for i = 1, POOL do self.rows[i] = NewLine(frame) end
     self.icons = {}
     for i = 1, MAX_ICONS do self.icons[i] = NewIcon(frame) end
-    self.tabs = {}
+    -- the tabs (Group / teams / Guild / Asks): the kit's text tabs (RL6_SPEC element 9), no grip here
+    local strip = CC:NewTextTabs(frame)
+    strip.grip:Hide()
+    strip.textScaled = true   -- its rows grow with the Looks' text size
+    strip:SetOnSelect(function(key) CC:SetPanelTab(key) end)
+    strip:Hide()
+    self.tabStrip = strip
+    self.tabs = strip.tabs   -- the tab buttons, in order (each: .key, .text, .current)
     for spellID, names in pairs(db.rotations or {}) do
         if type(names) == "table" then self.rotations[spellID] = names end
     end
 
     frame:Hide()
     self.frame = frame
+    if not self.panelGearHooked and hooksecurefunc and type(self.ApplyPanelMode) == "function" then
+        self.panelGearHooked = true
+        hooksecurefunc(self, "ApplyPanelMode", function() CC:SyncPanelGear() end)
+    end
+    self:SyncPanelGear()
 
     -- 0.5s ticker keeps timers refreshed while frame is visible
     C_Timer.NewTicker(CC.TICK_RATES.panel[1], function()
@@ -879,27 +880,48 @@ function CC:BuildUI()
     self:LayoutBlock()
 end
 
+-- The title and its count never run under Post and the title buttons (a large Looks text size): short of room
+-- the count goes first, then the title is cut short. Out of the way while the one panel holds the window.
+function CC:FitPanelTitle()
+    local frame, title, runs = self.frame, self.titleText, self.runsText
+    if not (frame and title and runs) then return end
+    -- the row's right end, close to the left: close, the gear (Separate), Post
+    local right = TITLE_X
+    for _, b in ipairs({ self.closeButton, self.panelGearButton, self.postButton }) do
+        if b and b:IsShown() then right = right + (b:GetWidth() or 18) + TB_GAP end
+    end
+    local room = (frame:GetWidth() or FRAME_WIDTH) - TITLE_X - right - 2
+    title:SetWidth(0)   -- its own width again, then measured
+    local tw = title:GetStringWidth() or 0
+    local text = runs:GetText() or ""
+    local rw = text ~= "" and (8 + (runs:GetStringWidth() or 0)) or 0
+    if tw + rw > room then
+        runs:SetText("")
+        if tw > room then title:SetWidth(math.max(1, room)) end
+    end
+end
+
+-- Shows the back-to-one-panel button in Separate, hides it in the panel (Post moves up to close). A fight
+-- leaves it as it is (the main panel holds a secure frame); the end of the fight runs ApplyPanelMode, which
+-- comes back here.
+function CC:SyncPanelGear()
+    local gear, frame = self.panelGearButton, self.frame
+    if not gear or not frame or InCombatLockdown() then return end
+    local on = not (self.OnePanelMode and self:OnePanelMode())
+    gear:SetShown(on)
+    local post = self.postButton
+    if post then
+        post:ClearAllPoints()
+        post:SetPoint("RIGHT", on and gear or self.closeButton, "LEFT", -TB_GAP, 0)
+    end
+end
+
 -------------------------------------------------------------------------------
 -- Tabs: All (or Group), one per saved team, and Guild with guild sharing on
 -------------------------------------------------------------------------------
 
-local function TabButton(index)
-    local tab = CC.tabs[index]
-    if tab then return tab end
-    tab = CreateFrame("Button", nil, CC.frame)
-    tab:SetHeight(TAB_HEIGHT)
-    local bg = tab:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    tab.bg = bg
-    local text = tab:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    text:SetPoint("CENTER", tab, "CENTER", 0, 0)
-    tab.text = text
-    tab:SetScript("OnClick", function(widget) CC:SetPanelTab(widget.key) end)
-    CC.tabs[index] = tab
-    return tab
-end
-
--- The tabs' height (0 when there are none to pick between).
+-- The tabs' height (0 when there are none to pick between): the kit's strip under the title row, one row that
+-- wraps only when the tabs don't fit; the Asks count in Second Wind's pink after its name.
 function CC:LayoutTabs(top)
     local list = {}
     local teams = self:TeamNames()
@@ -913,30 +935,27 @@ function CC:LayoutTabs(top)
             list[#list + 1] = { key = "asks", label = L["Asks"], count = count }
         end
     end
-    local current = self:PanelTab()
-    local x = PADDING
-    for i, item in ipairs(list) do
-        local tab = TabButton(i)
-        tab.key = item.key
-        tab.count = item.count
-        tab.text:SetText(item.label .. ((item.count or 0) > 0 and (" " .. ASK_PINK .. item.count .. "|r") or ""))
-        local width = (tab.text:GetStringWidth() or (#item.label * 6)) + 14
-        tab:SetWidth(width)
-        tab:ClearAllPoints()
-        tab:SetPoint("TOPLEFT", self.frame, "TOPLEFT", x, -top)
-        x = x + width + 2
-        if item.key == current then
-            tab.text:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-            tab.bg:SetColorTexture(0.23, 0.23, 0.27, 1)
-        else
-            tab.text:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
-            tab.bg:SetColorTexture(1, 1, 1, 0.07)
-        end
-        tab.current = item.key == current
-        tab:Show()
+    local strip = self.tabStrip
+    for _, item in ipairs(list) do
+        if (item.count or 0) > 0 then item.label = item.label .. " " .. ASK_PINK .. item.count .. "|r" end
     end
-    for i = #list + 1, #self.tabs do self.tabs[i]:Hide() end
-    return #list > 0 and (TAB_HEIGHT + 3) or 0
+    strip:SetTabs(list)
+    local current = self:PanelTab()
+    strip:Select(current)
+    for i, item in ipairs(list) do
+        local tab = self.tabs[i]
+        tab.count = item.count
+        tab.current = item.key == current
+    end
+    if #list == 0 then
+        strip:Hide()
+        return 0
+    end
+    strip:ClearAllPoints()
+    strip:SetPoint("TOPLEFT", self.frame, "TOPLEFT", PADDING, -top)
+    local h = strip:Layout(FRAME_WIDTH - PADDING * 2)
+    strip:Show()
+    return h + 3
 end
 
 -------------------------------------------------------------------------------
@@ -947,14 +966,14 @@ end
 -- looks: "row" (28 px, one column), "cell" (22 px, two columns), "fold" (20 px
 -- folded ready line), "foldcell" (22 px), "guild" (22 px), "head", "more".
 local function PlaceParts(line, look, width, badge)
-    local key = look .. ":" .. width .. (badge and ":b" or "")
+    local key = look .. ":" .. width .. (badge and ":b" or "") .. ":" .. CC:TextScale()
     if line.look == key then return end
     line.look = key
     for _, part in ipairs({ line.classBar, line.icon, line.badge, line.nameText, line.spellText, line.ownersText,
         line.timeText, line.headText, line.fx }) do
         part:ClearAllPoints()
     end
-    local tall = look == "row" and ROW_HEIGHT or ((look == "fold" or look == "more") and FOLD_HEIGHT) or CELL_HEIGHT
+    local tall = look == "row" and TH(ROW_HEIGHT) or ((look == "fold" or look == "more") and TH(FOLD_HEIGHT)) or TH(CELL_HEIGHT)
     line.classBar:SetSize(3, tall - 4)
     line.classBar:SetPoint("LEFT", line, "LEFT", 0, 0)
     line.timeText:SetPoint("RIGHT", line, "RIGHT", -2, 0)
@@ -1084,7 +1103,7 @@ local function ShowCooldownRow(line, row, look, width)
     line.timeText:Show()
 end
 
--- Owners of a folded ready line: class-coloured names with their version dot, "?" when guessed.
+-- Owners of a folded ready line: class-colored names with their version dot, "?" when guessed.
 local function OwnerList(owners)
     local parts = {}
     for _, o in ipairs(owners) do
@@ -1186,35 +1205,35 @@ function CC:LayoutLines(top, data)
                 local idx = col == 0 and (i - 1) or (i - perColumn - 1)
                 local line = take()
                 show(line, list[i], cellW)
-                Place(line, PADDING + col * (cellW + COLUMN_GAP), y + idx * CELL_HEIGHT, cellW, CELL_HEIGHT)
+                Place(line, PADDING + col * (cellW + COLUMN_GAP), y + idx * TH(CELL_HEIGHT), cellW, TH(CELL_HEIGHT))
             end
-            y = y + perColumn * CELL_HEIGHT
+            y = y + perColumn * TH(CELL_HEIGHT)
         end
         cells(cooling, showCooling, function(line, row, w) ShowCooldownRow(line, row, "cell", w) end)
         if showReady > 0 then
             local head = take()
             ShowTextLine(head, "head", L["Ready"], GREEN, inner)
-            Place(head, PADDING, y, inner, HEAD_HEIGHT)
-            y = y + HEAD_HEIGHT
+            Place(head, PADDING, y, inner, TH(HEAD_HEIGHT))
+            y = y + TH(HEAD_HEIGHT)
             cells(ready, showReady, function(line, item, w) ShowReadyLine(line, item, "foldcell", w) end)
         end
     else
         for i = 1, showCooling do
             local line = take()
             ShowCooldownRow(line, cooling[i], "row", inner)
-            Place(line, PADDING, y, inner, ROW_HEIGHT)
-            y = y + ROW_HEIGHT
+            Place(line, PADDING, y, inner, TH(ROW_HEIGHT))
+            y = y + TH(ROW_HEIGHT)
         end
         if showReady > 0 then
             local head = take()
             ShowTextLine(head, "head", L["Ready"], GREEN, inner)
-            Place(head, PADDING, y, inner, HEAD_HEIGHT)
-            y = y + HEAD_HEIGHT
+            Place(head, PADDING, y, inner, TH(HEAD_HEIGHT))
+            y = y + TH(HEAD_HEIGHT)
             for i = 1, showReady do
                 local line = take()
                 ShowReadyLine(line, ready[i], "fold", inner)
-                Place(line, PADDING, y, inner, FOLD_HEIGHT)
-                y = y + FOLD_HEIGHT
+                Place(line, PADDING, y, inner, TH(FOLD_HEIGHT))
+                y = y + TH(FOLD_HEIGHT)
             end
         end
     end
@@ -1222,8 +1241,8 @@ function CC:LayoutLines(top, data)
     if hiddenCooling + hiddenReady > 0 then
         local more = take()
         ShowTextLine(more, "more", MoreText(hiddenCooling, hiddenReady), MUTED, inner)
-        Place(more, PADDING, y, inner, MORE_HEIGHT)
-        y = y + MORE_HEIGHT
+        Place(more, PADDING, y, inner, TH(MORE_HEIGHT))
+        y = y + TH(MORE_HEIGHT)
     end
     for i = n + 1, #lines do
         lines[i]:Hide()
@@ -1323,8 +1342,8 @@ function CC:LayoutIcons(top, data)
     if #list > show then
         n = 1
         ShowTextLine(lines[1], "more", string.format(L["+%d more"], #list - show), MUTED, FRAME_WIDTH - PADDING * 2)
-        Place(lines[1], PADDING, y, FRAME_WIDTH - PADDING * 2, MORE_HEIGHT)
-        y = y + MORE_HEIGHT
+        Place(lines[1], PADDING, y, FRAME_WIDTH - PADDING * 2, TH(MORE_HEIGHT))
+        y = y + TH(MORE_HEIGHT)
     end
     for i = n + 1, #lines do
         lines[i]:Hide()
@@ -1355,8 +1374,8 @@ function CC:LayoutGuild(top)
     local n = 1
     ShowTextLine(lines[1], "head", string.format(L["Outside your group: %d run it"], runners), HEAD, inner)
     lines[1].divider:Hide()
-    Place(lines[1], PADDING, y, inner, HEAD_HEIGHT)
-    y = y + HEAD_HEIGHT
+    Place(lines[1], PADDING, y, inner, TH(HEAD_HEIGHT))
+    y = y + TH(HEAD_HEIGHT)
     local show = math.min(#rows, MAX_LINES)
     for i = 1, show do
         local row = rows[i]
@@ -1385,14 +1404,14 @@ function CC:LayoutGuild(top)
             line.timeText:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
         end
         line.timeText:Show()
-        Place(line, PADDING, y, inner, CELL_HEIGHT)
-        y = y + CELL_HEIGHT
+        Place(line, PADDING, y, inner, TH(CELL_HEIGHT))
+        y = y + TH(CELL_HEIGHT)
     end
     if #rows > show then
         n = n + 1
         ShowTextLine(lines[n], "more", string.format(L["+%d more"], #rows - show), MUTED, inner)
-        Place(lines[n], PADDING, y, inner, MORE_HEIGHT)
-        y = y + MORE_HEIGHT
+        Place(lines[n], PADDING, y, inner, TH(MORE_HEIGHT))
+        y = y + TH(MORE_HEIGHT)
     end
     for i = n + 1, #lines do
         lines[i]:Hide()
@@ -1518,8 +1537,8 @@ function CC:LayoutAsks(top)
                 line.timeText:SetText("\195\151" .. (g.count or #(g.askers or {})))
                 line.timeText:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
                 line.timeText:Show()
-                Place(line, PADDING, y, inner, FOLD_HEIGHT)
-                y = y + FOLD_HEIGHT
+                Place(line, PADDING, y, inner, TH(FOLD_HEIGHT))
+                y = y + TH(FOLD_HEIGHT)
             else
                 local req = item.req
                 local c = ClassColor(req.class)
@@ -1532,7 +1551,7 @@ function CC:LayoutAsks(top)
                 line.timeText:SetText(Waited(req))
                 line.timeText:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
                 line.timeText:Show()
-                local h = first and ROW_HEIGHT or CELL_HEIGHT
+                local h = first and TH(ROW_HEIGHT) or TH(CELL_HEIGHT)
                 Place(line, PADDING, y, inner, h)
                 y = y + h
             end
@@ -1541,8 +1560,8 @@ function CC:LayoutAsks(top)
     if hidden > 0 then
         n = n + 1
         ShowTextLine(lines[n], "more", string.format(L["+%d more"], hidden), MUTED, inner)
-        Place(lines[n], PADDING, y, inner, MORE_HEIGHT)
-        y = y + MORE_HEIGHT
+        Place(lines[n], PADDING, y, inner, TH(MORE_HEIGHT))
+        y = y + TH(MORE_HEIGHT)
     end
     for i = n + 1, #lines do
         lines[i]:Hide()
@@ -1558,8 +1577,10 @@ end
 
 function CC:RefreshRows()
     if not self.frame then return end
-    -- a window that is hidden and stays hidden isn't rebuilt (a sample, Tour.lua, shows it whatever the group)
-    if IsInGroup() or self.sampling then
+    -- a window that is hidden and stays hidden isn't rebuilt (a sample, Tour.lua, shows it whatever the group);
+    -- one the one panel holds (Panel.lua) is drawn, and the panel shows or hides it
+    local hosted = self:WindowHosted("main")
+    if (IsInGroup() or self.sampling) and not hosted then
         if not (self:WindowsWanted() or self.panelForced) then
             self.frame:Hide()
             return
@@ -1570,7 +1591,13 @@ function CC:RefreshRows()
     self.lustText:SetText(self:NextLustText())
 
     self:HookAsks()
-    local top = TITLE_HEIGHT + self:LayoutTabs(TITLE_HEIGHT + 1)
+    -- the title row at the Looks' text size: its text centred in it, the title buttons too
+    local titleRow = TH(TITLE_ROW)
+    local titleH = TITLE_HEIGHT - TITLE_ROW + titleRow
+    self.frame.ccChromeH = titleH   -- what the one panel hides of its top
+    self.titleText:SetPoint("LEFT", self.frame, "TOPLEFT", TITLE_X, -(TITLE_TOP + titleRow / 2))
+    self.closeButton:SetPoint("TOPRIGHT", self.frame, "TOPRIGHT", -TITLE_X, -(TITLE_TOP + math.floor((titleRow - TITLE_ROW) / 2)))
+    local top = titleH + self:LayoutTabs(titleH)
     local tab = self:PanelTab()
     local y, shown, data
     if tab == "guild" then
@@ -1597,15 +1624,20 @@ function CC:RefreshRows()
         self.emptyLabel:ClearAllPoints()
         self.emptyLabel:SetPoint("TOP", self.frame, "TOP", 0, -(top + 8))
         y = top + EMPTY_HEIGHT
+        if self:TextScale() ~= 1 then
+            -- another text size: as tall as the wrapped note is now, at least the room scaled
+            y = top + math.max(TH(EMPTY_HEIGHT), math.ceil(8 + (self.emptyLabel:GetStringHeight() or 0) + 5))
+        end
     end
     self.emptyLabel:SetShown(empty)
     if tab == "asks" then y = y + ASK_BUTTON end   -- room for the Cast button at the foot
     self.frame:SetHeight(y + PADDING)
+    self:FitPanelTitle()
     self:AnimatePanel()
 
     -- In a group it opens by itself, unless the player closed it (R19); with "only in combat" or
     -- "only on boss fights" it shows and hides with them (P30)
-    if IsInGroup() or self.sampling then
+    if (IsInGroup() or self.sampling) and not hosted then
         if not (self:WindowsWanted() or self.panelForced) then
             self.frame:Hide()
         elseif self.sampling or not self.db.panelClosed then

@@ -40,6 +40,7 @@ and `;` between entries. One message is at most 255 bytes; longer content is spl
 | `T` Soulstone placed | `T:2:<Name-Realm>:<secondsAgo>` (the target; one decimal) | Retail and Forever only: by the warlock when its own Soulstone lands on a living group member (also in the answer to `Q`, on joining and at a boss end while the stone lasts). Era, TBC and MoP see it in the combat log, so nothing is sent there | none |
 | `P` plan / order | `P:2:<planId>:<part>/<parts>:<data>` | when a leader shares a raid cooldown plan or a rotation order | none |
 | `O` officer setup | `O:2:<setupId>:<part>/<parts>:<data>` | guild channel only, when an officer sends a setup | the member's own Accept / Not now / Never |
+| `A` plan calls swapped to you | `A:2:<Name-Realm>:<boss name>:<spellID>,t,<timer text>;<spellID>,a,<seconds>;...` (a list too long for one message ends `;+<how many more>`) | by the group's leader or an assist, when a roster swap (Fix, or the auto swap) gives the named player calls in the active plan, and only to a player whose hello says this version or newer (others get a whisper); out of combat and outside an encounter, one per player per swap | none |
 
 `S` lists only the sender's own cooldowns that are still running, flasks and food included (a ready spell is left
 out: absence means ready). `secondsAgo` has one decimal. On receipt each listed entry replaces what the receiver
@@ -111,6 +112,34 @@ Rotation orders (P39, 19 Nov) are the first reader: `P:2:rot-<spellID>:<part>/<p
 `o=` clears the order). The panel takes one only from the group's leader or (in a raid) an assistant, the newest
 first, into `CC.rotations[spellID] = { names }`; ours (`CC:SetRotation`, from Settings) are saved in
 `db.rotations` and go to the group while we lead it or assist.
+
+Raid plans (Plan.lua) travel as `P:2:<plan name's letters, digits, _ and ->:...` with data
+`1;k=plan;n=<name>;b=<encounter>;d=<difficulty>;bn=<boss name>;r=t,<timer text>,<player>,<spellID>;r=a,<seconds>,<player>,<spellID>`.
+`b` (the encounter ID of ENCOUNTER_START), `d` (a difficulty ID) and `bn` were added for the raid lead view
+(23 Nov) and are sent only when the plan has them; a copy from before them skips keys it doesn't know, so it
+takes the plan as one with no boss. A timer text may name one cast, `Soul Tide (2)`, which matches only that
+bar. The copy that takes a plan makes it active for its boss (`db.activePlans`) or, with no boss, as the one
+active plan (`db.activePlan`).
+
+## Plan calls swapped to a player (A, 23 Nov)
+
+The raid lead view's roster lane (PlanRoster.lua). When the active plan's calls whose player isn't in the group are
+swapped to someone who is (the pull checklist's Fix, or the auto swap with `db.planAutoSwap`), each player who
+gained calls is told once for that swap: `A:2:<target>:<boss name>:<calls>` on the group's channel. The target is
+the player's Name-Realm as the roster has it; the boss name may be empty (a plan with no boss); each call is
+`<spellID>,t,<timer text>` (on a boss timer, `Soul Tide (2)`) or `<spellID>,a,<seconds>` (a time into the fight),
+`;` between calls. The target and boss name, and a timer's text, have `%` `:` `;` `,` `|` and line breaks written
+as `%XX`. A message stays under 255 bytes: calls that don't fit are counted at the end as `+<N>`.
+
+Every copy hears it on the group's channel; only the target's copy shows it (a chat line naming the sender and the
+calls, the ready alert's sound and the mid-screen icon of the first call's spell), and only when the sender is the
+group's leader or an assist (the rule shared plans follow). It is sent only to a player whose format 2 hello gives
+the sender's version or a newer one, so a copy that reads it is sure to; a player with an older copy or no copy gets
+one whisper with the same calls instead (on WoW: Forever to their full "Name Surname"). Nothing is sent in combat or
+an encounter: it waits for the end. Undo in the plan editor tells nobody.
+
+Older copies ignore it: a 1.x copy reads only `spellID:secondsAgo:...` lines (`tonumber("A")` is nil) and a format 2
+copy from before it drops a kind it doesn't know.
 
 ## The guild channel (P41, 19 Nov)
 

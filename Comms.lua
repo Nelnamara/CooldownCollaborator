@@ -16,6 +16,8 @@
 --                                     member (Retail and Forever, where only its client knows)
 --   P:2:<id>:<part>/<parts>:<data>    plan or order, kept once every part is in
 --   O:2:<id>:<part>/<parts>:<data>    officer setup, GUILD only, kept the same way
+--   A:2:<Name-Realm>:<boss>:<calls>   plan calls the sender (leader or assist) swapped to the
+--                                     named player; only that player's copy shows it (PlanRoster.lua)
 --
 -- GetTime() is seconds since THAT client started, not a shared clock, so the
 -- wire carries secondsAgo and the receiver re-anchors it to its own GetTime()
@@ -80,9 +82,10 @@ local function VersionParts(v)
     return tonumber(a) or 0, tonumber(b) or 0, tonumber(c) or 0
 end
 
-function CC:IsOlderVersion(version)
+-- true when version is older than than (this copy's own version when than is left out)
+function CC:IsOlderVersion(version, than)
     local a1, b1, c1 = VersionParts(version)
-    local a2, b2, c2 = VersionParts(self.version)
+    local a2, b2, c2 = VersionParts(than or self.version)
     if a1 ~= a2 then return a1 < a2 end
     if b1 ~= b2 then return b1 < b2 end
     return c1 < c2
@@ -155,9 +158,10 @@ function CC:DrainSendQueue()
             return
         end
         local q = table.remove(self.sendQueue, idx)
-        -- (a group send while solo was dropped above, so there is always a channel)
-        local channel = q.channel or group
-        local text = q.build
+        -- (a group send while solo was dropped above, so there is always a channel.) Test mode (TestMode.lua)
+        -- sends nothing: this is the one guard, and the message is dropped here without being built.
+        local channel = (not self.testMode) and (q.channel or group) or nil
+        local text = channel and q.build
         if type(text) == "function" then text = text() end
         if channel and type(text) == "string" and text ~= "" then
             local seen = q.prefix .. "\t" .. channel .. "\t" .. text
@@ -186,6 +190,21 @@ function CC:DrainSendQueue()
             end
         end
     end
+end
+
+-- Every chat line and whisper CDC sends goes out here (a rez call, an ask, a post, the plan notices): the
+-- game's C_ChatInfo.SendChatMessage, else the old global. While test mode is on (TestMode.lua) nothing is
+-- sent: it says so once and returns false, "test". Returns whether the game took it.
+function CC:SendChat(msg, chatType, target)
+    if self.testMode then
+        print("|cFF54a3ffCDC|r " .. CC.L["Test mode is on, so nothing was sent."])
+        return false, "test"
+    end
+    -- Deliberate fallback to the old global.
+    ---@diagnostic disable-next-line: deprecated
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    if not send then return false end
+    return (pcall(send, msg, chatType, nil, target))
 end
 
 -- Retry what the game refused, and forget old repeats.
@@ -703,6 +722,8 @@ function CC:OnAddonMessage(prefix, message, channel, sender)
         OnStone(self, owner, body)
     elseif kind == "P" then
         OnChunk(self, "P", owner, body)
+    elseif kind == "A" then
+        if self.OnPlanNotice then self:OnPlanNotice(owner, body) end
     end
 end
 

@@ -1,9 +1,14 @@
 -- Raid plan runtime (P12, "Boss timer rows"; the editor goes in Settings later).
 -- A plan is rows of { timer = a boss-mod timer's text, or at = seconds into the
--- fight; player = Name-Realm; spellID }, kept in db.plans[name] = { rows, from, at }.
+-- fight; player = Name-Realm; spellID }, kept in db.plans[name] = { rows, from, at,
+-- boss, bossName, difficulty }. A plan with a boss (the encounter ID ENCOUNTER_START gives;
+-- difficulty nil = any) is that boss's active plan in db.activePlans[CC:PlanKey(boss, difficulty)];
+-- a plan with none is the one active plan of before (db.activePlan). CC:ActivePlanName picks
+-- the plan for the boss being fought, or about to be (CC.encounterNow, CC.nextBoss).
 -- The leader (or a raid assist) shares one with the group as the format 2 P kind
 -- (docs/MESSAGE_FORMAT_2.md); a copy keeps a plan shared by its group's leader or
--- an assist and makes it the active one (db.activePlan).
+-- an assist and makes it the active one.
+-- Also here: the boss times learned from the boss-mod bars of each pull (db.bossTimes).
 -- In a fight, when a row's timer starts (BigWigs_StartBar, DBM_TimerStart) or its
 -- time into the encounter comes near, the assigned player gets a prompt bar like
 -- the boss mod's, counting down the last db.planLead seconds; CC:PlannedSpellLate
@@ -26,8 +31,9 @@ CC.planPending = CC.planPending or {}   -- [key] = { row, due, length, label, ba
 -------------------------------------------------------------------------------
 -- The text a plan travels as: a version, then key=value pairs (";" between),
 -- with ":" ";" "," "=" "%" "|" and line breaks escaped as %XX.
---   1;k=plan;n=<name>;r=t,<timer text>,<player>,<spellID>;r=a,<seconds>,<player>,<spellID>
--- (k=plan tells it from a rotation order, which also travels as P.)
+--   1;k=plan;n=<name>;b=<encounter>;d=<difficulty>;bn=<boss name>;r=t,<timer text>,<player>,<spellID>;r=a,<seconds>,<player>,<spellID>
+-- (k=plan tells it from a rotation order, which also travels as P; b, d and bn only when the plan has
+-- them, and a copy from before them skips keys it doesn't know.)
 -------------------------------------------------------------------------------
 
 local function Esc(s)
@@ -40,6 +46,9 @@ end
 
 function CC:EncodePlan(name, plan)
     local parts = { PLAN_FORMAT, "k=plan", "n=" .. Esc(name) }
+    if tonumber(plan.boss) then parts[#parts + 1] = string.format("b=%d", plan.boss) end
+    if tonumber(plan.difficulty) then parts[#parts + 1] = string.format("d=%d", plan.difficulty) end
+    if type(plan.bossName) == "string" and plan.bossName ~= "" then parts[#parts + 1] = "bn=" .. Esc(plan.bossName) end
     for _, row in ipairs(plan.rows or {}) do
         local trigger = row.timer and ("t," .. Esc(row.timer)) or string.format("a,%d", math.floor(row.at or 0))
         parts[#parts + 1] = string.format("r=%s,%s,%d", trigger, Esc(row.player or ""), row.spellID or 0)
@@ -51,6 +60,7 @@ end
 function CC:DecodePlan(data)
     if type(data) ~= "string" then return nil end
     local version, kind, name, rows = nil, nil, nil, {}
+    local boss, difficulty, bossName
     for item in data:gmatch("[^;]+") do
         if not version then
             version = item
@@ -60,6 +70,15 @@ function CC:DecodePlan(data)
                 kind = value
             elseif key == "n" then
                 name = Unesc(value)
+            elseif key == "b" then
+                local n = tonumber(value)
+                boss = n and n >= 1 and n <= 1e7 and n == math.floor(n) and n or nil
+            elseif key == "d" then
+                local n = tonumber(value)
+                difficulty = n and n >= 0 and n <= 1000 and n == math.floor(n) and n or nil
+            elseif key == "bn" then
+                local text = Unesc(value)
+                bossName = text ~= "" and #text <= 64 and text or nil
             elseif key == "r" and #rows < MAX_ROWS then
                 local how, trigger, player, id = value:match("^([ta]),([^,]*),([^,]*),(%d+)$")
                 player, id = player and Unesc(player), tonumber(id)
@@ -76,7 +95,170 @@ function CC:DecodePlan(data)
         end
     end
     if version ~= PLAN_FORMAT or kind ~= "plan" or not name or name == "" or #name > 64 then return nil end
-    return name, { rows = rows }
+    return name, { rows = rows, boss = boss, difficulty = boss and difficulty or nil, bossName = boss and bossName or nil }
+end
+
+-------------------------------------------------------------------------------
+-- The active plan, per boss
+-------------------------------------------------------------------------------
+
+-- A plain whole number, or nil (a hidden value fails the sum inside the pcall).
+function CC:PlainID(v)
+    local ok, n = pcall(function() return v + 0 end)
+    if ok and type(n) == "number" and n == math.floor(n) and n >= 0 then return n end
+    return nil
+end
+
+-- "2902:16", "2902:any", "none:any"
+function CC:PlanKey(boss, difficulty)
+    return tostring(boss or "none") .. ":" .. tostring(difficulty or "any")
+end
+
+-- The plan whose rows prompt: the active plan of this boss (its difficulty first, then any), else the
+-- active plan with no boss. With no boss given: the boss being fought, else the one about to be pulled.
+function CC:ActivePlanName(boss, difficulty)
+    local db = self.db
+    if not (db and type(db.plans) == "table") then return nil end
+    if boss == nil then
+        local e = self.encounterNow or self.nextBoss
+        if e then boss, difficulty = e.id, e.difficulty end
+    end
+    local byBoss = type(db.activePlans) == "table" and db.activePlans or {}
+    if boss ~= nil then
+        local name = byBoss[self:PlanKey(boss, difficulty)] or byBoss[self:PlanKey(boss, nil)]
+        if name and type(db.plans[name]) == "table" then return name end
+    end
+    local name = db.activePlan
+    local plan = name and db.plans[name]
+    if type(plan) == "table" and (plan.boss == nil or boss == nil or plan.boss == boss) then return name end
+    return nil
+end
+
+-- Make a saved plan active: for its boss (and difficulty) when it has one, else as the one plan of before.
+function CC:SetActivePlan(name)
+    local plan = name and self.db.plans[name]
+    if type(plan) ~= "table" then return false end
+    if plan.boss then
+        if type(self.db.activePlans) ~= "table" then self.db.activePlans = {} end
+        self.db.activePlans[self:PlanKey(plan.boss, plan.difficulty)] = name
+    else
+        self.db.activePlan = name
+    end
+    return true
+end
+
+-- A plan being deleted or renamed stops being active anywhere.
+function CC:ClearActivePlan(name)
+    if self.db.activePlan == name then self.db.activePlan = false end
+    for k, v in pairs(type(self.db.activePlans) == "table" and self.db.activePlans or {}) do
+        if v == name then self.db.activePlans[k] = nil end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Boss times learned from the boss-mod bars (db.bossTimes; the learning itself hooks the bars)
+-------------------------------------------------------------------------------
+
+-- "Soul Tide (2)" -> "Soul Tide", 2; "Soul Tide" -> "Soul Tide", nil (a row on every cast).
+function CC:SplitTimerText(text)
+    if type(text) ~= "string" then return nil end
+    local base, n = text:match("^%s*(.-)%s*%((%d+)%)%s*$")
+    if base and base ~= "" then return base, tonumber(n) end
+    local trimmed = text:match("^%s*(.-)%s*$")
+    return trimmed ~= "" and trimmed or nil, nil
+end
+
+-- A boss's learned casts in fight order: { { text, n, t, label = "Soul Tide (2)" }, ... }; empty when none.
+function CC:BossCastList(encounter, difficulty)
+    local out, known = {}, self:BossTimes(encounter, difficulty)
+    for text, a in pairs(known and known.abilities or {}) do
+        for i, t in ipairs(a.at or {}) do
+            out[#out + 1] = { text = text, n = i, t = t, label = string.format("%s (%d)", text, i) }
+        end
+    end
+    table.sort(out, function(x, y) if x.t ~= y.t then return x.t < y.t end return x.text < y.text end)
+    return out
+end
+
+-- When a plan row comes, in seconds from the pull: its own time, else its cast's learned time (a row on
+-- every cast: the first), else nil (no pull has shown that timer yet).
+function CC:PlanRowTime(row, encounter, difficulty)
+    if type(row) ~= "table" then return nil end
+    if row.at then return row.at end
+    local text, n = self:SplitTimerText(row.timer)
+    local known = text and self:BossTimes(encounter, difficulty)
+    local a = known and known.abilities[text]
+    return a and a.at[n or 1] or nil
+end
+
+local MAX_ABILITIES, MAX_CASTS = 40, 60
+
+-- What has been learned of a boss: { pulls, abilities = { [text] = { at = { mean seconds of cast 1, 2, ... },
+-- seen = { pulls each cast was seen } } } }, or nil.
+-- With no difficulty (a plan for any difficulty, or the plan editor's picked instance): the times learned with
+-- none, else the difficulty this boss is being fought (or about to be pulled) on, else the one with the most pulls.
+function CC:BossTimes(encounter, difficulty)
+    local byBoss = encounter and self.db and type(self.db.bossTimes) == "table" and self.db.bossTimes[encounter]
+    if type(byBoss) ~= "table" then return nil end
+    if difficulty ~= nil then return byBoss[difficulty] end
+    if type(byBoss[0]) == "table" then return byBoss[0] end
+    local e = self.encounterNow or self.nextBoss
+    if e and e.id == encounter and e.difficulty and type(byBoss[e.difficulty]) == "table" then return byBoss[e.difficulty] end
+    local best, most
+    for d, known in pairs(byBoss) do
+        local n = type(known) == "table" and tonumber(known.pulls) or 0
+        if type(known) == "table" and (not most or n > most or (n == most and d < best)) then best, most = d, n end
+    end
+    return best ~= nil and byBoss[best] or nil
+end
+
+-- One pull's casts, { [ability text] = { seconds of cast 1, 2, ... } } from the pull, folded into what is
+-- learned: each cast's time is the mean of the pulls it was seen on. Plain numbers only (callers read
+-- the bars in a pcall); anything else is skipped.
+function CC:LearnBossTimes(encounter, difficulty, casts)
+    if not (self.db and type(encounter) == "number" and type(casts) == "table") then return end
+    if type(self.db.bossTimes) ~= "table" then self.db.bossTimes = {} end
+    local byBoss = self.db.bossTimes[encounter]
+    if type(byBoss) ~= "table" then byBoss = {}; self.db.bossTimes[encounter] = byBoss end
+    local d = difficulty or 0
+    local known = byBoss[d]
+    if type(known) ~= "table" then known = { pulls = 0, abilities = {} }; byBoss[d] = known end
+    known.pulls = (known.pulls or 0) + 1
+    local count = 0
+    for _ in pairs(known.abilities) do count = count + 1 end
+    for text, times in pairs(casts) do
+        if type(text) == "string" and text ~= "" and #text <= 100 and type(times) == "table" then
+            local a = known.abilities[text]
+            if not a and count < MAX_ABILITIES then
+                a = { at = {}, seen = {} }
+                known.abilities[text] = a
+                count = count + 1
+            end
+            for i, sec in ipairs(a and times or {}) do
+                if i > MAX_CASTS then break end
+                if type(sec) == "number" and sec == sec and sec >= 0 and sec <= 3600 then
+                    local n = a.seen[i] or 0
+                    a.at[i] = math.floor(((a.at[i] or sec) * n + sec) / (n + 1) * 10 + 0.5) / 10
+                    a.seen[i] = n + 1
+                end
+            end
+        end
+    end
+end
+
+-- /cdc bosstimes: the learned casts of the boss about to be pulled, else the last one fought.
+function CC:PrintBossTimes()
+    local tag = "|cFF54a3ffCDC|r "
+    local e = self.nextBoss
+    if not e and self.lastPull and self.lastPull.encounter then
+        e = { id = self.lastPull.encounter, difficulty = self.lastPull.difficulty }
+    end
+    if not (e and e.id) then print(tag .. L["No boss yet: pull one first."]); return end
+    local known = self:BossTimes(e.id, e.difficulty)
+    local list = self:BossCastList(e.id, e.difficulty)
+    if not known or #list == 0 then print(tag .. L["No casts learned for that boss yet."]); return end
+    print(tag .. string.format(L["Learned casts, from %d pulls:"], known.pulls or 0))
+    for _, c in ipairs(list) do print(string.format("  %s  %s", self:LookClock(c.t), c.label)) end
 end
 
 -- The id a plan travels under: its name's letters, digits, "_" and "-" (32 at most).
@@ -120,7 +302,7 @@ function CC:SharePlan(name, delay)
         local text = string.format("P:2:%s:%d/%d:%s", id, i, parts, data:sub((i - 1) * CHUNK + 1, i * CHUNK))
         self:QueueSend(self.PREFIX, text, { kind = "plan", delay = delay, key = id .. ":" .. i })
     end
-    self.db.activePlan = name
+    self:SetActivePlan(name)
     return true
 end
 
@@ -134,7 +316,7 @@ function CC:SendSharedOrders(delay)
             if self.rotations[spellID] then self:SendRotation(spellID, delay) end
         end
     end
-    local name = self.db.activePlan
+    local name = self:ActivePlanName()
     local plan = name and self.db.plans and self.db.plans[name]
     if type(plan) == "table" and not plan.from and self:CanSharePlan() then
         self:SharePlan(name, delay)
@@ -158,11 +340,11 @@ function CC:TakeSharedPlans()
                 if name and plan and unit and Leads(unit) and have and have.from == owner
                     and self:EncodePlan(name, have) == payload.data then
                     -- the same plan sent again (a joiner asked): nothing new to say
-                    self.db.activePlan = name
+                    self:SetActivePlan(name)
                 elseif name and plan and unit and Leads(unit) then
                     plan.from, plan.at = owner, time()
                     self.db.plans[name] = plan
-                    self.db.activePlan = name
+                    self:SetActivePlan(name)
                     print(string.format("|cFF54a3ffCDC|r " .. L["%s shared the raid plan \"%s\" (%d rows)."],
                         self:ShortName(owner), name, #plan.rows))
                 end
@@ -176,8 +358,8 @@ end
 -------------------------------------------------------------------------------
 
 local function ActiveRows()
-    local plans, active = CC.db and CC.db.plans, CC.db and CC.db.activePlan
-    local plan = plans and active and plans[active]
+    local active = CC:ActivePlanName()
+    local plan = active and CC.db.plans[active]
     return type(plan) == "table" and plan.rows or {}
 end
 
@@ -197,22 +379,36 @@ local function SamePlayer(planned, name)
     return not planned:find("-", 1, true) and CC:ShortName(name) == planned
 end
 
+CC.bossBars = CC.bossBars or {}         -- [bar text] = { due = GetTime() when it ends, bar = its id, spellID = the mod's, when plain }
+CC.castsThisPull = CC.castsThisPull or {} -- [ability] = { seconds from the pull, ... }
+CC.castBars = CC.castBars or {}           -- [bar id] = { ability, t, due }: the cast each live bar noted (a bar stopped early takes it back)
+CC.hiddenBars = CC.hiddenBars or 0       -- bars skipped for a hidden text or time, counted from login
+
 -- A boss-mod bar started: a pull timer sets the next hit; a row hung on this
--- timer is coming up. Every read of the bar is in the pcall (it can be hidden).
-function CC:OnBossBar(source, key, text, duration, barType)
-    local ok, isPull, length, matched, bar = pcall(function()
+-- timer is coming up. Every read of the bar is in the pcall (it can be hidden). spellID: the boss mod's spell
+-- ID for the bar (DBM's), kept only when it is a plain number (Boss.lua matches a cast by it first).
+function CC:OnBossBar(source, key, text, duration, barType, spellID)
+    local ok, isPull, length, matched, bar, ability, plainText = pcall(function()
         if not (duration > 0) then return nil end
         local pull = (key == "pull") or (barType == "pull") or (type(text) == "string" and Norm(text):match("^pull") ~= nil)
         pull = pull and true or false
-        local rows = {}
-        if not pull and type(text) == "string" then
+        local rows, base, plain = {}, nil, nil
+        if not pull and type(text) ~= "string" then error("bar text unreadable") end
+        if not pull then
             for i, row in ipairs(ActiveRows()) do
                 if row.timer and TimerMatches(row.timer, text) then rows[#rows + 1] = i end
             end
+            base = self:SplitTimerText(text)
+            plain = text .. ""
         end
-        return pull, duration + 0, rows, source .. "\t" .. tostring(key)
+        return pull, duration + 0, rows, source .. "\t" .. tostring(key), base, plain
     end)
-    if not ok or isPull == nil then return end
+    if not ok then
+        -- a hidden text or duration: skipped, and counted for a later report
+        if self.encounterNow then self.hiddenBars = (self.hiddenBars or 0) + 1 end
+        return
+    end
+    if isPull == nil then return end
     if isPull then
         self:OnPullTimer(length)
         self.pullBar = bar
@@ -222,6 +418,34 @@ function CC:OnBossBar(source, key, text, duration, barType)
     for _, i in ipairs(matched or {}) do
         local row = rows[i]
         self.planPending["t" .. i] = { row = row, due = now + length, length = length, label = row.timer, bar = bar }
+    end
+    -- the live bars (the boss part reads them), and this pull's casts for learning; plain numbers only
+    if plainText then self.bossBars[plainText] = { due = now + length, bar = bar, spellID = self:PlainID(spellID) } end
+    if ability and self.encounterNow and self.encounterStart then
+        -- the same bar starting again before its cast came is the mod correcting it: its old time goes
+        local prev = bar and self.castBars[bar]
+        if prev and now < prev.due - 2 then self:ForgetBarCast(prev) end
+        local list = self.castsThisPull[ability]
+        if not list then list = {}; self.castsThisPull[ability] = list end
+        local t = now + length - self.encounterStart
+        if bar then self.castBars[bar] = { ability = ability, t = t, due = now + length } end
+        -- the same ability's bar restarting within 2 s of a noted cast is that cast
+        for i, noted in ipairs(list) do
+            if math.abs(noted - t) <= 2 then list[i] = t; return end
+        end
+        list[#list + 1] = t
+    end
+end
+
+-- A noted cast that won't come (its bar stopped or was corrected before it ran out) leaves this pull's casts.
+function CC:ForgetBarCast(c)
+    local list = c and self.castsThisPull[c.ability]
+    for i, noted in ipairs(list or {}) do
+        if noted == c.t then
+            table.remove(list, i)
+            if #list == 0 then self.castsThisPull[c.ability] = nil end
+            return
+        end
     end
 end
 
@@ -234,6 +458,17 @@ function CC:OnBossBarStop(source, key)
         local function hit(b) return (bar and b == bar) or (not bar and b:sub(1, #mine) == mine) end
         for k, p in pairs(self.planPending) do
             if p.bar and hit(p.bar) then self.planPending[k] = nil end
+        end
+        for k, b in pairs(self.bossBars) do
+            if hit(b.bar) then self.bossBars[k] = nil end
+        end
+        -- a bar stopped before it ran out: the cast it promised didn't happen (a phase change, a wipe)
+        local now = GetTime()
+        for b, c in pairs(self.castBars) do
+            if hit(b) then
+                if now < c.due - 2 then self:ForgetBarCast(c) end
+                self.castBars[b] = nil
+            end
         end
         return self.pullBar ~= nil and hit(self.pullBar) and true or false
     end)
@@ -306,7 +541,7 @@ local function NewBar(holder, i)
     local bar = CreateFrame("StatusBar", nil, holder)
     bar:SetSize(BAR_W, BAR_H)
     bar:SetPoint("TOP", holder, "TOP", 0, -(i - 1) * (BAR_H + 4))
-    bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    CC:RegisterBar(bar)   -- the Looks' bar texture (the fill's color is set again on every refresh)
     bar:SetStatusBarColor(0.24, 0.44, 0.82)
     local edge = bar:CreateTexture(nil, "BACKGROUND", nil, -1)
     edge:SetPoint("TOPLEFT", bar, "TOPLEFT", -1, 1)
@@ -379,6 +614,7 @@ function CC:RefreshPlanBars()
             bar.icon:SetTexture(data and data.icon or 134400)
             bar.left:SetText(string.format("%s: %s", data and data.name or string.format(L["Spell %d"], p.row.spellID), p.label))
             bar.right:SetText(self:LookClock(math.ceil(left)))
+            bar:SetStatusBarColor(0.24, 0.44, 0.82)   -- a texture change can drop the fill's color
             bar:SetMinMaxValues(0, p.length)
             bar:SetValue(math.min(left, p.length))
             bar:Show()
@@ -429,12 +665,19 @@ function CC:HookBossMods()
     end
     local dbm = _G["DBM"]
     if type(dbm) == "table" and type(dbm.RegisterCallback) == "function" then
-        -- DBM:RegisterCallback(event, func): func(event, id, text, duration, icon, barType, ...)
-        pcall(dbm.RegisterCallback, dbm, "DBM_TimerStart", function(_, id, text, duration, _, barType)
-            CC:OnBossBar("dbm", id, text, duration, barType)
+        -- DBM:RegisterCallback(event, func): func(event, id, text, duration, icon, barType, spellId, ...)
+        pcall(dbm.RegisterCallback, dbm, "DBM_TimerStart", function(_, id, text, duration, _, barType, spellId)
+            CC:OnBossBar("dbm", id, text, duration, barType, spellId)
         end)
         pcall(dbm.RegisterCallback, dbm, "DBM_TimerStop", function(_, id) CC:OnBossBarStop("dbm", id) end)
     end
+end
+
+-- The fight clock started or stopped (CC.encounterStart): the fight timelines and the CDTL3 marks look again
+-- (Timeline.lua, Bridge.lua).
+function CC:OnFightClock()
+    self:RefreshView("RefreshTimelines")
+    self:RefreshView("BridgeCheckMarks")
 end
 
 hooks:RegisterEvent("PLAYER_LOGIN")
@@ -448,9 +691,29 @@ hooks:SetScript("OnEvent", function(_, event, ...)
         CC:HookBossMods()
         C_Timer.NewTicker(0.1, function() CC:RefreshView("PlanTick") end)
     elseif event == "ENCOUNTER_START" then
+        -- encounterID, encounterName, difficultyID, groupSize: the boss whose active plan prompts
+        local encounter, _, difficulty = ...
+        encounter, difficulty = CC:PlainID(encounter), CC:PlainID(difficulty)
+        CC.encounterNow = encounter and { id = encounter, difficulty = difficulty } or nil
+        CC.encounterStart = GetTime()
+        CC.castsThisPull = {}
+        CC.castBars = {}
         CC:OnPlanEncounter(true)
+        CC:OnFightClock()
     elseif event == "ENCOUNTER_END" then
+        -- a pull of 15 s or more is learned from; a short one (a reset, a bug) says nothing
+        local was, started = CC.encounterNow, CC.encounterStart
+        if was and started and GetTime() - started >= 15 then
+            for _, list in pairs(CC.castsThisPull) do table.sort(list) end
+            CC:LearnBossTimes(was.id, was.difficulty, CC.castsThisPull)
+        end
+        CC.castsThisPull = {}
+        CC.castBars = {}
+        CC.bossBars = {}
+        CC.encounterStart = nil
+        CC.encounterNow = nil
         CC:OnPlanEncounter(false)
+        CC:OnFightClock()
     elseif event == "START_PLAYER_COUNTDOWN" then
         -- initiatedBy, timeRemaining, totalTime, ...
         local _, timeRemaining = ...

@@ -9,3 +9,6 @@ ignore:
   - tools
   - Media/icon.png
   - Media/minimap.png
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown

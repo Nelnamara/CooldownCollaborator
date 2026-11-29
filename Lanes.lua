@@ -1,6 +1,6 @@
 -- Lane View: one lane per capability (Bloodlust/Heroism, Battle Rez), over the
 -- same capability data as the Essentials bar. A provider still cooling rides
--- its lane from just used (left) to ready (right) with a thin class-coloured
+-- its lane from just used (left) to ready (right) with a thin class-colored
 -- ring; the ready ones line up side by side on a row under their lane, up to
 -- eight, then "+N" (R20, R21, R22). A dead or offline owner's icon is greyed
 -- with a mark, a guessed ready one carries a "?" (P44). With a next hit set (a
@@ -25,6 +25,10 @@ local ROW_HEIGHT  = 20   -- the ready row
 local LABEL_ROOM  = 15   -- the next lane's name sits in this gap
 local TOP         = 20
 local BOTTOM      = 5
+-- the room for the lanes' names and the ready row at the Looks' text size (CC:TextH, Essentials.lua), read at
+-- layout time; the ready row never gets shorter than its icons
+local function TH(n) return CC:TextH(n) end
+local function ReadyRowH() return math.max(READY_SIZE, TH(ROW_HEIGHT)) end
 
 local READY_RGB = { 0.30, 1.00, 0.30 }
 local GOLD_RGB  = { 1.00, 0.82, 0.00 }
@@ -58,24 +62,15 @@ end
 
 function CC:AddLookTitle(f, text)
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    title:SetPoint("TOP", f, "TOP", 0, -4)
+    title:SetPoint("TOP", f, "TOP", 0, -5)
     title:SetText(text)
     return title
 end
 
+-- the CDC title button (Essentials.lua's CC:NewTitleButton, the close glyph), in the window's corner
 function CC:AddLookClose(f, onClick)
-    local b = CreateFrame("Button", nil, f)
-    b:SetSize(13, 13)
-    b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -4, -4)
-    local bg = b:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(1, 1, 1, 0.07)
-    local x = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    x:SetPoint("CENTER", b, "CENTER", 0, 1)
-    x:SetText("\195\151")
-    x:SetTextColor(0.7, 0.7, 0.7)
-    b:SetScript("OnEnter", function() x:SetTextColor(1, 1, 1) end)
-    b:SetScript("OnLeave", function() x:SetTextColor(0.7, 0.7, 0.7) end)
+    local b = self:NewTitleButton(f, "close", L["Close"])
+    b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -5)
     -- a window only showing a sample (Tour.lua) just ends the sample: its real On stays as it was
     b:SetScript("OnClick", function()
         if CC:SampleIsOn(f) then CC:HideSample() else onClick() end
@@ -94,11 +89,13 @@ function CC:NewLookWindow(opts)
     local edge = opts.edge or { 0.35, 0.35, 0.55 }
     self:StylePanelFrame(f, edge[1], edge[2], edge[3])
     f:SetScript("OnMouseDown", function(widget, btn)
+        if widget.ccHosted then return end   -- held by the one panel (Panel.lua): it doesn't drag
         -- each window has its own lock: laneLocked, deadListLocked, externalsLocked ...
         local lockKey = (opts.xKey:gsub("X$", "Locked"))
         if btn == "LeftButton" and not CC.db[lockKey] then widget:StartMoving() end
     end)
     f:SetScript("OnMouseUp", function(widget)
+        if widget.ccHosted then return end
         widget:StopMovingOrSizing()
         local x, y = widget:GetCenter()
         local ux, uy = UIParent:GetCenter()
@@ -109,6 +106,9 @@ function CC:NewLookWindow(opts)
     end)
     if opts.title then f.title = self:AddLookTitle(f, opts.title) end
     self:AddLookClose(f, opts.onClose or function() f:Hide() end)
+    -- what the one panel (Panel.lua) hides while it holds this window, and how much of its top that is
+    f.ccChrome = { f.closeButton, f.title }
+    f.ccChromeH = opts.chromeH or (opts.title and 20 or 0)
     f:Hide()
     return f
 end
@@ -276,10 +276,10 @@ end
 -------------------------------------------------------------------------------
 
 local function LaneFrameHeight(laneHeights)
-    local y = TOP
+    local y = TH(TOP)
     for i, h in ipairs(laneHeights) do
-        y = y + h + 1 + ROW_HEIGHT
-        if i < #laneHeights then y = y + LABEL_ROOM end
+        y = y + h + 1 + ReadyRowH()
+        if i < #laneHeights then y = y + TH(LABEL_ROOM) end
     end
     return y + BOTTOM
 end
@@ -329,7 +329,7 @@ function CC:BuildLaneView()
     -- One lane per capability this client has (Era and Forever: Battle Rez only)
     local f = self:NewLookWindow({
         name = "CCLaneFrame", width = LANE_WIDTH + 16, height = 0, xKey = "laneX", yKey = "laneY",
-        edge = { 0.3, 0.5, 0.7 },
+        edge = { 0.3, 0.5, 0.7 }, chromeH = 4,   -- the first lane's name sits in the title's band
         title = "|cFF54a3ff" .. L["Lanes"] .. "|r",
         onClose = function()
             CC.db.laneEnabled = false
@@ -372,13 +372,15 @@ end
 -- Lanes top down, each with its ready row under it; the frame as tall as they are.
 function CC:LayoutLanes(heights)
     local f = self.laneFrame
-    local y = TOP
+    local y = TH(TOP)
+    local rowH, labelRoom = ReadyRowH(), TH(LABEL_ROOM)
     for i, capKey in ipairs(CC.CAPABILITY_ORDER) do
         local lane = self.lanes[capKey]
         lane:SetHeight(heights[i])
         lane:ClearAllPoints()
         lane:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -y)
-        y = y + heights[i] + 1 + ROW_HEIGHT + LABEL_ROOM
+        lane.readyRow:SetHeight(rowH)
+        y = y + heights[i] + 1 + rowH + labelRoom
     end
     f:SetHeight(LaneFrameHeight(heights))
 end
@@ -475,12 +477,14 @@ end
 
 function CC:RefreshLanes()
     if not self.laneFrame then return end
-    if not (self.db.laneEnabled or self.sampling) then
+    -- held by the one panel (Panel.lua): drawn, and the panel shows or hides it
+    local hosted = self:WindowHosted("lanes")
+    if not (self.db.laneEnabled or self.sampling or hosted) then
         self.laneFrame:Hide()
         return
     end
 
-    if IsInGroup() and not self:WindowsWanted() then
+    if IsInGroup() and not hosted and not self:WindowsWanted() then
         self.laneFrame:Hide()
         return
     end
@@ -499,7 +503,7 @@ function CC:RefreshLanes()
     end
     self:LayoutLanes(heights)
 
-    if (IsInGroup() and self.db.laneEnabled) or self.sampling then
+    if ((IsInGroup() and self.db.laneEnabled) or self.sampling) and not hosted then
         self.laneFrame:SetShown(self:WindowsWanted())
     end
 end

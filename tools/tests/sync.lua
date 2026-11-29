@@ -608,6 +608,33 @@ Run(32)
 Inject("P:2:p3:2/2:bb", "PARTY", "Bram", A)
 check("  a part older than 30 s is let go", A.CC.payloads.P[full("Bram")].p3 == nil)
 
+---------------------------------------------------------------- A: plan calls swapped to a player (PlanRoster.lua)
+-- Bram leads; his copy tells Ayla (she runs his version) about the calls she gained in a roster swap
+world.Bram.leader = true
+A.STUB_IS_LEADER, C.STUB_IS_LEADER = false, false
+local spellA = next(A.CC.SpellData)
+local aMark, aPrints, cPrints = #WIRE, #A.PRINTS, #C.PRINTS
+B.CC.planNotices[#B.CC.planNotices + 1] = { target = full("Ayla"), boss = "Vexmora",
+	rows = { { timer = "Soul Tide (2)", player = full("Ayla"), spellID = spellA } } }
+B.CC:SendPlanNotices()
+Run(1)
+local aWire = WireSince(aMark, "Bram", "^A:2:")
+check("A: the leader's copy sends one message on the group channel naming the player",
+	#aWire == 1 and aWire[1].msg:find("^A:2:Ayla%-Realm:Vexmora:" .. spellA .. ",t,Soul Tide %(2%)$") and GROUP_CHANNELS[aWire[1].channel],
+	aWire[1] and aWire[1].msg)
+check("  only her copy shows it", #A.PRINTS == aPrints + 1 and A.PRINTS[#A.PRINTS]:find("Bram put you in the raid plan for Vexmora", 1, true)
+	and #C.PRINTS == cPrints, A.PRINTS[#A.PRINTS])
+aPrints = #A.PRINTS
+C.CC.planNotices[#C.CC.planNotices + 1] = { target = full("Ayla"), rows = { { at = 30, player = full("Ayla"), spellID = spellA } } }
+C.CC:SendPlanNotices()
+Run(1)
+check("  one from a member who doesn't lead or assist goes out but is dropped", #WireSince(aMark, "Cyr", "^A:2:") == 1
+	and #A.PRINTS == aPrints)
+Inject("A:3:" .. full("Ayla") .. ":x:1,a,1", "PARTY", "Bram", A)
+check("  a later format of it is ignored", #A.PRINTS == aPrints)
+world.Bram.leader = nil
+A.STUB_IS_LEADER, C.STUB_IS_LEADER = true, true
+
 ---------------------------------------------------------------- Soulstone placements: T on Retail and Forever, the combat log elsewhere
 Member("Wren", "WARLOCK")
 local W = NewClient("Wren", 7000)

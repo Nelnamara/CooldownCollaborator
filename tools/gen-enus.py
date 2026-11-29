@@ -56,6 +56,16 @@ def literals(src):
     return found
 
 
+def line_ending(path):
+    """The file's own line endings, so a rebuild shows only real phrase changes: CRLF only when the file
+    already has them (an old Windows checkout), else LF (the repo's)."""
+    try:
+        with open(path, "rb") as f:
+            return "\r\n" if b"\r\n" in f.read() else "\n"
+    except OSError:
+        return "\n"
+
+
 def main():
     seen = set()
     out = [HEAD]
@@ -73,8 +83,10 @@ def main():
             for k in keys:
                 out.append('L["%s"] = true\n' % k)
             total += len(keys)
-    with open(os.path.join(ROOT, "Locales", "enUS.lua"), "w", encoding="utf-8", newline="") as f:
-        f.write("".join(out).replace("\n", "\r\n"))
+    path = os.path.join(ROOT, "Locales", "enUS.lua")
+    eol = line_ending(path)   # read before the file is opened for writing (that empties it)
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write("".join(out).replace("\n", eol))
     print("%d phrases" % total)
 
 

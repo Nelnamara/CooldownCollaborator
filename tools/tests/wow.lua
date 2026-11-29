@@ -160,6 +160,7 @@ local function child(self, key, otype)
 	return c
 end
 Methods.GetName = function(s) return s.__name end
+Methods.GetObjectType = function(s) return s.__otype end   -- every client: the widget's type
 Methods.GetParent = function(s) return s.__parent end
 Methods.SetParent = function(s, p) s.__parent = p end
 -- OnShow / OnHide (and their HookScript hooks) run when the frame's own shown state changes while its
@@ -382,12 +383,18 @@ Methods.IsEnabled = function(s) return s.__enabled end
 Methods.GetChecked = function(s) return s.__checked end
 Methods.SetChecked = function(s, v) s.__checked = v end
 Methods.SetTexture = function(s, t) s.__tex = t; return true end
--- colours, greying and bar values, kept so a test can read what a widget shows
+-- colors, greying and bar values, kept so a test can read what a widget shows
 Methods.SetTextColor = function(s, r, g, b, a) s.__textColor = { r, g, b, a } end
 Methods.SetColorTexture = function(s, r, g, b, a) s.__color = { r, g, b, a } end
 Methods.SetVertexColor = function(s, r, g, b, a) s.__vertex = { r, g, b, a } end
 Methods.SetDesaturated = function(s, v) s.__desat = v and true or false end
 Methods.SetStatusBarColor = function(s, r, g, b, a) s.__barColor = { r, g, b, a } end
+-- StatusBar:SetStatusBarTexture and Texture:SetTexCoord (every client): recorded for the harnesses
+Methods.SetStatusBarTexture = function(s, t) s.__barTex = t end
+Methods.SetTexCoord = function(s, ...) s.__coords = { ... } end
+-- Texture:SetAtlas (every client): the atlas name kept for the harnesses (useAtlasSize sizes nothing here)
+Methods.SetAtlas = function(s, atlas) s.__atlas = atlas; return true end
+Methods.GetAtlas = function(s) return s.__atlas end
 Methods.SetMinMaxValues = function(s, lo, hi) s.__min, s.__max = lo, hi end
 Methods.SetValue = function(s, v) s.__value = v end
 Methods.GetValue = function(s) return s.__value end
@@ -402,10 +409,31 @@ Methods.GetChildren = function() end
 Methods.GetScrollChild = function(s) return s.__scrollchild end
 Methods.SetScrollChild = function(s, c) s.__scrollchild = c end
 -- SetBackdrop exists only on frames made with BackdropTemplate (or on very old clients)
+-- as BackdropTemplateMixin:SetBackdrop does (SharedXML Backdrop.lua, the forever branch read 24 Nov 2026): the same
+-- table again does nothing; one with no files clears it; otherwise ApplyBackdrop, which calls the frame's OWN
+-- SetBackdropColor(1, 1, 1, 1) and SetBackdropBorderColor(1, 1, 1, 1) (an addon's override of those is called
+-- from inside SetBackdrop: the Looks' C stack overflow in the game, 24 Nov)
 Methods.SetBackdrop = function(s, b)
 	if not s.__backdrop_ok then error("SetBackdrop on a frame without BackdropTemplate") end
-	s.__backdrop = b
+	if b then
+		if s.__backdrop == b then return end
+		if not b.edgeFile and not b.bgFile then s.__backdrop = nil; return end
+		s.__backdrop = b
+		s.__applyDepth = (s.__applyDepth or 0) + 1
+		if s.__applyDepth > 20 then s.__applyDepth = 0; error("C stack overflow (SetBackdrop re-entered)") end
+		s:SetBackdropColor(1, 1, 1, 1)
+		s:SetBackdropBorderColor(1, 1, 1, 1)
+		s.__applyDepth = s.__applyDepth - 1
+	else
+		s.__backdrop = nil
+	end
 end
+Methods.SetBackdropColor = function(s, r, g, b, a) s.__bdColor = { r, g, b, a or 1 } end
+Methods.SetBackdropBorderColor = function(s, r, g, b, a) s.__bdBorder = { r, g, b, a or 1 } end
+Methods.GetBackdropColor = function(s) local c = s.__bdColor; if c then return c[1], c[2], c[3], c[4] end end
+Methods.GetBackdropBorderColor = function(s) local c = s.__bdBorder; if c then return c[1], c[2], c[3], c[4] end end
+-- BackdropTemplateMixin:GetBackdrop (SharedXML Backdrop.lua, every client): the backdrop set, or nil
+Methods.GetBackdrop = function(s) return s.__backdrop end
 
 BACKDROP_FRAMES = 0
 function CreateFrame(otype, name, parent, template)
@@ -528,10 +556,13 @@ function UnitIsGroupAssistant(u)
 	local m = member(u)
 	return m ~= nil and m.assist == true
 end
--- STUB_IN_GUILD: the player is in a guild; STUB_SHIFT: Shift is held
-STUB_IN_GUILD, STUB_SHIFT = false, false
+-- STUB_IN_GUILD: the player is in a guild; STUB_SHIFT / STUB_CTRL: Shift / Ctrl is held
+STUB_IN_GUILD, STUB_SHIFT, STUB_CTRL = false, false, false
 function IsInGuild() return STUB_IN_GUILD end
 function IsShiftKeyDown() return STUB_SHIFT end
+function IsControlKeyDown() return STUB_CTRL end
+-- STUB_MOUSE_UP: the left mouse button has been let go (IsMouseButtonDown, every client); held otherwise
+function IsMouseButtonDown(button) return not STUB_MOUSE_UP end
 -- sounds played: { id = SoundKit ID } or { file = path }
 SOUNDS = {}
 function PlaySound(id, channel) SOUNDS[#SOUNDS + 1] = { id = id, channel = channel }; return true end
@@ -698,6 +729,33 @@ function AurasOf(u)
 end
 -- id -> true (GetPlayerAuraBySpellID on Retail / Forever: hidden fields), or { expirationTime =, duration = } (readable)
 PLAYER_AURA_IDS = {}
+-- C_Texture.GetAtlasInfo (every client): a table for an atlas the client ships, nil for one it lacks. Only the
+-- atlases the harnesses ask about, per client (wago.tools UiTextureAtlasMember: era 1.15.9, tbc 2.5.6, mop 5.5.4,
+-- forever 1.60.1, retail 12.1.5)
+local ATLAS_SIZES = {
+	["UI-HUD-UnitFrame-Party-PortraitOn"] = { 120, 49, forever = true, retail = true },
+	["UI-HUD-UnitFrame-Party-PortraitOn-Bar-Health"] = { 70, 10, forever = true, retail = true },
+	["CircleMask"] = { 64, 64, mop = true, forever = true, retail = true },
+	["RaidFrame-Hp-Fill"] = { 32, 32, all = true },
+	["raidframe-hp-bg-white"] = { 32, 32, all = true },
+	["_RaidFrame-Resource-Fill"] = { 16, 6, all = true },
+	["_RaidFrame-Resource-Background"] = { 16, 6, all = true },
+	["options_frame_child"] = { 28, 26, all = true },
+	-- the raid frames' role icons: every client but Era
+	["UI-LFG-RoleIcon-Tank-Micro-GroupFinder"] = { 21, 21, tbc = true, mop = true, forever = true, retail = true },
+	["UI-LFG-RoleIcon-Healer-Micro-GroupFinder"] = { 21, 21, tbc = true, mop = true, forever = true, retail = true },
+	["UI-LFG-RoleIcon-DPS-Micro-GroupFinder"] = { 21, 21, tbc = true, mop = true, forever = true, retail = true },
+}
+C_Texture = {
+	GetAtlasInfo = function(atlas)
+		local a = ATLAS_SIZES[atlas]
+		if a and (a.all or a[FLAVOR]) then return { width = a[1], height = a[2], file = 0 } end
+		return nil
+	end,
+}
+-- C_CVar.GetCVar (every client): the value as a string, nil for a CVar the client lacks; STUB_CVARS holds the set ones
+STUB_CVARS = {}
+C_CVar = { GetCVar = function(name) return STUB_CVARS[name] end }
 C_UnitAuras = {}
 if RETAILAPI then
 	-- aura data is secret here: reading it by index is a bug, so it throws

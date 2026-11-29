@@ -6,7 +6,7 @@
 CooldownCollaborator = {}
 CC = CooldownCollaborator
 
-CC.version     = "2.0.0"
+CC.version     = "2.1.0"
 CC.PREFIX      = "CDCOLLAB"   -- cooldowns (Comms.lua, docs/MESSAGE_FORMAT_2.md)
 CC.BUFF_PREFIX = "CDCBUFF"    -- flask and food status
 
@@ -189,7 +189,9 @@ local DEFAULTS = {
     minDuration    = 60,
     showReady      = true,
     alpha          = 0.9,
-    minimapAngle   = 225,
+    -- upper left: clear of WhisperCast (200), CDTL3 and most LibDBIcon buttons (225), Forever's own (57, 315) and
+    -- the coordinates under the minimap (270); a saved angle (a drag) is kept
+    minimapAngle   = 160,
     minimapHide    = false,
     customSpells     = {},    -- [spellID] = { name, duration, icon }
     disabledSpells   = {},    -- [spellID] = true when user unchecks a default spell
@@ -234,6 +236,9 @@ local DEFAULTS = {
     plans            = {},     -- [planName] = { rows = { { timer = text or at = seconds, player, spellID } }, from, at }
     activePlan       = false,  -- the plan whose rows prompt (a plan shared by the leader becomes it)
     planLead         = 5,      -- seconds the prompt bar shows before a planned use
+    planAutoSwap     = false,  -- a roster change swaps the active plan's calls of players not in the group (PlanRoster.lua)
+    -- planInstance: the plan editor's picked raid or dungeon (a map ID, or the journal's instance ID on Retail and
+    -- MoP); nil = Where you are. Account-wide, not in a profile; CC:CheckPlanInstance drops an unknown one.
     planBarX         = 0,
     planBarY         = 160,
 
@@ -265,18 +270,127 @@ local DEFAULTS = {
     postSpells       = {},            -- [spellID] = true: what /cdc post lists (none: rez and lust)
     resetOnNewRun    = true,          -- a key start drops players who left and asks the group for its state again (P45)
     rezSkip          = {},            -- [name] = "last" or "never": players the rez call and dead list pass over (P40)
+
+    -- raid lead view (docs/RAID_LEAD_VIEW.md, schema lane). Plans gain `boss` (the encounter ID the
+    -- game's ENCOUNTER_START gives), `bossName` and `difficulty` (a difficulty ID; nil = any). A plan
+    -- with no boss still works through activePlan above.
+    activePlans      = {},            -- [CC:PlanKey(boss, difficulty)] = plan name: the active plan for that boss
+    panel = {                         -- the one left panel (Panel.lua) or, with mode "separate", today's windows
+        mode  = "panel",              -- "panel": every part in one panel; "separate": each its own window
+        edge  = "left",               -- "left" or "right": docked on that screen edge; "bottom": on the bottom edge beside
+                                      -- the action bars (bottomSide); "loose": where it was dragged (x, y)
+        -- along = nil,               -- where along its edge, UI units at scale 1 (nil: the default spot). Left / right:
+                                      -- the panel's top from the screen's top (default 0.3 of the height); bottom: its left x
+        bottomSide = "left",          -- on the bottom edge: "left" or "right" of the action bars (CC:ActionBarsRect)
+        -- lastEdge = nil,            -- loose: the edge it came off ("left", "right" or "bottom"), where docking it again
+                                      -- puts it (nil: the left)
+        x     = 0,
+        y     = 0,
+        width = "normal",             -- "narrow", "normal" or "wide"
+        scale = 1.0,                  -- the gear's Size: the panel, its loose parts and its edge tab (0.8 to 1.5)
+        tabs  = false,                -- false: folding sections (the default again, pass 6); true: the parts as tabs
+        tab   = false,                -- with tabs: the part key of the tab shown (false: the first)
+        closed = false,               -- shut with its close button: stays shut until /cdc or the minimap opens it
+        away  = false,                -- put away: only its edge tab shows
+        folded = false,               -- folded to the round icon by its orb (Panel.lua; foldedFrom, and orb once dragged, come then)
+        open  = { boss = true, check = true, timeline = true, main = true },  -- [part] = true: unfolded
+        sets  = {},                   -- ["lead" or "member"] = { [part] = true or false }; missing: CC.PANEL_SETS
+        loose = {},                   -- [part] = { x, y }: a part dragged out of the panel into its own window
+    },
+    board = {                         -- the command board on the top edge (Board.lua), leaders and assists
+        state = "docked",             -- "docked", "closed" (its edge tab only) or "loose"
+        -- along = nil,               -- docked: its left x along the top edge, UI units at scale 1 (nil: centered)
+        x     = 0,                    -- loose: its top's offset from the screen's top center (x, y)
+        y     = 0,
+        scale = 1,                    -- the Looks' Board size: 0.8 to 1.5
+    },
+    look = {                          -- Settings > Display > Looks: every CDC window, dialog and widget (Essentials.lua)
+        style       = "cdc",          -- "cdc" (rounded, the mockup's), "square" or "thin" (square, a dark edge)
+        accent      = "blue",         -- ACCENT: "blue" (CDC blue), "class" (class color) or "custom" (accentRGB)
+        accentRGB   = { 0.33, 0.64, 1 },  -- the custom accent (the color picker)
+        edge        = 1,              -- the edge's size in units, 1 to 3
+        border      = true,           -- the edge on or off
+        alpha       = 1,              -- the background's opacity, 0.3 to 1 (times the window's own)
+        bg          = "dark",         -- "dark" (the style's own), "black" or "class" (class color, dimmed)
+        text        = 1,              -- the windows' text size, 0.8 to 1.4 (step 0.05)
+        font        = "default",      -- "default" (each line its own), "friz", "arialn", "morpheus" or "skurri"
+        headers     = "gold",         -- section headers: "gold" text, or "bar" (gold text on an ACCENT 0.18 strip)
+        bar         = "flat",         -- the timer and cooldown bars' texture: a CC.BAR_TEXTURES key ("lsm:<name>": LibSharedMedia's)
+    },
+    bossPart = {                      -- the boss part on the board and in the panel (Boss.lua)
+        portrait     = true,
+        health       = true,
+        attempts     = true,
+        abilities    = true,
+        attemptsFrom = "dbm",         -- "dbm", "bigwigs" or "cdc" (CDC's own count of the night)
+    },
+    -- learned and logged, account-wide (not in a profile):
+    bossTimes        = {},            -- [encounter][difficulty or 0] = { pulls, abilities = { [text] = { at = { mean seconds of cast 1, 2, ... }, seen = { pulls each cast was seen } } } }
+    pulls            = {},            -- the night's pulls, newest last: { at = time(), encounter, difficulty, boss, instance, success, length, entries }
 }
 CC.DEFAULTS = DEFAULTS
 
+-- The one panel's part builders (Panel.lua hosts them; Board.lua, Boss.lua and Timeline.lua add theirs):
+-- CC.PART_BUILDERS[part key] = function(parent) returning a frame with :Refresh(width) that lays itself
+-- out for that width and returns its height. A window part (CC.WINDOWS) needs none: the panel holds the window.
+CC.PART_BUILDERS = CC.PART_BUILDERS or {}
+
+-- Settings tables whose missing keys are filled one level in from the defaults (each is a set of named
+-- settings, never a list the player trims; a part folded shut is saved as false, never nil).
+CC.NESTED_DEFAULTS = { panel = true, board = true, bossPart = true, look = true }
+
+-- A saved setting that is missing gets the default, a table as a copy: a save never shares a table with
+-- DEFAULTS, so editing one can't change what a new profile starts with. The nested settings tables above
+-- also get any key they lack (a save from before a new setting).
+function CC:FillDefaults(saved, defaults, nested)
+    for k, v in pairs(defaults) do
+        if saved[k] == nil then
+            saved[k] = type(v) == "table" and CopyTable(v) or v
+        elseif (nested or CC.NESTED_DEFAULTS[k]) and type(v) == "table" and type(saved[k]) == "table" then
+            self:FillDefaults(saved[k], v, true)
+        end
+    end
+end
+
+-- The panel's and the board's places along their edges (pass 7), each checked: a save from before them keeps
+-- its edge ("left" or "loose") and gets the default spot; a bad value is the default. Test mode has no key:
+-- it is never saved as on (TestMode.lua).
+CC.PANEL_EDGES = { left = true, right = true, bottom = true, loose = true }
+function CC:CheckEdgeSettings(db)
+    local panel, board = type(db) == "table" and db.panel, type(db) == "table" and db.board
+    if type(panel) == "table" then
+        if not CC.PANEL_EDGES[panel.edge] then panel.edge = "left" end
+        if panel.bottomSide ~= "left" and panel.bottomSide ~= "right" then panel.bottomSide = "left" end
+        if type(panel.along) ~= "number" or panel.along ~= panel.along then panel.along = nil end
+        if panel.lastEdge ~= "left" and panel.lastEdge ~= "right" and panel.lastEdge ~= "bottom" then panel.lastEdge = nil end
+    end
+    if type(board) == "table" and (type(board.along) ~= "number" or board.along ~= board.along) then board.along = nil end
+end
+
+-- The plan editor's saved instance pick (PlanEditor.lua): a whole positive number, and on a client with the
+-- built-in list (CC.InstanceInfo) one of its instances; anything else is nil (Where you are). A journal ID the
+-- journal no longer lists is dropped when the editor reads the list.
+function CC:CheckPlanInstance(db)
+    if type(db) ~= "table" or db.planInstance == nil then return end
+    local v = db.planInstance
+    if type(v) ~= "number" or v ~= v or v < 1 or v % 1 ~= 0
+        or (type(self.InstanceInfo) == "table" and self.InstanceInfo[v] == nil) then
+        db.planInstance = nil
+    end
+end
+
 function CC:Init()
     self:ComputeStartPlaces()   -- the dead list, externals, mana and burst windows start by this screen's size
+    -- no save yet: a first install (WhatsNew.lua: the tour, not the What's New window)
+    self.freshInstall = not CooldownCollaboratorDB
     if not CooldownCollaboratorDB then
         CooldownCollaboratorDB = CopyTable(DEFAULTS)
     end
     self.db = CooldownCollaboratorDB
-    for k, v in pairs(DEFAULTS) do
-        if self.db[k] == nil then self.db[k] = v end
-    end
+    self:FillDefaults(self.db, DEFAULTS)
+    self:CheckEdgeSettings(self.db)
+    self:CheckPlanInstance(self.db)
+    if self.TrimPulls then self:TrimPulls() end
     self:MoveOldPlaces()
     -- a saved guildSync that isn't exactly true (a stray 0, 1 or "false") is off, as its checkbox shows it
     if self.db.guildSync ~= true then self.db.guildSync = false end
@@ -697,13 +811,9 @@ function CC:MergeRestored()
     if changed then self:RefreshAllViews() end
 end
 
--- Every client has C_ChatInfo.SendChatMessage; the bare SendChatMessage now lives only in
--- Blizzard's deprecation fallbacks (on unless a player turns them off).
+-- Chat goes out through CC:SendChat (Comms.lua), which sends nothing in test mode.
 local function SendChat(msg, chatType)
-    -- Deliberate fallback to the old global.
-    ---@diagnostic disable-next-line: deprecated
-    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    if send then send(msg, chatType) end
+    CC:SendChat(msg, chatType)
 end
 
 -- Announce who should rez a dead player, naming the specific provider whose
@@ -1228,31 +1338,55 @@ SlashCmdList["COOLDOWNCOLLABORATOR"] = function(msg)
     elseif cmd == "reset" then
         -- the main panel back in its slot of the joined windows (Options.lua ResetWindow)
         CC:ResetWindow(CC.WINDOWS[1])
+        -- in the one panel: the panel back on the left edge too (Panel.lua)
+        if CC:OnePanelMode() then CC:SetPanelEdge("left") end
         print("|cFF54a3ffCooldownCollaborator|r " .. L["position reset."])
     elseif cmd == "settings" then
         CC:OpenOptions()
     elseif cmd == "verbose" then
         CC.verbose = not CC.verbose
         print("|cFF54a3ffCooldownCollaborator|r " .. string.format(L["verbose cast logging: %s"], CC.verbose and L["ON"] or L["OFF"]))
-    elseif cmd == "essentials" then
-        CC.db.essentialsEnabled = not CC.db.essentialsEnabled
-        CC:RefreshEssentials()
-        print("|cFF54a3ffCooldownCollaborator|r " .. string.format(L["Essentials bar: %s"], CC.db.essentialsEnabled and L["ON"] or L["OFF"]))
-    elseif cmd == "lanes" then
-        CC.db.laneEnabled = not CC.db.laneEnabled
-        CC:RefreshLanes()
-        local soloHint = (CC.db.laneEnabled and not IsInGroup()) and (" " .. L["(it shows when you're in a group)"]) or ""
-        print("|cFF54a3ffCooldownCollaborator|r " .. string.format(L["Lane view: %s"], CC.db.laneEnabled and L["ON"] or L["OFF"]) .. soloHint)
+    elseif cmd == "essentials" or cmd == "lanes" then
+        -- the window's own setting; in the one panel its part in the panel (Options.lua SetWindowOn)
+        local w = CC:WindowEntry(cmd)
+        local on = not CC:WindowIsOn(w)
+        CC:SetWindowOn(w, on)
+        if cmd == "essentials" then
+            print("|cFF54a3ffCooldownCollaborator|r " .. string.format(L["Essentials bar: %s"], on and L["ON"] or L["OFF"]))
+        else
+            local soloHint = (on and not IsInGroup()) and (" " .. L["(it shows when you're in a group)"]) or ""
+            print("|cFF54a3ffCooldownCollaborator|r " .. string.format(L["Lane view: %s"], on and L["ON"] or L["OFF"]) .. soloHint)
+        end
     elseif cmd == "rez" then
         CC:RequestRez()
     elseif cmd == "lastpull" then
         CC:PrintLastPull()
+    elseif cmd == "bosstimes" then
+        CC:PrintBossTimes()
+    elseif cmd == "lead" then
+        -- the command board (Board.lua), for the group's leader and assists
+        CC:OpenBoard()
+    elseif cmd == "panel" then
+        -- every window in the one panel (Panel.lua)
+        CC:SetPanelMode("panel")
+    elseif cmd == "separate" then
+        -- each window on its own again
+        CC:SetPanelMode("separate")
+    elseif cmd == "join" then
+        -- the parts pulled out of the panel go back in
+        CC:PutAllPartsBack()
     elseif cmd == "post" then
         CC:PostReady()
     elseif cmd == "report" then
         CC:ShowReport()
     elseif cmd == "tour" then
         CC:StartTour(true)
+    elseif cmd == "whatsnew" then
+        -- the What's New window (WhatsNew.lua): what changed and the changelog; opening it marks nothing
+        CC:ShowWhatsNew()
+    elseif cmd == "test" then
+        -- test mode (TestMode.lua): a made-up fight through the windows, nothing sent; again stops it
+        CC:ToggleTestMode()
     elseif cmd == "nexthit" then
         -- /cdc nexthit <seconds or M:SS> | off: the Lane view's look-ahead (Lanes.lua)
         CC:NextHitCommand(msg:match("^%s*%S+%s*(.-)%s*$") or "")

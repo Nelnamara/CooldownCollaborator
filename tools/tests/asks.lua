@@ -17,6 +17,10 @@ OUT(string.format("[asks %s %s]", HARNESS_TOCFILE, FLAVOR))
 
 LoadTOC(HARNESS_TOCFILE)
 Login()
+-- this harness draws the Asks tab inside the main panel: folding sections, so the main panel is always drawn (tabs
+-- became the start on 24 Nov; onepanel.lua tests them)
+CC.db.panel.tabs = false
+CC:RefreshOnePanel(true)
 CC.db.tourDone = true
 check("loads: no Lua errors", #ERRORS == 0, ERRORS[1])
 
@@ -149,6 +153,8 @@ check("with WhisperCastSW: an Asks tab after the others", #tabs == 2 and tabs[1]
 	and tabs[2].text == "Asks", #tabs .. " tabs")
 check("empty queue: no count badge on the tab", tabs[2] and tabs[2].text == "Asks" and not tabs[2].raw:find("|c", 1, true),
 	tabs[2] and tabs[2].raw)
+check("the tabs are the kit's text tabs (pass 6), not the game's", tabs[2] and tabs[2].button:GetParent() == CC.tabStrip
+	and tabs[2].button.box ~= nil and CC.tabStrip:IsShown())
 check("the callbacks are registered once with CDC's own table", CallbackCount("QueueChanged") == 1 and CallbackCount("CombatChanged") == 1,
 	CallbackCount("QueueChanged") .. "/" .. CallbackCount("CombatChanged"))
 check("the Cast button is made once, out of combat", #made == 1, #made)
@@ -189,9 +195,9 @@ Fire("QueueChanged")
 local L = Lines()
 check("redraw on QueueChanged: the next request first", L[1] and L[1].kind == "req" and L[1].name == "Sorella"
 	and L[1].spell == "Innervate" and L[1].time == "5s", L[1] and (L[1].name .. " " .. tostring(L[1].spell) .. " " .. tostring(L[1].time)))
-check("the next request has its icon and class colour", L[1] and L[1].icon == "Interface\\Icons\\Spell_Nature_Lightning"
+check("the next request has its icon and class color", L[1] and L[1].icon == "Interface\\Icons\\Spell_Nature_Lightning"
 	and L[1].barColor and L[1].barColor == CC.ClassColors.PRIEST)
-check("the asker's name is class coloured", L[1] and L[1].line.nameText.__textColor[1] == CC.ClassColors.PRIEST[1])
+check("the asker's name is class colored", L[1] and L[1].line.nameText.__textColor[1] == CC.ClassColors.PRIEST[1])
 check("grouped: a spell row with its count and askers", L[2] and L[2].kind == "group" and L[2].spell == "Mark of the Wild"
 	and L[2].time == "\195\1512" and L[2].owners == "Brannoc, Ayla",
 	L[2] and (tostring(L[2].spell) .. " " .. tostring(L[2].time) .. " " .. tostring(L[2].owners)))

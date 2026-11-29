@@ -97,6 +97,12 @@ local function SideBySide(a, b)
     return a[1] < b[3] and b[1] < a[3]
 end
 
+-- The one panel (Panel.lua) holds the windows in its own frame while its style is "One panel": a window it
+-- holds is left out of the block, the column and the places below (they keep their saved places for
+-- Separate). It finds a window's entry and a frame's rect with these two.
+function CC:WindowEntry(key) return WindowByKey(key) end
+function CC:WindowRect(f) return RectOf(f) end
+
 -- a saved x / y still at the window's start place (never moved by the player; GetCenter rounding allowed)
 function CC:AtStartPlace(w, x, y)
     local dx, dy = CC.DEFAULTS[w.xKey], CC.DEFAULTS[w.yKey]
@@ -170,7 +176,7 @@ function CC:LayoutColumn()
         local w = WindowByKey(key)
         local f = w and self[w.frame]
         local sp = CC.START_PLACES[key]
-        if f and sp and uw and uh and uw > 0 and uh > 0 then
+        if f and sp and uw and uh and uw > 0 and uh > 0 and not self:WindowHosted(key) then
             WatchColumn(f)
             local k = 1 / UIScaleOf(f)
             if self:AtStartPlace(w, db[w.xKey], db[w.yKey]) then
@@ -265,7 +271,7 @@ local function BlockFrames(self)
     for _, key in ipairs(self:BlockOrder()) do
         local w = WindowByKey(key)
         local f = w and self[w.frame]
-        if f and f:IsShown() then list[#list + 1] = { key = key, w = w, f = f } end
+        if f and f:IsShown() and not self:WindowHosted(key) then list[#list + 1] = { key = key, w = w, f = f } end
     end
     return list
 end
@@ -309,7 +315,7 @@ function CC:LayoutBlock()
     for _, key in ipairs(self:BlockOrder()) do
         local w = WindowByKey(key)
         local f = w and self[w.frame]
-        if f then
+        if f and not self:WindowHosted(key) then
             joined[key] = true
             Watch(f)
             f:ClearAllPoints()
@@ -327,7 +333,7 @@ function CC:LayoutBlock()
     for _, key in ipairs(CC.BLOCK_KEYS) do
         local w = WindowByKey(key)
         local f = w and self[w.frame]
-        if f and not joined[key] then
+        if f and not joined[key] and not self:WindowHosted(key) then
             Watch(f)
             f:ClearAllPoints()
             f:SetPoint("CENTER", UIParent, "CENTER", db[w.xKey] or 0, db[w.yKey] or 0)
@@ -341,7 +347,7 @@ end
 function CC:SaveWindowPlace(key)
     local w = WindowByKey(key)
     local f = w and self[w.frame]
-    if not f or (HomeSlot(key) and self:IsJoined(key)) then return end
+    if not f or (HomeSlot(key) and self:IsJoined(key)) or self:WindowHosted(key) then return end
     local x, y = f:GetCenter()
     local ux, uy = UIParent:GetCenter()
     if x and y and ux and uy then
@@ -383,7 +389,7 @@ function CC:SettleWindows(dropped)
         for _, key in ipairs(CC.BLOCK_KEYS) do
             local w = WindowByKey(key)
             local f = w and self[w.frame]
-            local r = f and f:IsShown() and not self:IsJoined(key) and RectOf(f)
+            local r = f and f:IsShown() and not self:IsJoined(key) and not self:WindowHosted(key) and RectOf(f)
             if r and firstR and lastR then
                 local edge
                 for _, item in ipairs(list) do
@@ -413,7 +419,7 @@ function CC:SettleWindows(dropped)
             local r = f and RectOf(f)
             for _, key in ipairs(CC.BLOCK_KEYS) do
                 local ow = WindowByKey(key)
-                local o = key ~= dropped and ow and self[ow.frame]
+                local o = key ~= dropped and ow and not self:WindowHosted(key) and self[ow.frame]
                 local orr = o and o:IsShown() and RectOf(o)
                 if r and orr and Overlap(r, orr) then
                     -- under it, or over it when there is no room under
@@ -439,7 +445,7 @@ end
 function CC:StartWindowDrag(key)
     local w = WindowByKey(key)
     local f = w and self[w.frame]
-    if not f or self.db[w.lockKey] then return end
+    if not f or self.db[w.lockKey] or self:WindowHosted(key) then return end
     -- a drag that never heard its end (its window hidden mid-drag) ends here
     if self.windowDrag then self:StopWindowDrag(self.windowDrag) end
     if self:IsJoined(key) and self:BlockTop() ~= key then
@@ -529,7 +535,7 @@ function CC:ApplyPlaces(places)
                 rank[w.key] = slot > 0 and slot or nil
             else
                 local f = self[w.frame]
-                if f then
+                if f and not self:WindowHosted(w.key) then
                     f:ClearAllPoints()
                     f:SetPoint("CENTER", UIParent, "CENTER", x, y)
                 end
@@ -551,6 +557,8 @@ function CC:ApplyPlaces(places)
     end
     self:LayoutBlock()
     self:LayoutColumn()
+    -- a profile or setup may bring the other style, or other panel places (Panel.lua)
+    if self.ApplyPanelMode then self:ApplyPanelMode() end
 end
 
 function CC:SnapshotSetup(skipPlaces)
@@ -750,7 +758,8 @@ end
 -- switch, and put in place at login and on a switch.
 -- Not in a profile (they are about your account or guild, or are wire and bookkeeping state): guild
 -- sharing, who setups are accepted from, "Never" marks, the undo, the profiles themselves,
--- /cdc consumable entries, the minimap button, the panel's open tab and the party and raid pull log.
+-- /cdc consumable entries, the minimap button, the panel's open tab, the party and raid pull log, the
+-- night's boss pulls (db.pulls) and the boss times learned from them (db.bossTimes).
 -------------------------------------------------------------------------------
 
 local DEFAULT_PROFILE = "Default"
@@ -767,7 +776,11 @@ CC.PROFILE_KEYS = {
     -- Bars & Lists
     "essentialsBuffCounts", "essentialsBuffAim", "essentialsDefensives", "burstSpells", "rezSkip",
     -- Plans, rotation order, teams
-    "plans", "activePlan", "planLead", "planBarX", "planBarY", "teams", "rotations",
+    "plans", "activePlan", "activePlans", "planLead", "planAutoSwap", "planBarX", "planBarY", "teams", "rotations",
+    -- the one panel, the command board and the boss part (raid lead view)
+    "panel", "board", "bossPart",
+    -- Settings > Display > Looks (frame style, background, border, font, headers)
+    "look",
     -- window places for a party and a raid, pulls and posting, key starts
     "layouts", "lastPullOffer", "postSpells", "resetOnNewRun",
 }
@@ -815,6 +828,8 @@ function CC:ApplyProfile(snap)
         if v == nil then v = defaults[k] end
         db[k] = CopyValue(v)
     end
+    self:FillDefaults(db, CC.DEFAULTS)   -- a profile saved before a newer nested setting gets its default
+    self:CheckEdgeSettings(db)           -- and a bad edge, place along it or side is the default
     self:LoadCustomSpells()
     local own = db.charPlaces and db.charPlaces[self:FullName("player")]
     self:ApplyPlaces(own or snap.places or defaults.places)
@@ -832,6 +847,7 @@ function CC:ApplyProfile(snap)
     end
     self:RefreshView("RefreshRows")
     self:RefreshAllViews()
+    if self.ApplyLook then self:ApplyLook() end   -- the profile's Looks on every open window (Essentials.lua)
     if self.RefreshOptions then self:RefreshOptions() end
 end
 
@@ -960,40 +976,48 @@ function CC:ShowCopyBox(title, text, onAccept, acceptLabel)
         f:SetSize(440, 296)
         f:SetPoint("CENTER")
         f:SetFrameStrata("DIALOG")
-        f:SetBackdrop({
-            bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-            edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-            tile = true, tileSize = 32, edgeSize = 20, insets = { left = 6, right = 6, top = 6, bottom = 6 },
-        })
+        CC:RoundLook(f, 0.33, 0.64, 1, 0.06, 0.06, 0.1, 1)   -- the chosen look (Essentials.lua)
+        CC:SetLookRadius(f, 10)   -- a pop-up's corner (RL6_SPEC element 14)
         tinsert(UISpecialFrames, "CCCopyBox")
         f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -14)
-        local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-        scroll:SetSize(390, 160)
-        scroll:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -40)
-        f.edit = CreateFrame("EditBox", nil, scroll)
+        -- CDC's own controls (Essentials.lua's kit): the text in a `.pe-in` field (CC:NewFieldBox)
+        -- that scrolls with the thin bar, and in-part buttons
+        f.field = CC:NewFieldBox(f)
+        f.field:SetSize(408, 166)
+        f.field:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -38)
+        local scroll = CC:NewScroll(f.field)
+        scroll:SetPoint("TOPLEFT", f.field, "TOPLEFT", 5, -4)
+        scroll:SetPoint("BOTTOMRIGHT", f.field, "BOTTOMRIGHT", -3, 4)
+        f.scroll = scroll
+        f.edit = CreateFrame("EditBox", nil, scroll.child)
         f.edit:SetMultiLine(true)
         f.edit:SetAutoFocus(false)
         f.edit:SetFontObject(GameFontHighlightSmall)
-        f.edit:SetWidth(380)
+        f.edit:SetWidth(390)
+        f.edit:SetPoint("TOPLEFT", scroll.child, "TOPLEFT", 0, 0)
         f.edit:SetScript("OnEscapePressed", function(widget) widget:ClearFocus(); f:Hide() end)
-        scroll:SetScrollChild(f.edit)
+        -- the text grows the box; the scroll follows it and keeps the cursor in view
+        f.edit:SetScript("OnSizeChanged", function(widget) scroll:SetContentHeight(widget:GetHeight() or 0) end)
+        f.edit:SetScript("OnCursorChanged", function(_, _, y, _, h)
+            local top, view = -(y or 0), scroll:GetHeight() or 0
+            if top < scroll.offset then scroll:SetScroll(top)
+            elseif top + (h or 0) > scroll.offset + view then scroll:SetScroll(top + (h or 0) - view) end
+        end)
         f.note = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        f.note:SetPoint("TOPLEFT", scroll, "BOTTOMLEFT", 0, -8)
+        f.note:SetPoint("TOPLEFT", f.field, "BOTTOMLEFT", 0, -8)
         f.note:SetWidth(390)
         f.note:SetJustifyH("LEFT")
-        f.accept = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        f.accept:SetSize(110, 22)
+        f.accept = CC:NewButton(f, L["Import"])
         f.accept:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 14)
-        f.close = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        f.close:SetSize(80, 22)
+        f.close = CC:NewButton(f, L["Close"])
         f.close:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 14)
-        f.close:SetText(L["Close"])
         f.close:SetScript("OnClick", function() f:Hide() end)
         self.copyBox = f
     end
     f.title:SetText(title)
     f.edit:SetText(text or "")
+    f.scroll:SetScroll(0)
     f.onAccept = onAccept
     f.accept:SetShown(onAccept ~= nil)
     f.accept:SetText(acceptLabel or L["Import"])
@@ -1128,25 +1152,24 @@ function CC:ShowSetupDialog()
         f:SetSize(380, 190)
         f:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
         f:SetFrameStrata("DIALOG")
-        f:SetBackdrop({
-            bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-            edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-            tile = true, tileSize = 32, edgeSize = 20, insets = { left = 6, right = 6, top = 6, bottom = 6 },
-        })
+        CC:RoundLook(f, 0.33, 0.64, 1, 0.06, 0.06, 0.1, 1)   -- the chosen look (Essentials.lua)
+        CC:SetLookRadius(f, 10)   -- a pop-up's corner (RL6_SPEC element 14)
         f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         f.text:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -16)
         f.text:SetWidth(350)
         f.text:SetJustifyH("LEFT")
-        local function Button(x, label, onClick)
-            local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-            b:SetSize(100, 22)
-            b:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", x, 14)
-            b:SetText(label)
+        -- CDC's in-part buttons (Essentials.lua's kit), each sized to its words, in a row from the left
+        f.buttons = {}
+        local function Button(label, onClick)
+            local b = CC:NewButton(f, label)
+            local prev = f.buttons[#f.buttons]
+            if prev then b:SetPoint("LEFT", prev, "RIGHT", 8, 0) else b:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 14) end
             b:SetScript("OnClick", onClick)
+            f.buttons[#f.buttons + 1] = b
         end
-        Button(16, L["Accept"], function() CC:AnswerSetup("accept") end)
-        Button(140, L["Not now"], function() CC:AnswerSetup("later") end)
-        Button(264, L["Never"], function() CC:AnswerSetup("never") end)
+        Button(L["Accept"], function() CC:AnswerSetup("accept") end)
+        Button(L["Not now"], function() CC:AnswerSetup("later") end)
+        Button(L["Never"], function() CC:AnswerSetup("never") end)
         self.setupDialog = f
     end
     local rank = self:GuildRankOf(pending.owner)
@@ -1215,6 +1238,54 @@ function CC:EndPull(boss, success)
     if not p or not p.active then return end
     p.active, p.boss, p.success, p.length = false, boss or p.boss, success, GetTime() - p.start
     self.lastPull = p
+    self:KeepPull(p)
+end
+
+-- The night's boss pulls (db.pulls, newest last), kept so a /reload in the raid loses none: a pull with an
+-- encounter goes in; pulls older than PULL_KEEP_HOURS or past the newest PULL_KEEP_MAX go out.
+CC.PULL_KEEP_HOURS = 12
+CC.PULL_KEEP_MAX   = 60
+
+function CC:KeepPull(p)
+    if not (self.db and p and p.encounter) then return end
+    if type(self.db.pulls) ~= "table" then self.db.pulls = {} end
+    local list = self.db.pulls
+    list[#list + 1] = { at = time(), encounter = p.encounter, difficulty = p.difficulty, boss = p.boss,
+        instance = p.instance, success = p.success and true or false, length = p.length, entries = p.entries }
+    self:TrimPulls()
+end
+
+function CC:TrimPulls(now)
+    if not self.db then return end
+    now = now or time()
+    local keep = {}
+    for _, q in ipairs(type(self.db.pulls) == "table" and self.db.pulls or {}) do
+        if type(q) == "table" and type(q.at) == "number" and now - q.at <= CC.PULL_KEEP_HOURS * 3600 then keep[#keep + 1] = q end
+    end
+    while #keep > CC.PULL_KEEP_MAX do table.remove(keep, 1) end
+    self.db.pulls = keep
+end
+
+-- The kept pulls of one boss (and difficulty, when given), newest last.
+function CC:PullsFor(encounter, difficulty)
+    local out = {}
+    for _, q in ipairs(self.db and self.db.pulls or {}) do
+        if q.encounter == encounter and (difficulty == nil or q.difficulty == difficulty) then out[#out + 1] = q end
+    end
+    return out
+end
+
+-- The pull to learn from or plan from: the night's newest kill of the boss, else its longest wipe, else nil.
+function CC:BestPull(encounter, difficulty)
+    local best
+    for _, q in ipairs(self:PullsFor(encounter, difficulty)) do
+        if q.success then
+            best = q   -- newest last: the last kill wins
+        elseif not (best and best.success) and (not best or (q.length or 0) >= (best.length or 0)) then
+            best = q
+        end
+    end
+    return best
 end
 
 function CC:NotePullUse(owner, spellID)
@@ -1310,9 +1381,11 @@ function CC:PostReady()
         print("|cFF54a3ffCDC|r " .. L["Nothing to post for the spells picked."])
         return false
     end
-    ---@diagnostic disable-next-line: deprecated
-    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    for _, l in ipairs(lines) do pcall(send, l, channel) end
+    -- through CC:SendChat (Comms.lua): in test mode nothing goes out, and it says so once
+    for _, l in ipairs(lines) do
+        local _, why = self:SendChat(l, channel)
+        if why == "test" then return false end
+    end
     return true
 end
 
@@ -1501,8 +1574,12 @@ ev:SetScript("OnEvent", function(_, event, ...)
         if not CC.pullLog.active then CC:BeginPull() end
     elseif event == "ENCOUNTER_START" then
         if not CC.pullLog.active then CC:BeginPull() end
-        local _, name = ...
-        CC.pullLog.boss = name
+        local encounter, name, difficulty = ...
+        CC.pullLog.boss, CC.pullLog.encounter, CC.pullLog.difficulty = name, CC:PlainID(encounter), CC:PlainID(difficulty)
+        -- the instance's map ID (GetInstanceInfo's 8th), so a pull belongs to the raid it was in (Boss.lua)
+        if type(GetInstanceInfo) == "function" then
+            CC.pullLog.instance = CC:PlainID(select(9, pcall(GetInstanceInfo)))   -- pcall's true first
+        end
     elseif event == "ENCOUNTER_END" then
         local _, name, _, _, success = ...
         CC:EndPull(name, success == 1)

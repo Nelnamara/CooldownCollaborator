@@ -29,8 +29,8 @@
   {
     "id": "B4",
     "verdict": "narrowed",
-    "why": "The double count is real: Consumables.lua:284 counts 'player' and :286 counts raid1..N, which in a raid includes the player, so the total is one high and your own flask/food counts twice. But the colour test (Essentials.lua:209-210, 'flask < total') still comes out right in every case: if you have the buff both numbers rise by one, and if you don't, the total is above the count anyway. probe-v1/p1.lua on all five clients: a 5-player raid reads 6/6 green when all are flasked, and red whenever anyone (you or another) is missing. missingFlask/missingFood are never read anywhere.",
-    "what": "In a raid the 'Flask N/N  Food N/N' line counts you twice, so both numbers are one too high (a 20-player raid shows out of 21). The red or green colour is still right: it turns green only when everyone has the buff.",
+    "why": "The double count is real: Consumables.lua:284 counts 'player' and :286 counts raid1..N, which in a raid includes the player, so the total is one high and your own flask/food counts twice. But the color test (Essentials.lua:209-210, 'flask < total') still comes out right in every case: if you have the buff both numbers rise by one, and if you don't, the total is above the count anyway. probe-v1/p1.lua on all five clients: a 5-player raid reads 6/6 green when all are flasked, and red whenever anyone (you or another) is missing. missingFlask/missingFood are never read anywhere.",
+    "what": "In a raid the 'Flask N/N  Food N/N' line counts you twice, so both numbers are one too high (a 20-player raid shows out of 21). The red or green color is still right: it turns green only when everyone has the buff.",
     "clients": "All clients",
     "where": "Consumables.lua:284-286",
     "severity": "low"
@@ -92,7 +92,7 @@
   {
     "id": "B11",
     "verdict": "held",
-    "why": "The icon is on ARTWORK (Lanes.lua:60) and the 'border' is an OVERLAY texture on the same lane frame (:65-66), sized ICON_SIZE+4 and centred on the icon (:148-149), then filled by SetColorTexture at 0.6 alpha (:150). OVERLAY draws above ARTWORK within one frame, and SetColorTexture fills the whole 26x26 area, so the icon sits under a 60% colour wash.",
+    "why": "The icon is on ARTWORK (Lanes.lua:60) and the 'border' is an OVERLAY texture on the same lane frame (:65-66), sized ICON_SIZE+4 and centred on the icon (:148-149), then filled by SetColorTexture at 0.6 alpha (:150). OVERLAY draws above ARTWORK within one frame, and SetColorTexture fills the whole 26x26 area, so the icon sits under a 60% color wash.",
     "what": "",
     "clients": "All clients",
     "where": "Lanes.lua:150",

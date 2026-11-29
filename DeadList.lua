@@ -15,6 +15,10 @@ local ROW_H    = 24
 local MORE_H   = 16
 local FOOT_H   = 24
 local MAX_ROWS = 10   -- after a wipe the rest are "+N more"
+local ROLE_W   = 40   -- a row's role word
+local CALL_W   = 50   -- its Call button
+-- the heights and the role's width above at the Looks' text size (CC:TextH, Essentials.lua), read at layout time
+local function TH(n) return CC:TextH(n) end
 
 local ROLE_ORDER = { HEALER = 1, TANK = 2, DAMAGER = 3 }
 local ROLE_LABEL = { HEALER = L["Healer"], TANK = L["Tank"], DAMAGER = L["Damage"] }
@@ -138,7 +142,7 @@ local function NewRow(f, i)
 
     local role = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     role:SetPoint("LEFT", row, "LEFT", 6, 0)
-    role:SetWidth(40)
+    role:SetWidth(ROLE_W)
     role:SetJustifyH("LEFT")
     role:SetTextColor(0.7, 0.7, 0.7)
     row.role = role
@@ -150,11 +154,8 @@ local function NewRow(f, i)
     name:SetWordWrap(false)
     row.name = name
 
-    local call = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-    call:SetSize(50, 16)
+    local call = CC:NewButton(row, L["Call"], CALL_W)
     call:SetPoint("RIGHT", row, "RIGHT", -4, 0)
-    call:SetText(L["Call"])
-    call:GetFontString():SetFontObject("GameFontHighlightSmall")
     call:SetScript("OnClick", function(widget)
         if widget.target then CC:CallRez(widget.target) end
     end)
@@ -225,7 +226,9 @@ end
 function CC:RefreshDeadList()
     local f = self.deadFrame
     if not f then return end
-    if not self.sampling and (not self.db.deadListEnabled or not IsInGroup()) then
+    -- held by the one panel (Panel.lua): drawn whenever someone is dead, and the panel shows or hides it
+    local hosted = self:WindowHosted("dead")
+    if not self.sampling and not hosted and (not self.db.deadListEnabled or not IsInGroup()) then
         self.deadOpen, self.deathInCombat = false, nil
         f:Hide()
         return
@@ -233,14 +236,15 @@ function CC:RefreshDeadList()
     local list = self:DeadList()
     if #list == 0 then
         self.deadOpen, self.deathInCombat = false, nil
-        f:Hide()
+        if not hosted then f:Hide() end
         return
     end
     if self.deathInCombat then
         self.deathInCombat = nil
         self.deadOpen = true
+        if hosted and self.OpenPanelPart then self:OpenPanelPart("dead") end   -- the panel unfolds it
     end
-    if not (self.deadOpen or self.sampling) then
+    if not (self.deadOpen or self.sampling or hosted) then
         f:Hide()
         return
     end
@@ -249,8 +253,17 @@ function CC:RefreshDeadList()
     local canCall = self:CanRequestRez()
     local now = GetTime()
     local shown = math.min(#list, MAX_ROWS)
+    local titleH, headH, rowH = TH(TITLE_H), TH(HEAD_H), TH(ROW_H)
+    f.ccChromeH = titleH   -- what the one panel hides of its top
+    f.head:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -(titleH + 3))
+    local roleW = TH(ROLE_W)
     for i, row in ipairs(f.rows) do
         local d = list[i]
+        row:SetSize(WIDTH - 8, rowH)
+        row:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -(titleH + headH + (i - 1) * rowH))
+        row.role:SetWidth(roleW)
+        -- the name up to the Call button, never under it
+        row.name:SetWidth(math.min(120, WIDTH - 8 - 6 - roleW - 6 - 4 - CALL_W - 4))
         if d and i <= shown then
             row.role:SetText(ROLE_LABEL[d.role] or "")
             row.name:SetText(self:ClassColorName(d.name, d.class) .. "  |cFF808080" .. self:LookClock(now - d.diedAt) .. "|r")
@@ -265,13 +278,13 @@ function CC:RefreshDeadList()
         end
     end
 
-    local y = TITLE_H + HEAD_H + shown * ROW_H
+    local y = titleH + headH + shown * rowH
     if #list > shown then
         f.more:ClearAllPoints()
         f.more:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -(y + 2))
         f.more:SetText(string.format(L["+%d more"], #list - shown))
         f.more:Show()
-        y = y + MORE_H
+        y = y + TH(MORE_H)
     else
         f.more:Hide()
     end
@@ -281,6 +294,6 @@ function CC:RefreshDeadList()
     f.foot:ClearAllPoints()
     f.foot:SetPoint("TOPLEFT", f, "TOPLEFT", 9, -(y + 8))
     f.foot:SetText(self:DeadListFoot(list[1]))
-    f:SetHeight(y + FOOT_H + 6)
-    f:Show()
+    f:SetHeight(y + TH(FOOT_H) + 6)
+    if not hosted then f:Show() end
 end

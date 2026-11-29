@@ -51,7 +51,7 @@ OUT(string.format("[%s %s]", HARNESS_TOCFILE, FLAVOR))
 local tocText = ReadTOC(HARNESS_TOCFILE) or ""
 local function tag(name) return tocText:match("## " .. name .. ":%s*([^\r\n]-)%s*[\r\n]") end
 check("TOC: one Interface number, this client's", tag("Interface") == tostring(HARNESS_TOC), tag("Interface"))
-check("TOC: Version 2.0.0", tag("Version") == "2.0.0", tag("Version"))
+check("TOC: Version 2.1.0", tag("Version") == "2.1.0", tag("Version"))
 check("TOC: SavedVariables CooldownCollaboratorDB", tag("SavedVariables") == "CooldownCollaboratorDB", tag("SavedVariables"))
 check("TOC: CurseForge project 1577127 in the plain, _Camelot and _Mainline TOCs only",
 	(tag("X%-Curse%-Project%-ID") == "1577127") == (CURSE_TOCS[HARNESS_TOCFILE] == true), tag("X%-Curse%-Project%-ID"))
@@ -87,11 +87,12 @@ local globalsBefore = {}
 for k in pairs(_G) do globalsBefore[k] = true end
 
 local files = LoadTOC(HARNESS_TOCFILE)
+CC.DEFAULTS.panel.mode = "separate"   -- these checks are of today's separate windows; the one panel has its own harness (onepanel.lua)
 local dataFiles = {}
 for _, f in ipairs(files) do if f:match("^Data_") then dataFiles[#dataFiles + 1] = f end end
 check("TOC lists only this client's spell data file", #dataFiles == 1 and dataFiles[1] == E.data, table.concat(dataFiles, ","))
 check("every file the TOC lists loaded", #LOADED_FILES == #files, #LOADED_FILES .. "/" .. #files)
-check("CC.version 2.0.0", CC.version == "2.0.0", CC.version)
+check("CC.version 2.1.0", CC.version == "2.1.0", CC.version)
 check("client detection: retailAPI, isForever, isRetail",
 	CC.retailAPI == RETAILAPI and CC.isForever == (FLAVOR == "forever") and CC.isRetail == (FLAVOR == "retail"))
 check("stub: no GetSpecialization on Era, TBC and Forever", (GetSpecialization ~= nil) == (FLAVOR == "retail" or FLAVOR == "mop"))
@@ -428,9 +429,7 @@ local wire = lastSent("CDCOLLAB")
 check("one message, base ID on the wire, PARTY", #SENT == sent0 + 1 and wire.msg:match("^20484:") ~= nil and wire.channel == "PARTY",
 	wire and wire.msg)
 check("a sent message (result " .. tostring(SendResult()) .. ") is not queued again", #CC.pendingSyncs == 0, #CC.pendingSyncs)
-local st = lastStarted(ME .. ":20484")
-check("bridge: StartTimer with duration, start, owner and class", st and st.key == "cdcGroup" and st.t.duration == rebirth.duration
-	and st.t.startedAt == NOW and st.t.owner == ME and st.t.class == "DRUID" and st.t.name == rebirth.name)
+check("bridge: our own cast is not sent to CDTL3 (it tracks our spells itself)", countStarted(ME .. ":20484") == 0)
 
 ---------------------------------------------------------------- local readiness (legacy readers, ranks, charges, secrets)
 local r = CC:GetLocalReadiness(20484)
@@ -553,6 +552,9 @@ if E.log then
 	local t = CC.state["Tania-Realm"]
 	check("a party member's cast (" .. tranqCast .. ") records under its base, with their class",
 		t and t.spells[740] == castAt and t.class == "DRUID" and countStarted("Tania-Realm:740") == 1)
+	local st = lastStarted("Tania-Realm:740")
+	check("bridge: a groupmate's cast: StartTimer with duration, start, owner and class", st and st.key == "cdcGroup"
+		and st.t.startedAt == castAt and st.t.owner == "Tania-Realm" and st.t.class == "DRUID" and st.t.duration == CC.SpellData[740].duration)
 	check("  nothing is sent for another player's cast", #SENT == sentBefore)
 	Advance(0.5)
 	FireEvent("CHAT_MSG_ADDON", "CDCOLLAB", "740:0.400:Tania:DRUID", "PARTY", "Tania-Realm")
@@ -652,8 +654,12 @@ check("bridge off: running timers stopped, no new ones", #bridge.stopped > stops
 local starts0 = #bridge.started
 FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-4", 29166)
 check("  a cast while off starts nothing", #bridge.started == starts0)
+-- a groupmate's running timer (ours never goes to CDTL3: it tracks our spells itself)
+CC.state["Tania-Realm"] = CC.state["Tania-Realm"] or { spells = {}, class = "DRUID" }
+CC.state["Tania-Realm"].spells[20484] = GetTime()
 CC:SetShowOnCDTL3(true)
-check("bridge on again: timers resent", #bridge.started > starts0 and CC:BridgeActive())
+check("bridge on again: timers resent", #bridge.started > starts0 and countStarted("Tania-Realm:20484") >= 1
+	and countStarted(ME .. ":20484") == 0 and CC:BridgeActive())
 
 local e0 = #ERRORS
 -- Blizzard's link-insert calls (newer and older name), there when the options window is built
@@ -1031,7 +1037,7 @@ end
 local allowed = { CooldownCollaborator = true, CC = true, CooldownCollaboratorDB = true, SLASH_COOLDOWNCOLLABORATOR1 = true,
 	CCEventFrame = true, CCMainFrame = true, CCEssentialsFrame = true, CCLaneFrame = true, CCMinimapButton = true,
 	CCBuffMissingFrame = true, CCAlertOptions = true, CCCopyBox = true, CCSetupDialog = true, CooldownCollaboratorAPI = true,
-	CCOptionsFrame = true, CCTourFrame = true, CCDefScroll = true, CCSpellInput = true, CCDurInput = true, CCCustScroll = true,
+	CCOptionsFrame = true, CCTourFrame = true, CCWhatsNew = true, CCDefScroll = true, CCSpellInput = true, CCDurInput = true, CCCustScroll = true,
 	SETTINGS_CATEGORY = true, INTERFACE_OPTIONS_PANEL = true }
 local leaked = {}
 for k in pairs(_G) do
