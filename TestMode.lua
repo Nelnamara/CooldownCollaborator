@@ -22,8 +22,10 @@
 --   guard), CC:SendChat drops every chat line and whisper, and the asks, rez calls and posts say so.
 --   Nothing is kept: no plan, learned boss time, pull, kill or death is written (the world's plan and boss
 --   times live in a stand-in for CC.db that exists only inside a refresh).
--- - The strip (7 A): kit-drawn (window fill, ACCENT edge, corner 6), top center, moved below the board and its
---   tab when they overlap it: "Test mode" · "a made-up fight, nothing is sent to your group" · Party | Raid ·
+-- - The strip (7 A): kit-drawn (window fill, ACCENT edge, corner 6), drawn STRIP_SCALE (1.5) times its size so
+--   it can't be missed (the owner's 29 Nov screenshot: too small to notice; less on a screen too narrow for it),
+--   top center, moved below the board, its tab and the minimap when they overlap it, and beside the one panel (smaller there
+--   if it must be, never below its own size) when the panel or its CDC tab would be under it: "Test mode" · "a made-up fight, nothing is sent to your group" · Party | Raid ·
 --   the clock · Edit Mode (only where EditModeManagerFrame and CanEnterEditMode exist) · Stop.
 -- - The look-alikes (9 C): CDC-drawn frames with the game's own art and layout (the game's templates are secure
 --   unit buttons, so none is created): the modern party frames on Forever and Retail, the Classic party frames on
@@ -408,6 +410,10 @@ end
 -------------------------------------------------------------------------------
 
 local STRIP_H, STRIP_GAP, STRIP_PAD_L, STRIP_PAD_R, CLOCK_W = 26, 9, 11, 5, 52
+-- The strip is laid out at its own size and drawn this many times larger (text, buttons and edge together);
+-- on a screen too narrow for that, as large as fits with 8 to spare on each side.
+local STRIP_SCALE, STRIP_MARGIN = 1.5, 8
+CC.TEST_STRIP_SCALE = STRIP_SCALE
 
 local function EditModeFrame()
     local emf = _G["EditModeManagerFrame"]
@@ -517,25 +523,66 @@ local function Box(frame)
     return nil
 end
 
--- Top center, 6 down; under the board and its tab where they are in the way (the look board's layout).
+-- Top center, 6 down; under the board, its tab and the minimap where they are in the way (the look board's layout).
+-- Where the one panel (or its CDC tab) would be under it, the strip moves into the free stretch beside the panel,
+-- drawn smaller there if it must be (never below its own size; with no room even then it stays centered).
+-- Sizes here are in UIParent units: the strip's own width and height times its scale.
 function CC:PlaceTestStrip()
     local f = self.testStrip
     if not f then return end
-    local sw = f:GetWidth()
-    local sl = (UIParent:GetWidth() or 0) / 2 - sw / 2
-    local top = 6
-    -- the tab hangs under the board: once below the board, the tab may be in the way too
-    for _ = 1, 2 do
-        for _, frame in ipairs({ self.boardFrame, self.boardTab }) do
-            local l, r, ft, fb = Box(frame)
-            if l and sl < r and sl + sw > l and ft < top + STRIP_H and fb > top then
-                top = fb + 6
+    local uiW = UIParent:GetWidth() or 0
+    local w = f:GetWidth() or 0
+    local scale = STRIP_SCALE
+    if w > 0 and uiW > 0 and w * scale > uiW - 2 * STRIP_MARGIN then
+        scale = math.max(1, (uiW - 2 * STRIP_MARGIN) / w)
+    end
+    -- the top for a strip from sl, sw wide and sh tall: below the board, its tab and the minimap where they are
+    -- in the way (the tab hangs under the board, so once below one, the next may be in the way too)
+    local function TopFor(sl, sw, sh)
+        local top = 6
+        for _ = 1, 3 do
+            for _, frame in ipairs({ self.boardFrame, self.boardTab, _G["MinimapCluster"], _G["Minimap"] }) do
+                local l, r, ft, fb = Box(frame)
+                if l and sl < r and sl + sw > l and ft < top + sh and fb > top then
+                    top = fb + 6
+                end
             end
         end
+        return top
     end
+    local sw = w * scale
+    local sl = uiW / 2 - sw / 2
+    local top = TopFor(sl, sw, STRIP_H * scale)
+    -- the panel and its CDC tab, as one box
+    local pl, pr, pt, pb
+    for _, frame in ipairs({ self.onePanel, self.panelEdgeTab }) do
+        local l, r, t, b = Box(frame)
+        if l and r and t and b then
+            pl, pr = math.min(pl or l, l), math.max(pr or r, r)
+            pt, pb = math.min(pt or t, t), math.max(pb or b, b)
+        end
+    end
+    if pl and sl < pr and sl + sw > pl and top < pb and top + STRIP_H * scale > pt then
+        local fromL, toR
+        if (pl + pr) / 2 < uiW / 2 then
+            fromL, toR = pr + STRIP_MARGIN, uiW - STRIP_MARGIN
+        else
+            fromL, toR = STRIP_MARGIN, pl - STRIP_MARGIN
+        end
+        local room = toR - fromL
+        if w > 0 and room >= w then
+            scale = math.min(scale, room / w)
+            sw = w * scale
+            -- centered on the screen when that clears the panel, else just clear of it
+            sl = math.max(fromL, math.min(uiW / 2 - sw / 2, toR - sw))
+            top = TopFor(sl, sw, STRIP_H * scale)
+        end
+    end
+    f:SetScale(scale)
     f:ClearAllPoints()
-    f:SetPoint("TOP", UIParent, "TOP", 0, -math.floor(top + 0.5))
-    f.top = top
+    -- a point's offset is in the strip's own (scaled) units
+    f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", math.floor(sl + 0.5) / scale, -math.floor(top + 0.5) / scale)
+    f.top, f.left = top, sl
 end
 
 local function RefreshStrip(tm)

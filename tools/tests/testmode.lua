@@ -128,6 +128,34 @@ check("strip: Edit Mode where the client has it", strip.edit:IsShown() and strip
 check("strip: the clock counts to the pull", strip.clock:GetText() == "pull in 5", strip.clock:GetText())
 check("strip: the size row says Party", strip.size.buttons[1].on == true and strip.size.buttons[2].on ~= true)
 check("strip: 26 tall, top center", strip:GetHeight() == 26 and strip.top == 6, strip.top)
+check("strip: drawn 1.5 times its size (the owner's 29 Nov: too small to notice)",
+	CC.TEST_STRIP_SCALE == 1.5 and strip:GetScale() == 1.5, strip:GetScale())
+do -- 6 down from the screen's top in UIParent units, at the larger size
+	local k = strip:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	local down = UIParent:GetHeight() - strip:GetTop() * k
+	check("strip: its top 6 down on the screen at 1.5 times", math.abs(down - 6) < 0.5, down)
+	check("strip: 39 tall on the screen", math.abs(strip:GetHeight() * k - 39) < 0.5, strip:GetHeight() * k)
+end
+do -- a panel docked on the left where the strip would sit: the strip moves beside it (1024 wide, 29 Nov)
+	local realPanel, realTab = CC.onePanel, CC.panelEdgeTab
+	CC:PlaceTestStrip()
+	local was = { strip:GetScale(), strip.top, strip.left }
+	local p = CreateFrame("Frame", nil, UIParent)
+	p:SetSize(360, 400)
+	p:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, -2)
+	CC.onePanel, CC.panelEdgeTab = p, nil
+	CC:PlaceTestStrip()
+	local k = strip:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	local left, right = strip:GetLeft() * k, strip:GetRight() * k
+	check("strip: beside a panel on the left, clear of it", left >= 360 + 8 - 0.5, left)
+	check("strip: inside the screen there", right <= UIParent:GetWidth() + 0.5, right)
+	check("strip: never below its own size", strip:GetScale() >= 1, strip:GetScale())
+	p:Hide()
+	CC.onePanel, CC.panelEdgeTab = realPanel, realTab
+	CC:PlaceTestStrip()
+	check("strip: back where it was with that panel gone", strip:GetScale() == was[1] and strip.top == was[2]
+		and strip.left == was[3], strip.top .. " " .. was[2])
+end
 check("the one panel shows it, solo", CC:OnePanelMode() and CC.onePanel ~= nil and CC.onePanel:IsShown())
 local frames = CC.testFrames
 check("look-alikes: party frames shown, labeled", frames:IsShown() and frames.kind == "party"
