@@ -834,7 +834,7 @@ function CC:ApplyProfile(snap)
     local own = db.charPlaces and db.charPlaces[self:FullName("player")]
     self:ApplyPlaces(own or snap.places or defaults.places)
     if self.frame then
-        self.frame:SetScale(db.scale or 1.0)
+        self:MainCall("SetScale", db.scale or 1.0)
         self.frame:SetAlpha(db.alpha or 0.9)
     end
     self:LayoutBlock()   -- the panel's scale may have changed under the block's place

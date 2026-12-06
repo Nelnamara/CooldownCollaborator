@@ -513,7 +513,7 @@ end
 function CC:ClosePanel()
     self.db.panelClosed = true
     self.panelForced = nil
-    if self.frame then self.frame:Hide() end
+    self:MainCall("Hide")
     if self.RefreshOnePanel then self:RefreshOnePanel(true) end   -- Separate, solo: the raid lead part windows go with it
 end
 
@@ -523,7 +523,7 @@ function CC:OpenPanel()
     -- next combat or boss change (CooldownCollaborator.lua clears it)
     self.panelForced = true
     if not self.frame then return end
-    self.frame:Show()
+    self:MainCall("Show")
     self:RefreshRows()
     if self.RefreshOnePanel then self:RefreshOnePanel(true) end   -- Separate, solo: the raid lead part windows show too
 end
@@ -1181,7 +1181,7 @@ end
 
 function CC:LayoutLines(top, data)
     local width = data.wide and WIDE_WIDTH or FRAME_WIDTH
-    self.frame:SetWidth(width)
+    self:MainCall("SetWidth", width)
     local inner = width - PADDING * 2
     local lines = self.rows
     local n = 0
@@ -1258,7 +1258,7 @@ end
 -------------------------------------------------------------------------------
 
 function CC:LayoutIcons(top, data)
-    self.frame:SetWidth(FRAME_WIDTH)
+    self:MainCall("SetWidth", FRAME_WIDTH)
     local list = {}
     for _, r in ipairs(data.rotation) do list[#list + 1] = r end
     for _, r in ipairs(data.running) do list[#list + 1] = r end
@@ -1366,7 +1366,7 @@ end
 -------------------------------------------------------------------------------
 
 function CC:LayoutGuild(top)
-    self.frame:SetWidth(FRAME_WIDTH)
+    self:MainCall("SetWidth", FRAME_WIDTH)
     local inner = FRAME_WIDTH - PADDING * 2
     local rows, runners = self:GuildRows()
     local lines = self.rows
@@ -1456,6 +1456,48 @@ function CC:HookAsks()
     pcall(W.RegisterCallback, self.asksCallbacks, "CombatChanged", redraw)
 end
 
+-- Once the Asks tab has made WhisperCast's secure Cast button inside it, the main panel is protected: in a fight the
+-- game blocks sizing, showing or hiding it (ADDON_ACTION_BLOCKED on CCMainFrame:SetWidth, the owner's 5 Dec 2026).
+-- Every such call on the main panel goes through MainCall: in a fight it keeps the last wanted value of each and
+-- does nothing; PLAYER_REGEN_ENABLED (ApplyMainPending) applies them and draws the panel again.
+function CC:MainFrozen()
+    return (self.frame ~= nil and self.asksButton ~= nil and InCombatLockdown()) and true or false
+end
+
+-- method: "SetScale", "SetWidth", "SetHeight" (value = the number), "Show" or "Hide". True when it ran now.
+function CC:MainCall(method, value)
+    local f = self.frame
+    if not f then return false end
+    if self:MainFrozen() then
+        self.mainPending = self.mainPending or {}
+        if method == "Show" or method == "Hide" then
+            self.mainPending.shown = method == "Show"
+        else
+            self.mainPending[method] = value
+        end
+        return false
+    end
+    if method == "Show" or method == "Hide" then
+        f[method](f)
+    else
+        f[method](f, value)
+    end
+    return true
+end
+
+-- PLAYER_REGEN_ENABLED: what a fight held back, scale first, then shown or hidden; the redraw that follows sets
+-- the width and height again from what the panel holds now.
+function CC:ApplyMainPending()
+    local pending = self.mainPending
+    if not pending or not self.frame or self:MainFrozen() then return end
+    self.mainPending = nil
+    if pending.SetScale then self.frame:SetScale(pending.SetScale) end
+    if pending.SetWidth then self.frame:SetWidth(pending.SetWidth) end
+    if pending.SetHeight then self.frame:SetHeight(pending.SetHeight) end
+    if pending.shown == true then self.frame:Show() elseif pending.shown == false then self.frame:Hide() end
+    self:RefreshView("RefreshRows")
+end
+
 -- The Cast button: shown while the Asks tab is the chosen one, never touched in combat (the change
 -- waits for PLAYER_REGEN_ENABLED, which calls this again).
 function CC:SyncAsksButton()
@@ -1487,7 +1529,7 @@ local function Waited(req)
 end
 
 function CC:LayoutAsks(top)
-    self.frame:SetWidth(FRAME_WIDTH)
+    self:MainCall("SetWidth", FRAME_WIDTH)
     local inner = FRAME_WIDTH - PADDING * 2
     local W = rawget(_G, "WhisperCastSW")
     local view = self:AsksView()
@@ -1582,7 +1624,7 @@ function CC:RefreshRows()
     local hosted = self:WindowHosted("main")
     if (IsInGroup() or self.sampling) and not hosted then
         if not (self:WindowsWanted() or self.panelForced) then
-            self.frame:Hide()
+            self:MainCall("Hide")
             return
         end
         if self.db.panelClosed and not self.sampling and not self.frame:IsShown() then return end
@@ -1631,7 +1673,7 @@ function CC:RefreshRows()
     end
     self.emptyLabel:SetShown(empty)
     if tab == "asks" then y = y + ASK_BUTTON end   -- room for the Cast button at the foot
-    self.frame:SetHeight(y + PADDING)
+    self:MainCall("SetHeight", y + PADDING)
     self:FitPanelTitle()
     self:AnimatePanel()
 
@@ -1639,9 +1681,9 @@ function CC:RefreshRows()
     -- "only on boss fights" it shows and hides with them (P30)
     if (IsInGroup() or self.sampling) and not hosted then
         if not (self:WindowsWanted() or self.panelForced) then
-            self.frame:Hide()
+            self:MainCall("Hide")
         elseif self.sampling or not self.db.panelClosed then
-            self.frame:Show()
+            self:MainCall("Show")
         end
     end
     self:SyncAsksButton()

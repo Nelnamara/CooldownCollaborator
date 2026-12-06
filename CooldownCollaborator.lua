@@ -980,7 +980,7 @@ end
 function CC:CloseWindowsIfLeftGroup()
     local inGroup = IsInGroup()
     if self.wasInGroup and not inGroup then
-        if self.frame then self.frame:Hide() end
+        self:MainCall("Hide")
         if self.essentialsFrame then self.essentialsFrame:Hide() end
         if self.laneFrame then self.laneFrame:Hide() end
     end
@@ -1272,6 +1272,7 @@ ef:SetScript("OnEvent", function(self, event, ...)
         CC.inCombat = event == "PLAYER_REGEN_DISABLED"
         CC.panelForced = nil   -- a combat change ends a panel opened by hand under "only in combat"
         if CC.db and CC.db.showWindows == "combat" then CC:RefreshAllViews() end
+        if event == "PLAYER_REGEN_ENABLED" and CC.ApplyMainPending then CC:ApplyMainPending() end   -- what the fight held back (UI.lua MainCall)
         if event == "PLAYER_REGEN_ENABLED" and CC.SyncAsksButton then CC:SyncAsksButton() end   -- the Asks tab's Cast button waited for this
     elseif event == "ENCOUNTER_START" then
         CC.inEncounter = true

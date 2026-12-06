@@ -266,6 +266,74 @@ COMBAT = false
 FireEvent("PLAYER_REGEN_ENABLED")
 check("out of combat: the Hide is applied", made[1].__shown == false and protectedCalls == before + 1, protectedCalls - before)
 
+---------------------------------------------------------------- the main panel itself, once it holds the button
+-- The owner's 5 Dec 2026 error: holding the secure Cast button makes CCMainFrame protected, and a roster change in
+-- a fight (GROUP_ROSTER_UPDATE > RefreshRows > SetWidth) was blocked. Every size, scale, show and hide on it waits.
+local MAIN_PROTECTED = { "SetWidth", "SetHeight", "SetSize", "SetScale", "Show", "Hide", "SetShown", "SetPoint", "ClearAllPoints", "SetParent" }
+local mainCombat, mainCalls = 0, {}
+local mf = CC.frame
+for _, name in ipairs(MAIN_PROTECTED) do
+	local orig = mf[name]
+	mf[name] = function(self, ...)
+		if InCombatLockdown() and CC.asksButton then
+			mainCombat = mainCombat + 1
+			mainCalls[#mainCalls + 1] = name
+			error("ADDON_ACTION_BLOCKED: CCMainFrame:" .. name .. "()", 2)
+		end
+		return orig(self, ...)
+	end
+end
+local function MainBlocked() return mainCombat == 0, table.concat(mainCalls, " ") end
+
+ClickTab("asks")
+local w0 = mf.__w
+COMBAT = true
+FireEvent("PLAYER_REGEN_DISABLED")
+GROUP[3] = { unit = "party3", name = "M3", realm = "Realm", class = "MAGE", guid = "Player-1-500003" }
+FireEvent("GROUP_ROSTER_UPDATE")
+check("combat: a roster change touches no main panel call", MainBlocked())
+ClickTab("all")
+Refresh()
+check("combat: a tab change and redraw touch none (the width waits)", MainBlocked())
+CC.db.panelStyle = "icons"; Refresh(); CC.db.panelStyle = nil
+check("combat: the icon style's redraw touches none", MainBlocked())
+CC:ClosePanel()
+check("combat: closing touches none", MainBlocked())
+CC:OpenPanel()
+check("combat: opening touches none", MainBlocked())
+CC:MainCall("SetScale", 1.2)
+check("combat: a scale change touches none", MainBlocked())
+check("  and is held for the fight's end", CC.mainPending and CC.mainPending.SetScale == 1.2 and CC.mainPending.shown == true)
+COMBAT = false
+FireEvent("PLAYER_REGEN_ENABLED")
+check("out of combat: the scale is applied", mf.__scale == 1.2 or (mf.GetScale and mf:GetScale() == 1.2), tostring(mf.__scale))
+check("  nothing left held", CC.mainPending == nil)
+check("  the panel's width follows the main tab again", mf.__w ~= nil and (w0 == nil or mf.__w > 0), tostring(mf.__w))
+CC:MainCall("SetScale", 1)
+
+-- leaving the group in a fight: the Hide waits, then happens
+COMBAT = true
+FireEvent("PLAYER_REGEN_DISABLED")
+local keep = GROUP
+GROUP = {}
+FireEvent("GROUP_ROSTER_UPDATE")
+check("combat: leaving the group touches none", MainBlocked())
+check("  the Hide is held", CC.mainPending and CC.mainPending.shown == false)
+COMBAT = false
+FireEvent("PLAYER_REGEN_ENABLED")
+check("out of combat: the held Hide is applied", mf.__shown == false, tostring(mf.__shown))
+GROUP = keep
+FireEvent("GROUP_ROSTER_UPDATE")
+
+-- with no Cast button made (Second Wind off), nothing is held: the calls run as always
+local btn = CC.asksButton
+CC.asksButton = nil
+COMBAT = true
+check("no Cast button: a call runs at once in combat", CC:MainCall("SetWidth", 300) == true and CC.mainPending == nil)
+COMBAT = false
+CC.asksButton = btn
+Refresh()
+
 -- the button is created out of combat even when Second Wind appears in combat
 check("one Cast button in all", #made == 1, #made)
 check("no protected call in combat, ever", combatProtected == 0, combatProtected)

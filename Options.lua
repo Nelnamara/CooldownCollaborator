@@ -1656,7 +1656,7 @@ function CC:OpenOptions()
         function(v) return string.format("%.0f%%", v * 100) end)
     NewSlider(L["Panel scale:"], 0.5, 2.0, 0.1,
         function() return CC.db.scale or 1.0 end,
-        function(v) CC.db.scale = v; if CC.frame then CC.frame:SetScale(v) end end,
+        function(v) CC.db.scale = v; CC:MainCall("SetScale", v) end,
         function(v) return string.format("%.1fx", v) end)
 
     y = y - 6
