@@ -1,6 +1,6 @@
 # CooldownCollaborator
 
-A live, shared view of your group's big defensive and utility cooldowns. See who has Bloodlust, who has a Battle Rez, who has a raid cooldown, and how long until each one is back. It works in 5-man parties and full raids, and switches its layout for you.
+I made this partially for coordination of parties and raids for those that are hearing and/or speech impaired. I am partially deaf myself and thought this would be a good tool for folks that have issue with or otherwise cannot use typical voice apps. CDC is a live, shared view of your group's big defensive and utility cooldowns. See who has Bloodlust, who has a Battle Rez, who has a raid cooldown, and how long until each one is back. It works in 5-man parties and full raids, and switches its layout for you.
 
 One download covers Retail 12.1.5, MoP Classic 5.5.4, TBC Anniversary 2.5.6, Classic Era 1.15.9 and WoW: Forever 1.60.1. Each client tracks its own spell list.
 
