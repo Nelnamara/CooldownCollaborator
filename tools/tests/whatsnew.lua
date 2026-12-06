@@ -87,7 +87,7 @@ do
 	check("the title row: CooldownCollaborator and the version", f.title:GetText() == "CooldownCollaborator"
 		and f.ver:GetText() == CC.version)
 	check("the kit close button (title button, close glyph)", f.closeX.iconKey == "close")
-	check("New in <version>", f.newHead:GetText() == string.format(CC.L["New in %s"], CC.version), f.newHead:GetText())
+	check("New in <version>", f.newHead:GetText() == string.format(CC.L["New in %s"], WN.newVersion), f.newHead:GetText())
 	check("6 to 9 new lines, each drawn", #WN.NEW >= 6 and #WN.NEW <= 9 and #f.newLines == #WN.NEW
 		and f.newLines[1].text:GetText() == WN.NEW[1], #WN.NEW)
 	check("the issues link in a field, and CurseForge named", f.link:GetText() == "https://github.com/Nelnamara/CooldownCollaborator/issues"

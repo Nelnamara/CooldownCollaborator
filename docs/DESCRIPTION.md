@@ -124,6 +124,10 @@ Found a bug, or want a spell added? Open an issue at https://github.com/Nelnamar
 
 ## Changelog
 
+### 2.1.1
+- Test mode's strip at the top of the screen is half again as large, so it's easy to spot, along with its Party, Raid and Edit Mode buttons
+- Fixed: with WhisperCast: Second Wind's Asks tab on, a roster change, a tab change or opening and closing the panel in a fight no longer causes an "AddOn tried to call the protected function" error. The panel's size and showing wait for the fight's end
+
 ### 2.1.0
 - One panel: every window can sit in one panel, docked on the left edge (the start), the right edge, or the bottom by your action bars, or loose. Parts fold open or shut or show as tabs, and you can drag one out to make it its own window. Drag the title row to move it (the edge it would dock on glows), drag its CDC tab to slide it along the edge, or fold it to a small round icon. `/cdc separate` brings back separate windows
 - The raid lead board for leaders and assists, on the top edge, with Before the pull in the panel

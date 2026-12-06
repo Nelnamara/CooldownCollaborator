@@ -218,6 +218,10 @@ Every rank of a spell counts on Classic Era, TBC Anniversary and WoW: Forever. E
 
 ## Changelog
 
+### v2.1.1
+- Test mode's strip at the top of the screen is half again as large, so it's easy to spot, along with its Party, Raid and Edit Mode buttons
+- Fixed: with WhisperCast: Second Wind's Asks tab on, a roster change, a tab change or opening and closing the panel in a fight no longer causes an "AddOn tried to call the protected function" error. The panel's size and showing wait for the fight's end
+
 ### v2.1.0
 - One panel: every window now sits in one panel, docked on the left edge of the screen at the start, each part folding open or shut (or as tabs), in a narrow, normal or wide width, docked or loose. Drag a part out by its grip to make it its own window and drop it back near the panel; the panel's gear picks what shows for a raid member and for a leader. `/cdc separate` (or the gear's Style) brings back today's separate windows, and `/cdc panel` puts them in one panel again. Upgrading players start in the one panel too
 - The raid lead board, for the group's leader and assists: a board on the top edge with the boss, Battle Rez and Bloodlust, the raid cooldowns (click one to ask), the plan's next calls with Post plan and Edit plan, and the dead with a Call button each. Pull it off the edge or put it away to its tab; `/cdc lead` or a right-click on the minimap button opens it. In the panel, leaders also get Raid lead and Before the pull (flask, food, rez, lust, the ready check, the plan, and plan calls that have nobody)

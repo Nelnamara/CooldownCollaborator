@@ -26,6 +26,9 @@ CC.WhatsNew = WN
 -- An update from a version older than this opens the window once (CDTL3's noticeVersion).
 WN.noticeVersion = "2.1"
 
+-- The release WN.NEW describes (the "New in" heading). A patch release keeps it and adds its lines to WN.CHANGELOG.
+WN.newVersion = "2.1.0"
+
 -- "New in <version>": short plain sentences, newest first. English by design; edit freely.
 WN.NEW = {
     "Every window now sits in one panel, docked on the left, right or bottom edge of the screen, or loose. Drag its title row to move it, or its CDC tab to slide it along its edge.",
@@ -41,6 +44,10 @@ WN.NEW = {
 -- The changelog, newest first: CHANGELOG.md, one entry per "## v<version>" heading (README.md's Changelog
 -- lists the same versions). English by design.
 WN.CHANGELOG = {
+    { version = "2.1.1", lines = {
+        "Test mode's strip at the top of the screen is half again as large, so it's easy to spot, along with its Party, Raid and Edit Mode buttons",
+        "Fixed: with WhisperCast: Second Wind's Asks tab on, a roster change, a tab change or opening and closing the panel in a fight no longer causes an \"AddOn tried to call the protected function\" error. The panel's size and showing wait for the fight's end",
+    } },
     { version = "2.1.0", lines = {
         "One panel: every window can sit in one panel, docked on the left edge (the start), the right edge, or the bottom by your action bars, or loose. Parts fold open or shut or show as tabs, and you can drag one out to make it its own window. Drag the title row to move it (the edge it would dock on glows), drag its CDC tab to slide it along the edge, or fold it to a small round icon. /cdc separate brings back separate windows",
         "The raid lead board for leaders and assists, on the top edge, with Before the pull in the panel",
@@ -328,7 +335,7 @@ end
 function WN.Layout(f)
     local version = CC.version or ""
     f.ver:SetText(version)
-    f.newHead:SetText(string.format(L["New in %s"], version))
+    f.newHead:SetText(string.format(L["New in %s"], WN.newVersion or version))
     local rows = {}
     local function Row(name, top, bottom) rows[#rows + 1] = { name = name, top = top, bottom = bottom } end
 
