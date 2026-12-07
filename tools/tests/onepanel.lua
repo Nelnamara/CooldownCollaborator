@@ -779,6 +779,11 @@ CC.asksButton = CreateFrame("Button", nil, CC.frame)
 FireEvent("PLAYER_REGEN_DISABLED")
 COMBAT = true
 PRINTS = {}
+CC:PlaceOnePanel()
+CC:RefreshOnePanel(true)
+check("a fight with the Cast button: the panel's own placing and refresh print no chat line (6 Dec 2026: every solo fight did)",
+	not Printed("waits for the end of the fight"), PRINTS[1])
+PRINTS = {}
 p.orb:GetScript("OnClick")(p.orb)
 check("orb in a fight: folding waits (the panel holds the Cast button)", db.panel.folded == false and p:IsShown() and not orb:IsShown()
 	and Printed("waits for the end of the fight"))

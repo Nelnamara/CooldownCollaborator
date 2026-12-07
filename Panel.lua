@@ -149,6 +149,13 @@ local function Wait(text)
     end
 end
 
+-- The same wait without the chat line, for what the panel does by itself (its layout, its refresh): only
+-- something the player did (a click, a drag, a slash command) says it waits. A solo fight with the Asks tab
+-- open printed the line every fight (6 Dec 2026).
+local function Hold()
+    pending = true
+end
+
 local function Count(t)
     local n = 0
     for _ in pairs(t or {}) do n = n + 1 end
@@ -228,7 +235,7 @@ local function Host(key, host)
     if not f then return nil end
     if CC.hostedBy[key] == host then return f end
     if Frozen(f) then
-        Wait()
+        Hold()
         return nil
     end
     if not f.ccHosted then
@@ -260,7 +267,7 @@ local function Unhost(key)
     local f, w = WindowFrame(key)
     if not f or not CC.hostedBy[key] then return end
     if Frozen(f) then
-        Wait()
+        Hold()
         return
     end
     CC.hostedBy[key] = nil
@@ -1275,7 +1282,7 @@ function CC:PlaceOnePanel()
         tab:SetPoint("TOPLEFT", UIParent, "TOPLEFT", left / s, -(top + TAB_DOWN) / s)   -- on the screen's edge
     end
     if Frozen(p) then
-        Wait()
+        Hold()
         return
     end
     self:PlaceOrb()
@@ -2219,7 +2226,7 @@ function CC:RefreshOnePanel(now)
     local show = wanted and not folded and (edge == "bottom" or not db.away)
     if p:IsShown() ~= show then
         if Frozen(p) then
-            Wait()
+            Hold()
         else
             p:SetShown(show)
             if not show then

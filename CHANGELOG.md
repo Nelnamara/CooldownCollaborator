@@ -1,5 +1,9 @@
 # CooldownCollaborator
 
+## Unreleased
+
+- Fixed: with the Asks tab open, a fight no longer prints "That waits for the end of the fight." in chat when you did nothing. The panel still waits quietly, and only says so when you click, drag or type a command in a fight
+
 ## v2.1.1
 
 - Test mode's strip at the top of the screen is half again as large, so it's easy to spot, along with its Party, Raid and Edit Mode buttons
