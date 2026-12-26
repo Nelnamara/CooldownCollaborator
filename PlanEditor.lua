@@ -362,8 +362,17 @@ function CC:BuildPlanEditor(parent, width)
         local b = NewFlat(ed, ed, LEFT_W, 16, "GameFontHighlightSmall")
         b:SetPoint("TOPLEFT", ed, "TOPLEFT", 0, -PICK_H - 16 - (i - 1) * 16)
         b.action, b.arg = "boss", i
+        -- more bosses than rows (Naxxramas, Hyjal Summit): the wheel moves the list (DrawLeft turns it on)
+        b:SetScript("OnMouseWheel", function(_, delta) ed:Do("bosses", delta) end)
+        b:EnableMouseWheel(false)
         ed.bossButtons[i] = b
     end
+    ed.bossOffset = 0
+    -- where the list is, as a thin bar on its right edge; shown only when it has more than fits
+    ed.bossBar = ed:CreateTexture(nil, "OVERLAY")
+    ed.bossBar:SetColorTexture(0.55, 0.65, 0.85, 0.7)
+    ed.bossBar:SetWidth(2)
+    ed.bossBar:Hide()
     local planY = -PICK_H - 16 - BOSS_BUTTONS * 16 - 6
     ed.planHead = NewText(ed, "GameFontNormalSmall", 0, planY, LEFT_W)
     ed.planButtons = {}
@@ -575,6 +584,8 @@ end
 
 function Editor:SelectBoss(i)
     self.bossIndex = self.bosses[i] and i or 1
+    -- the picked boss in view (DrawLeft keeps the offset inside the list)
+    self.bossOffset = math.max(self.bossIndex - BOSS_BUTTONS, math.min(self.bossOffset or 0, self.bossIndex - 1))
     local b = self:Boss()
     self.bossKey = b.none and "none" or b.id
     self.difficulty = CC:PlanEditorDifficulty(b)
@@ -982,6 +993,10 @@ function Editor:Do(action, arg)
     elseif action == "boss" then
         if self.bosses[arg] then self:SelectBoss(arg) end
         return
+    elseif action == "bosses" then
+        self.bossOffset = self.bossOffset - (arg or 0)
+        self:DrawLeft()
+        return
     elseif action == "plan" then
         local name = self.planNames and self.planNames[arg]
         if name then self:OpenPlan(name) end
@@ -1080,8 +1095,21 @@ function Editor:DrawLeft()
         self.bossHead:SetText(info.instanceName and (info.instanceName .. (info.difficultyName and (", " .. info.difficultyName) or ""))
             or L["Bosses"])
     end
-    for i, btn in ipairs(self.bossButtons) do
+    local over = math.max(0, #self.bosses - BOSS_BUTTONS)
+    self.bossOffset = math.max(0, math.min(self.bossOffset, over))
+    self.bossBar:SetShown(over > 0)
+    if over > 0 then
+        local h = BOSS_BUTTONS * 16
+        local size = h * BOSS_BUTTONS / #self.bosses
+        self.bossBar:SetHeight(size)
+        self.bossBar:ClearAllPoints()
+        self.bossBar:SetPoint("TOPRIGHT", self, "TOPLEFT", LEFT_W, -PICK_H - 16 - (h - size) * self.bossOffset / over)
+    end
+    for row, btn in ipairs(self.bossButtons) do
+        local i = self.bossOffset + row
         local boss = self.bosses[i]
+        btn.arg = i
+        btn:EnableMouseWheel(over > 0)
         btn:SetShown(boss ~= nil)
         if boss then
             local text = boss.name

@@ -481,6 +481,27 @@ check("  saved as the pick, the button reads its name, the bosses for any diffic
 	and ed.difficulty == nil and ed.plan.boss == PICK_BOSSES[1].id and ed.plan.difficulty == nil, ed.instanceDrop.text:GetText())
 check("  no killed or next marks", not ed.bossButtons[1].text:GetText():find("killed", 1, true)
 	and not ed.bossButtons[1].text:GetText():find("next", 1, true))
+-- a raid with more bosses than rows (Naxxramas, Hyjal Summit): the wheel reaches the last one
+do
+	local long = FLAVOR == "forever" and 2981 or ((FLAVOR == "era") and 533) or nil
+	if long then
+		ed:Do("instance", long)
+		local all, last = CC.InstanceBossList[long], ed.bossButtons[#ed.bossButtons]
+		check("a long raid: the first 12 rows, the bar shows, the wheel is on", #all > 12 and last.text:GetText() == all[12].name
+			and ed.bossBar:IsShown(), last.text:GetText())
+		for _ = 1, 20 do last:GetScript("OnMouseWheel")(last, -1) end
+		check("  wheel down: the last row is the last boss, and no further", last:IsShown() and last.text:GetText():find(ed.bosses[#ed.bosses].name, 1, true) ~= nil
+			and last.arg == #ed.bosses, last.text:GetText())
+		ed:Do("boss", #all)
+		check("  picking the last boss opens its plan, still in view", ed:Boss().id == all[#all].id and ed.plan.boss == all[#all].id
+			and ed.bossOffset >= #all - 12, tostring(ed.bossOffset))
+		for _ = 1, 20 do last:GetScript("OnMouseWheel")(last, 1) end
+		check("  wheel up: back to the first", ed.bossButtons[1].text:GetText() == all[1].name and ed.bossOffset == 0)
+		ed:Do("instance", PICK)
+		check("  a short one: no bar, the first boss on the first row", not ed.bossBar:IsShown() and ed.bossOffset == 0
+			and ed.bossButtons[1].arg == 1)
+	end
+end
 -- no casts known (no learned times, no journal abilities): the line says calls go on a time
 check("no casts known: one dim line under the list", ed.noCasts:IsShown() and ed.noCasts:GetText()
 	== "No casts known for this boss yet. Add calls at a time into the fight; casts show here after a pull with DBM or BigWigs.")
