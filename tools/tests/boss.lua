@@ -608,6 +608,11 @@ if FLAVOR == "era" or FLAVOR == "tbc" or FLAVOR == "forever" then
 		and insts[1].raid and not insts[#insts].raid, #insts)
 	check("picker, list: names and kinds from the game data", INFO[409].name == "Molten Core" and INFO[409].raid == true
 		and INFO[389].name == "Ragefire Chasm" and INFO[389].raid == nil)
+	if FLAVOR == "forever" then
+		check("picker, list: Forever's raids Hyjal Summit (13 bosses) and The Barrow Deeps (9)",
+			INFO[2981] and INFO[2981].name == "Hyjal Summit" and INFO[2981].raid == true and #BUILTIN[2981] == 13
+			and INFO[3052] and INFO[3052].name == "The Barrow Deeps" and INFO[3052].raid == true and #BUILTIN[3052] == 9)
+	end
 	OUT(string.format("  picker, list: %d raids, %d dungeons", lastRaid or 0, #insts - (lastRaid or 0)))
 else
 	CC.InstanceInfo = { [389] = { name = "Ragefire Chasm" }, [409] = { name = "Molten Core", raid = true } }

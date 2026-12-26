@@ -82,7 +82,7 @@ do
 end
 
 -- boss list begin (tools/gen-bosses.py writes this block; edit the script, not the block)
--- The bosses of each dungeon and raid of WoW: Forever (no Encounter Journal), from build 1.60.1.70888's DungeonEncounter
+-- The bosses of each dungeon and raid of WoW: Forever (no Encounter Journal), from build 1.60.1.71619's DungeonEncounter
 -- and Map tables: CC.InstanceBossList[instance map ID] = { { id = encounter ID, name, difficulty }, ... } in
 -- the game's order; a row with no difficulty is on every difficulty (Boss.lua picks the instance's).
 CC.InstanceBossList = {
@@ -245,12 +245,14 @@ CC.InstanceBossList = {
         { id = 3068, name = "The Beast" },
         { id = 3069, name = "General Drakkisath" },
         { id = 3070, name = "Lord Valthalak" },
+        { id = 3761, name = "Mor Grayhoof" },
     },
     [230] = { -- Blackrock Depths
         { id = 227, name = "High Interrogator Gerstahn" },
         { id = 228, name = "Lord Roccor" },
         { id = 229, name = "Houndmaster Grebmar" },
         { id = 230, name = "Ring of Law" },
+        { id = 3758, name = "Theldren" },
         { id = 231, name = "Pyromancer Loregrain" },
         { id = 232, name = "Lord Incendius" },
         { id = 233, name = "Warder Stilgiss" },
@@ -320,6 +322,7 @@ CC.InstanceBossList = {
         { id = 2798, name = "Postmaster Malown" },
         { id = 2799, name = "Skul" },
         { id = 2800, name = "Stonespine" },
+        { id = 3760, name = "Jarien and Sothos" },
     },
     [349] = { -- Maraudon
         { id = 422, name = "Noxxion" },
@@ -356,6 +359,7 @@ CC.InstanceBossList = {
         { id = 345, name = "Lethtendris" },
         { id = 2792, name = "Pusillin" },
         { id = 346, name = "Alzzin the Wildshaper" },
+        { id = 3759, name = "Isalien" },
         { id = 350, name = "Tendris Warpwood" },
         { id = 347, name = "Illyanna Ravenoak" },
         { id = 348, name = "Magister Kalendris" },
@@ -498,6 +502,21 @@ CC.InstanceBossList = {
         { id = 3323, name = "Blackmaw Behemoth" },
         { id = 3336, name = "Unbound Spirit" },
     },
+    [2981] = { -- Hyjal Summit
+        { id = 3337, name = "Bandalar, Summit Guardian" },
+        { id = 3338, name = "Old Gloomlurker" },
+        { id = 3339, name = "Time-Lost Battalion" },
+        { id = 3340, name = "Sylvestris and Stormwraith" },
+        { id = 3341, name = "Priestess of the Eclipse" },
+        { id = 3342, name = "The Restoration of Ala'ro" },
+        { id = 3343, name = "Tracker Stillwind" },
+        { id = 3344, name = "Ancient of Decay" },
+        { id = 3345, name = "Gharalis the Abyssal" },
+        { id = 3346, name = "Kathris the Haunted" },
+        { id = 3347, name = "Council of Thorns" },
+        { id = 3348, name = "Nythus the Dreambound" },
+        { id = 3349, name = "The Wild King" },
+    },
     [2994] = { -- Alcaz Prison
         { id = 3403, name = "Overseer Wrex" },
         { id = 3410, name = "Tidemistress Ca'zass" },
@@ -539,6 +558,20 @@ CC.InstanceBossList = {
         { id = 3453, name = "Handler Ashka" },
         { id = 3449, name = "Nar'gurk" },
         { id = 3451, name = "Overseer Mugg" },
+    },
+    [3049] = { -- Archimonde's Fall
+        { id = 3462, name = "Archimonde's Fall" },
+    },
+    [3052] = { -- The Barrow Deeps
+        { id = 3491, name = "Chillhowl" },
+        { id = 3483, name = "Well of Sorrow" },
+        { id = 3484, name = "Amethrax" },
+        { id = 3489, name = "Khalith the Dreadspinner" },
+        { id = 3486, name = "Elder Tangleclaw" },
+        { id = 3485, name = "Torment of the Sayaad" },
+        { id = 3487, name = "Del'lynar Songwood" },
+        { id = 3490, name = "Sonya Darkhallow" },
+        { id = 3488, name = "Umbrinoth" },
     },
     [3065] = { -- The Hall of Thanes
         { id = 3493, name = "Faldrim Anvilmar" },
@@ -588,11 +621,14 @@ CC.InstanceInfo = {
     [2959] = { name = "City of Dalaran" },
     [2970] = { name = "The Drowned City" },
     [2974] = { name = "Blackmaw Hold" },
+    [2981] = { name = "Hyjal Summit", raid = true },
     [2994] = { name = "Alcaz Prison" },
     [2998] = { name = "Excavation Site: Wetlands" },
     [2999] = { name = "Ruins of Lordaeron" },
     [3001] = { name = "The Shaper's Terrace" },
     [3039] = { name = "Krol'dok Stronghold" },
+    [3049] = { name = "Archimonde's Fall" },
+    [3052] = { name = "The Barrow Deeps", raid = true },
     [3065] = { name = "The Hall of Thanes" },
 }
 -- boss list end

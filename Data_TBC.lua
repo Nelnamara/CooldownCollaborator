@@ -82,7 +82,7 @@ CC.BuiltinConsumables = {
 }
 
 -- boss list begin (tools/gen-bosses.py writes this block; edit the script, not the block)
--- The bosses of each dungeon and raid of TBC Anniversary (no Encounter Journal), from build 2.5.6.70577's DungeonEncounter
+-- The bosses of each dungeon and raid of TBC Anniversary (no Encounter Journal), from build 2.5.6.71321's DungeonEncounter
 -- and Map tables: CC.InstanceBossList[instance map ID] = { { id = encounter ID, name, difficulty }, ... } in
 -- the game's order; a row with no difficulty is on every difficulty (Boss.lua picks the instance's).
 CC.InstanceBossList = {

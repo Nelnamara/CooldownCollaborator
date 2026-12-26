@@ -44,6 +44,11 @@ WN.NEW = {
 -- The changelog, newest first: CHANGELOG.md, one entry per "## v<version>" heading (README.md's Changelog
 -- lists the same versions). English by design.
 WN.CHANGELOG = {
+    { version = "2.1.2", lines = {
+        "WoW: Forever: the new raids, Hyjal Summit and The Barrow Deeps, are in the boss list, so you can pick them in the plan editor and plan each boss",
+        "Fixed: with the Asks tab open, a fight no longer prints \"That waits for the end of the fight.\" in chat when you did nothing. The panel still waits quietly, and only says so when you click, drag or type a command in a fight",
+        "Retail: marked for 12.1.7, so it's no longer listed as out of date",
+    } },
     { version = "2.1.1", lines = {
         "Test mode's strip at the top of the screen is half again as large, so it's easy to spot, along with its Party, Raid and Edit Mode buttons",
         "Fixed: with WhisperCast: Second Wind's Asks tab on, a roster change, a tab change or opening and closing the panel in a fight no longer causes an \"AddOn tried to call the protected function\" error. The panel's size and showing wait for the fight's end",

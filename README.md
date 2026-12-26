@@ -1,6 +1,6 @@
 # CooldownCollaborator
 
-> **WoW:** Retail 12.1.5 · MoP Classic 5.5.4 · TBC Anniversary 2.5.6 · Classic Era 1.15.9 · WoW: Forever 1.60.1 · **Author:** Nelnamara
+> **WoW:** Retail 12.1.7 · MoP Classic 5.5.4 · TBC Anniversary 2.5.6 · Classic Era 1.15.9 · WoW: Forever 1.60.1 · **Author:** Nelnamara
 
 CooldownCollaborator gives your group a live shared view of every major defensive and utility cooldown — who has it, how long until it's back, and whether it's ready to assign. Works for both 5-man party and full 40-player raids with automatic layout switching. One download covers all five clients, and each client tracks its own spell list.
 
@@ -50,7 +50,7 @@ CooldownCollaborator gives your group a live shared view of every major defensiv
 
 ## Requirements
 
-- One of: WoW Retail 12.1.5 (Midnight), MoP Classic 5.5.4, TBC Anniversary 2.5.6, Classic Era 1.15.9, or WoW: Forever 1.60.1
+- One of: WoW Retail 12.1.7 (Midnight), MoP Classic 5.5.4, TBC Anniversary 2.5.6, Classic Era 1.15.9, or WoW: Forever 1.60.1
 - No library dependencies
 - CooldownTimeline3 is optional
 - **Retail and WoW: Forever: both players need the addon.** The game hides other players' casts from addons there, so each client tracks its own cast and shares it. A player without the addon is invisible to it.
@@ -217,6 +217,11 @@ Every rank of a spell counts on Classic Era, TBC Anniversary and WoW: Forever. E
 ---
 
 ## Changelog
+
+### v2.1.2
+- WoW: Forever: the new raids, Hyjal Summit and The Barrow Deeps, are in the boss list, so you can pick them in the plan editor and plan each boss
+- Fixed: with the Asks tab open, a fight no longer prints "That waits for the end of the fight." in chat when you did nothing. The panel still waits quietly, and only says so when you click, drag or type a command in a fight
+- Retail: marked for 12.1.7, so it's no longer listed as out of date
 
 ### v2.1.1
 - Test mode's strip at the top of the screen is half again as large, so it's easy to spot, along with its Party, Raid and Edit Mode buttons

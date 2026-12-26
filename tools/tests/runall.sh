@@ -11,7 +11,7 @@ runner="$here/run.js"
 bad=0
 for h in checks.lua groups.lua sync.lua looks.lua essentials.lua panel.lua asks.lua surnames.lua schema.lua learning.lua skin.lua timeline.lua board.lua suggest.lua planeditor.lua onepanel.lua boss.lua roster.lua raidlead.lua settings.lua final.lua testmode.lua whatsnew.lua locale.lua "locale.lua pseudo"; do
 	hf=${h%% *}; ha=""; [ "$hf" != "$h" ] && ha=${h#* }
-	for t in CooldownCollaborator_Mainline.toc:120105 CooldownCollaborator_Mists.toc:50504 CooldownCollaborator_TBC.toc:20506 \
+	for t in CooldownCollaborator_Mainline.toc:120107 CooldownCollaborator_Mists.toc:50504 CooldownCollaborator_TBC.toc:20506 \
 		CooldownCollaborator_Vanilla.toc:11509 CooldownCollaborator_Camelot.toc:16001 CooldownCollaborator.toc:16001; do
 		toc=${t%%:*}; iface=${t##*:}
 		out=$(node "$runner" "$addon" "$iface" "$here/$hf" "$toc" $ha 2>&1)

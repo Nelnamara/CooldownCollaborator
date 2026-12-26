@@ -2,7 +2,7 @@
 
 I made this partially for coordination of parties and raids for those that are hearing and/or speech impaired. I am partially deaf myself and thought this would be a good tool for folks that have issue with or otherwise cannot use typical voice apps. CDC is a live, shared view of your group's big defensive and utility cooldowns. See who has Bloodlust, who has a Battle Rez, who has a raid cooldown, and how long until each one is back. It works in 5-man parties and full raids, and switches its layout for you.
 
-One download covers Retail 12.1.5, MoP Classic 5.5.4, TBC Anniversary 2.5.6, Classic Era 1.15.9 and WoW: Forever 1.60.1. Each client tracks its own spell list.
+One download covers Retail 12.1.7, MoP Classic 5.5.4, TBC Anniversary 2.5.6, Classic Era 1.15.9 and WoW: Forever 1.60.1. Each client tracks its own spell list.
 
 **On Retail and WoW: Forever, both players need the addon.** The game hides other players' casts there, so CooldownCollaborator shares each player's own casts with everyone else who runs it. If someone doesn't have it, it can't see them.
 
@@ -123,6 +123,11 @@ CooldownCollaborator works with my other addon, **CooldownTimeline3** (CDTL3), o
 Found a bug, or want a spell added? Open an issue at https://github.com/Nelnamara/CooldownCollaborator/issues and tell me which class and spell you mean.
 
 ## Changelog
+
+### 2.1.2
+- WoW: Forever: the new raids, Hyjal Summit and The Barrow Deeps, are in the boss list, so you can pick them in the plan editor and plan each boss
+- Fixed: with the Asks tab open, a fight no longer prints "That waits for the end of the fight." in chat when you did nothing. The panel still waits quietly, and only says so when you click, drag or type a command in a fight
+- Retail: marked for 12.1.7, so it's no longer listed as out of date
 
 ### 2.1.1
 - Test mode's strip at the top of the screen is half again as large, so it's easy to spot, along with its Party, Raid and Edit Mode buttons

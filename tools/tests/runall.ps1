@@ -8,7 +8,7 @@
 param([string]$Addon = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path)
 
 $tocs = @(
-    @{ Toc = 'CooldownCollaborator_Mainline.toc'; Interface = 120105 },
+    @{ Toc = 'CooldownCollaborator_Mainline.toc'; Interface = 120107 },
     @{ Toc = 'CooldownCollaborator_Mists.toc';    Interface = 50504 },
     @{ Toc = 'CooldownCollaborator_TBC.toc';      Interface = 20506 },
     @{ Toc = 'CooldownCollaborator_Vanilla.toc';  Interface = 11509 },
